@@ -15,6 +15,7 @@ drop a new `.html` file in the folder and add one entry to the `GAMES` array in 
 | **Goals** | `goals.html` | Beach stadium penalty shootout: drag from the ball to aim and shoot, curve it around the defensive wall, and score past the diving keeper across 12 rising-difficulty levels |
 | **Heroes of Ohana & Magic** | `heroes-of-might-and-magic.html` | Turn-based fantasy strategy RPG inspired by HOMM2: overworld map exploration, resource mines, castle building, army recruitment, tactical turn-based hex battles |
 | **Jazz Jackrabbit** | `jazz-jackrabbit.html` | Fast 2-player arcade platform shooter: P1 (Arrows), P2 (WASD), dash, jump, shoot blasters, 5 themed levels, boss battle |
+| **Jazz Jackrabbit 2** | `jazz-jackrabbit-2/index.html` | Ground-up modular re-implementation: 3 playable rabbits (Jazz ear-glide/uppercut, Spaz double-jump/karate dash, Lori high-jump/spin-kick), 6 switchable weapons (incl. Freezer ice-blocks & Seeker missiles), slopes/conveyors/ice/springs/secret walls, Sugar Rush & 3 shields, 6 handcrafted worlds & bosses, 1P / 2P Co-Op / 2P Gem Rush modes, and chiptune soundtrack |
 | **Ohana Karts** | `ohana-karts.html` | Beach kart race across five selectable tracks: play Lilo or Stitch, dodge the villains, beat your rival to the finish |
 | **Ohana Sumo** | `ohana-sumo.html` | Beach sumo duel: Stitch vs Experiment 625, push your opponent out of the shrinking ring, best of 3 rounds |
 | **Snake Battle** | `snake-battle.html` | Endless multi-snake arena battle: steer your snake, eat candy to grow, and make other snakes crash head-first into your body — every eliminated snake bursts into candy for a chase-the-high-score run |
@@ -447,6 +448,7 @@ any game, without having to choose again.
 |---|---|
 | `index.html` | The arcade home page — lists all games alphabetically (`GAMES` array) and hosts the EN/RO language switch. |
 | `jazz-jackrabbit.html` | The 2-player platform shooter — 5 levels, P1 Arrow / P2 WASD controls, procedural canvas art, WebAudio. |
+| `jazz-jackrabbit-2/` | Modular ES-module re-implementation ("Jazz Jackrabbit 2") — `js/data/`, `js/engine/` (60Hz physics, 6 weapons, 8 enemies, 6 bosses), `js/render/` (parallax, sprites), `js/ui/`, chiptune `audio.js`, `tests.html`. |
 | `super-jumper.html` | The platformer — engine, levels, art, sound, UI. Edit levels in the `LEVELS` array (legend in the comments above it). |
 | `ohana-karts.html` | The beach kart racing game (five selectable tracks). |
 | `ohana-sumo.html` | The beach sumo duel game. |
