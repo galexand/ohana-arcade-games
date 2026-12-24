@@ -25,6 +25,7 @@ drop a new `.html` file in the folder and add one entry to the `GAMES` array in 
 | **Super Rings** | `v1/super-rings.html` | 20-level behind-the-ball 3D platformer: roll and jump a ball across floating platforms, through rings and over checkpoints, unlock ball skins |
 | **Super Roll** | `v1/super-roll.html` | 20-level rolling-ball platformer: steer Stitch-the-ball with your finger, jump through the rings, reach the goal |
 | **Shopping with Coco** | `v1/shopping-with-coco.html` | Isometric 2.5D supermarket shopping adventure (Lidl & Kaufland quest): push your cart down aisles of 3D shelves, grab products into the cart, scan items at the checkout across 10 progressive levels |
+| **Shopping with Coco 3D** | `shopping-with-coco-3d/index.html` | Ground-up modular behind-the-cart 3D hypermarket quest: play Bunicul, Coco, or Stitch across 10 branching Lidl & Kaufland levels with Golden Promo deals, streaks, barcode laser checkout & 3-star progress |
 | **Whack Hämsterviel** | `v1/whack-hamsterviel.html` | Whack-a-mole: bonk Hämsterviel with your finger, spare the friends, beat the clock |
 
 ---
@@ -286,6 +287,18 @@ level 20 for a confetti **Champion** screen.
 
 Progress is saved in `localStorage`: `superRollUnlocked` (how many levels are open),
 `superRollStars{n}` (best stars per level) and `superRollBestTime{n}` (best time per level).
+
+---
+
+# 🛒 Shopping with Coco 3D
+
+A ground-up modular behind-the-cart pseudo-3D hypermarket game built with native ES modules,
+procedural Canvas 2D rendering, WebAudio chimes, and bilingual (EN/RO) UI.
+
+- **3 Playable Shoppers**: **Bunicul** (classic ribbed cardigan), **Coco** (teal hoodie & backpack), and **Stitch**.
+- **10 Branching Levels**: Alternating **Lidl** & **Kaufland** store themes, single aisles (L1–L3) escalating into multi-branch corridor mazes (L4–L10) with glowing junction signboards & schematic mini-map.
+- **Deals & Checkout**: Golden **PROMO** deals (`+150` bonus + `+5s` on timed levels), grab streaks, animated red-laser barcode checkout scan, collapsible paper shopping list, and `1–3⭐` ratings per level.
+- Progress & Top 10 high scores persist in `localStorage` (`supermarket3dLeaderboard`, `supermarket3dProgress`).
 
 ---
 
