@@ -32,7 +32,10 @@ function renderSingleHud(racer, isSplit, onTapItem) {
         </div>
         ${isSplit ? `<span class="player-tag">${racer.playerIndex === 0 ? tr('p1Tag') : tr('p2Tag')}</span>` : ''}
         <div class="lap-pill">${tr('lapLabel')} <strong>${lapDisplay}/${TOTAL_LAPS}</strong></div>
+        <div class="coin-pill" title="${tr('coinLabel')}">🪙 <strong>${racer.coins || 0}</strong></div>
       </div>
+
+      ${racer.incomingWarn ? `<div class="incoming-alert">⚠️ ${tr('incomingWarn')}</div>` : ''}
 
       <button type="button" class="item-slot ${itemClass}" data-use-item="${racer.playerIndex}" title="${racer.item ? tr(`item_${racer.item}`) : ''}">
         <span class="item-emoji">${itemIcon || '·'}</span>

@@ -121,6 +121,26 @@ html, body {
   border: 1px solid rgba(255,255,255,0.22);
   font-size: 13px; font-weight: 800;
 }
+.coin-pill {
+  padding: 5px 10px; border-radius: 999px;
+  background: rgba(10, 14, 34, 0.72);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fde047;
+  font-size: 13px; font-weight: 900;
+}
+.incoming-alert {
+  position: absolute;
+  bottom: max(18px, var(--safe-bot));
+  left: 50%; transform: translateX(-50%);
+  padding: 6px 16px; border-radius: 999px;
+  background: #dc2626;
+  border: 2px solid #fef08a;
+  color: #fff; font-weight: 900; font-size: 14px;
+  letter-spacing: 0.06em;
+  box-shadow: 0 0 20px rgba(239, 68, 68, 0.85);
+  animation: pulseWarn 0.25s ease-in-out infinite alternate;
+}
+@keyframes pulseWarn { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.08); } }
 .item-slot {
   position: absolute;
   top: 10px; right: 14px;

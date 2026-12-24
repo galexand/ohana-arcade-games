@@ -53,7 +53,7 @@ import { RACERS } from './js/data/racers.js';
 import { ITEMS, rollItemForPlace } from './js/data/items.js';
 import { CUPS, TRACK_LIST, TOTAL_LAPS, buildTrack, getSegmentAt } from './js/data/tracks.js';
 import { stepKartPhysics, getCcMultiplier, getDriftTier, triggerBoost } from './js/engine/physics.js';
-import { useItem, stepHazards } from './js/engine/items.js';
+import { useItem, stepHazards, isTargetedByHoming } from './js/engine/items.js';
 import { computeAiInput } from './js/engine/ai.js';
 import { RaceWorld, CUP_POINTS, aggregateCupStandings } from './js/engine/race.js';
 import { drawDriverPortrait, drawPodiumCeremony } from './js/render/sprites.js';
@@ -187,7 +187,44 @@ wLap.step([{ gas: true, brake: false, steer: 0, drift: false, useItem: false }],
 assert('Race', 'Crossing finish on final lap ends race with finalResults',
   wLap.phase === 'finished' && Array.isArray(wLap.finalResults) && wLap.finalResults.length === 6);
 
-// 8. 2P Split-Screen world & dual viewport rendering
+// 8. Coins, Moving Obstacles, Slipstream, Block & Incoming Warning
+const wNew = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'beach', p1Char: 'stitch' });
+wNew.phase = 'race';
+const np1 = wNew.getHumanRacers()[0];
+const npAi = wNew.racers.find(r => !r.isHuman);
+// Coin pickup & cap at 10
+np1.coins = 9; np1.y = 0;
+const testCoin = wNew.coins[0];
+np1.z = testCoin.z; np1.x = testCoin.x; testCoin.cooldown = 0;
+wNew.step([{ gas: true, brake: false, steer: 0, drift: false, useItem: false }], 1/60);
+assert('Gameplay', 'Coin pickup increments coins up to 10', np1.coins === 10 && testCoin.cooldown > 0, `coins=${np1.coins}`);
+// Hit drops coins
+np1.invulnT = 0; np1.shield = false; np1.starT = 0;
+wNew.hazards = [{ id: 'ch', type: 'sandwich', ownerId: npAi.id, z: np1.z, x: np1.x, vx: 0, vz: 0, life: 5 }];
+stepHazards(wNew, 1/60);
+assert('Gameplay', 'Taking a hit drops up to 3 coins & triggers shake', np1.coins === 7 && np1.shakeT > 0.2, `coins=${np1.coins}`);
+// Airborne jump clears moving obstacle
+const testObs = wNew.obstacles[0];
+np1.z = testObs.z; np1.x = testObs.x; np1.y = 48; np1.invulnT = 0; np1.spinT = 0;
+wNew.step([{ gas: true, brake: false, steer: 0, drift: false, useItem: false }], 1/60);
+assert('Gameplay', 'Jumping airborne clears moving track obstacles', np1.spinT === 0);
+// Slipstream drafting triggers boost
+np1.y = 0; np1.z = 5000; np1.x = 0; np1.speed = 4200; np1.boostT = 0; np1.draftT = 0.96;
+npAi.z = 5600; npAi.x = 0; npAi.speed = 4200;
+let slipHit = false;
+wNew.step([{ gas: true, brake: false, steer: 0, drift: false, useItem: false }], 1/15, {
+  onSlipstream(r) { if (r.id === np1.id) slipHit = true; },
+});
+assert('Gameplay', 'Slipstream drafting behind rival triggers boost', slipHit && np1.boostT > 0.5);
+// Sandwich blocks incoming Homing Orb & incoming warning works
+wNew.hazards = [{ id: 'hm1', type: 'homing', ownerId: npAi.id, targetId: np1.id, z: np1.z - 800, x: np1.x, vx: 0, vz: 0, life: 5 }];
+assert('Gameplay', 'isTargetedByHoming flags incoming warning', isTargetedByHoming(wNew, np1.id) === true);
+wNew.hazards.push({ id: 'sw1', type: 'sandwich', ownerId: np1.id, z: np1.z - 750, x: np1.x, vx: 0, vz: 0, life: 5 });
+let blocked = false;
+stepHazards(wNew, 1/60, { onBlock() { blocked = true; } });
+assert('Gameplay', 'Sandwich blocks incoming Homing Orb', blocked && wNew.hazards.length === 0);
+
+// 9. 2P Split-Screen world & dual viewport rendering
 const w2p = new RaceWorld({ mode: '2p', cc: 100, trackId: 'rainbow', p1Char: 'stitch', p2Char: 'lilo' });
 w2p.phase = 'race';
 const humans2p = w2p.getHumanRacers();
@@ -214,12 +251,17 @@ TRACK_LIST.forEach(tid => {
   wrap.append(cv, lbl); tGrid.appendChild(wrap);
 });
 
-// Live 1P Beach race frame (with rival karts, palms & drift sparks!)
+// Live 1P Beach race frame (with rival karts, coins, crab obstacle, turn chevron & drift skids!)
 const rp1 = document.getElementById('racePreview1').getContext('2d');
-wCount.racers[0].z = wCount.racers[5].z + 1400; wCount.racers[0].x = -0.35;
-wCount.racers[1].z = wCount.racers[5].z + 2600; wCount.racers[1].x = 0.42;
-wCount.racers[5].driftActive = true; wCount.racers[5].driftTier = 2; wCount.racers[5].steerVis = 0.6;
-renderRaceViewport(rp1, wCount, wCount.racers[5], { x: 0, y: 0, w: 480, h: 270 }, 1500);
+const fRacer = wCount.racers[5];
+const firstObs = wCount.obstacles[0];
+fRacer.z = ((firstObs.z - 1500) + wCount.track.totalLength) % wCount.track.totalLength;
+fRacer.x = 0;
+firstObs.x = -0.15;
+wCount.racers[0].z = fRacer.z + 900; wCount.racers[0].x = -0.35;
+wCount.racers[1].z = fRacer.z + 2400; wCount.racers[1].x = 0.42;
+fRacer.driftActive = true; fRacer.driftDir = 1; fRacer.driftTier = 3; fRacer.steerVis = 0.7; fRacer.draftT = 0.5;
+renderRaceViewport(rp1, wCount, fRacer, { x: 0, y: 0, w: 480, h: 270 }, 1500);
 drawMinimap(rp1, wCount.track, wCount.racers, 10, 178, 82);
 
 // Live 2P Rainbow split-screen frame

@@ -191,6 +191,16 @@ export const sfx = {
     [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.12, 'square', 0.06, null, i * 0.06));
   },
   bump() { tone(130, 0.1, 'triangle', 0.07, 65); },
+  coin() {
+    tone(988, 0.06, 'sine', 0.055);
+    tone(1319, 0.11, 'sine', 0.055, null, 0.055);
+  },
+  slipstream() {
+    tone(260, 0.28, 'sine', 0.05, 840);
+  },
+  warn() {
+    tone(880, 0.07, 'square', 0.04, 620);
+  },
   lap() {
     [523, 659, 784].forEach((f, i) => tone(f, 0.14, 'triangle', 0.07, null, i * 0.08));
   },

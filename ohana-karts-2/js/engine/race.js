@@ -1,10 +1,10 @@
-// RaceWorld simulation: countdown + Start Rocket Boost, 6-racer standings,
-// lap tracking, kart-to-kart collisions, items, particles & Grand Prix points.
+// RaceWorld simulation: countdown + Start Mega-Rocket Boost, 6-racer standings,
+// Coins, Moving Obstacles, Slipstream Drafting, Incoming Warning, Items & Cup points.
 
 import { RACERS, getRacer } from '../data/racers.js';
 import { buildTrack, TOTAL_LAPS } from '../data/tracks.js';
 import { getCcMultiplier, stepKartPhysics, triggerBoost, hitRacer } from './physics.js';
-import { initItemBoxes, stepItemBoxes, stepHazards, useItem, wrappedDist } from './items.js';
+import { initItemBoxes, stepItemBoxes, stepHazards, useItem, wrappedDist, isTargetedByHoming } from './items.js';
 import { computeAiInput, getAiCcRubberband } from './ai.js';
 import { tr } from '../i18n.js';
 
@@ -19,6 +19,42 @@ export function aggregateCupStandings(prevPoints, raceResults) {
   return map;
 }
 
+function initCoins(track) {
+  const coins = [];
+  for (const seg of track.segments) {
+    if (seg.coinArc === null || seg.coinArc === undefined) continue;
+    coins.push({
+      id: `coin_${seg.index}`,
+      segIndex: seg.index,
+      z: seg.z,
+      x: seg.coinArc,
+      cooldown: 0,
+    });
+  }
+  return coins;
+}
+
+function initObstacles(track) {
+  const obs = [];
+  const n = track.segments.length;
+  for (let i = 48; i < n - 30; i += 66) {
+    const seg = track.segments[i];
+    if (seg.hasItemRow || seg.hasRamp) continue;
+    obs.push({
+      id: `obs_${i}`,
+      type: track.obstacleType || 'crab',
+      segIndex: i,
+      z: seg.z,
+      baseX: 0,
+      x: 0,
+      amp: 0.68,
+      speed: 1.2 + (i % 3) * 0.38,
+      phase: i * 0.7,
+    });
+  }
+  return obs;
+}
+
 export class RaceWorld {
   constructor({
     mode = 'quick',
@@ -27,11 +63,11 @@ export class RaceWorld {
     p1Char = 'stitch',
     p2Char = 'lilo',
   } = {}) {
-    this.mode = mode; // 'gp' | 'quick' | '2p'
+    this.mode = mode;
     this.cc = cc;
     this.ccMult = getCcMultiplier(cc);
     this.track = buildTrack(trackId);
-    this.phase = 'countdown'; // 'countdown' | 'race' | 'finished'
+    this.phase = 'countdown';
     this.countdownTimer = 3.2;
     this.lastCountInt = 4;
     this.goBannerT = 0;
@@ -41,9 +77,10 @@ export class RaceWorld {
     this.hazards = [];
     this.particles = [];
     this.itemBoxes = initItemBoxes(this.track);
+    this.coins = initCoins(this.track);
+    this.obstacles = initObstacles(this.track);
     this.finalResults = null;
 
-    // Build 6 unique racers: human(s) start at back/middle for exciting overtakes
     const picked = [p1Char];
     if (mode === '2p') picked.push(p2Char === p1Char ? (RACERS.find(r => r.id !== p1Char)?.id || 'lilo') : p2Char);
     for (const r of RACERS) {
@@ -51,7 +88,6 @@ export class RaceWorld {
       if (!picked.includes(r.id)) picked.push(r.id);
     }
 
-    // Starting grid order: place AI slightly ahead in 2×3 staggered grid
     const gridSlots = mode === '2p'
       ? [picked[2], picked[3], picked[4], picked[5], picked[0], picked[1]]
       : [picked[1], picked[2], picked[3], picked[4], picked[5], picked[0]];
@@ -60,21 +96,29 @@ export class RaceWorld {
       const def = getRacer(id);
       const isP1 = id === p1Char;
       const isP2 = mode === '2p' && id === picked[1];
-      const row = Math.floor(idx / 2); // 0=front, 2=back
+      const row = 2 - Math.floor(idx / 2);
       const col = idx % 2 === 0 ? -0.45 : 0.45;
-      const startZ = (this.track.totalLength - 420 - row * 480) % this.track.totalLength;
+      const z = 260 + row * 420;
       return {
         id,
         def,
         isHuman: isP1 || isP2,
         playerIndex: isP1 ? 0 : isP2 ? 1 : -1,
         x: col,
-        z: startZ,
+        vx: 0,
+        z,
         y: 0,
         vy: 0,
         speed: 0,
         steerVis: 0,
         offRoad: false,
+        coins: 0,
+        draftT: 0,
+        shakeT: 0,
+        boostShockT: 0,
+        camFovKick: 0,
+        driftBufferT: 0,
+        incomingWarn: false,
         driftActive: false,
         driftDir: 0,
         driftTime: 0,
@@ -92,12 +136,12 @@ export class RaceWorld {
         itemSpinT: 0,
         itemTickAccum: 0,
         pendingItem: null,
-        lap: 0, // turns 1 when crossing start line first time? Start just behind line: set lap 1 immediately via distance check
+        lap: 1,
         lapStartTime: 0,
         lapTimes: [],
         bestLap: null,
         raceTime: 0,
-        totalProgress: -420 - row * 480,
+        totalProgress: z,
         place: idx + 1,
         prevPlace: idx + 1,
         finished: false,
@@ -109,15 +153,6 @@ export class RaceWorld {
         aiItemDelay: 1.5 + idx * 0.4,
       };
     });
-
-    // Make sure lap starts at 1 visually as soon as they start right before the start line
-    for (const r of this.racers) {
-      r.lap = 1;
-      // Place cleanly ahead of Z=0 so crossing Z=0 after a full lap increments lap to 2
-      const row = 2 - Math.floor(gridSlots.indexOf(r.id) / 2);
-      r.z = 260 + row * 420;
-      r.totalProgress = r.z;
-    }
   }
 
   getHumanRacers() {
@@ -127,7 +162,7 @@ export class RaceWorld {
   spawnBurst(z, x, color, count = 10) {
     for (let i = 0; i < count; i++) {
       this.particles.push({
-        z: z + (Math.random() - 0.5) * 140,
+        z: ((z + (Math.random() - 0.5) * 140) % this.track.totalLength + this.track.totalLength) % this.track.totalLength,
         x: x + (Math.random() - 0.5) * 0.25,
         y: 18 + Math.random() * 24,
         vx: (Math.random() - 0.5) * 2.2,
@@ -143,7 +178,7 @@ export class RaceWorld {
     if (this.goBannerT > 0) this.goBannerT = Math.max(0, this.goBannerT - dt);
     if (this.lightningFlash > 0) this.lightningFlash = Math.max(0, this.lightningFlash - dt);
 
-    // Update particles always
+    // Update particles
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
@@ -168,12 +203,13 @@ export class RaceWorld {
         this.phase = 'race';
         this.goBannerT = 1.25;
         callbacks.onGo?.();
-        // Start-line Rocket Boost if holding gas!
         for (const r of this.racers) {
-          if (r.isHuman && inputs[r.playerIndex]?.gas) {
-            triggerBoost(r, 1.0, 1.38);
-            this.spawnBurst(r.z, r.x, '#38bdf8', 12);
-            callbacks.onRocketStart?.(r);
+          const inp = r.isHuman ? inputs[r.playerIndex] : null;
+          if (inp?.gas) {
+            const mega = Boolean(inp.drift);
+            triggerBoost(r, mega ? 1.35 : 1.0, mega ? 1.46 : 1.38);
+            this.spawnBurst(r.z, r.x, mega ? '#f472b6' : '#38bdf8', mega ? 16 : 12);
+            callbacks.onRocketStart?.(r, mega);
           }
         }
       }
@@ -183,6 +219,11 @@ export class RaceWorld {
     if (this.phase === 'finished') return;
 
     this.raceTime += dt;
+
+    // Patrol moving obstacles
+    for (const obs of this.obstacles) {
+      obs.x = obs.baseX + Math.sin(this.raceTime * obs.speed + obs.phase) * obs.amp;
+    }
 
     // Step every racer
     for (const r of this.racers) {
@@ -205,6 +246,7 @@ export class RaceWorld {
           onShield: callbacks.onShield,
           onThunder: callbacks.onThunder,
           onStar: callbacks.onStar,
+          onHit: callbacks.onHit,
         });
       }
 
@@ -212,6 +254,7 @@ export class RaceWorld {
         onHop: callbacks.onHop,
         onDriftSpark: callbacks.onDriftSpark,
         onTurbo: callbacks.onTurbo,
+        onTrick: callbacks.onTrick,
         onLap: (lapRacer) => {
           if (lapRacer.lap > TOTAL_LAPS && !lapRacer.finished) {
             lapRacer.finished = true;
@@ -222,6 +265,70 @@ export class RaceWorld {
           }
         },
       });
+
+      // Kick up dust when driving off-road
+      if (r.offRoad && r.speed > 900 && Math.random() < 0.35) {
+        this.spawnBurst(r.z, r.x, '#fde68a', 1);
+      }
+    }
+
+    // Slipstream drafting behind a rival!
+    for (const r of this.racers) {
+      if (r.finished || r.speed < 2500 || r.spinT > 0) {
+        r.draftT = Math.max(0, (r.draftT || 0) - dt * 1.4);
+        continue;
+      }
+      const drafting = this.racers.some(other => {
+        if (other.id === r.id) return false;
+        const ahead = wrappedDist(this.track, r.z, other.z);
+        return ahead > 180 && ahead < 1180 && Math.abs(other.x - r.x) < 0.38;
+      });
+      if (drafting) {
+        r.draftT = (r.draftT || 0) + dt;
+        if (r.draftT >= 1.0) {
+          r.draftT = 0;
+          triggerBoost(r, 1.05, 1.34);
+          this.spawnBurst(r.z, r.x, '#e0f2fe', 10);
+          callbacks.onSlipstream?.(r);
+        }
+      } else {
+        r.draftT = Math.max(0, (r.draftT || 0) - dt * 1.2);
+      }
+    }
+
+    // Coins pickup & respawn
+    for (const c of this.coins) {
+      if (c.cooldown > 0) {
+        c.cooldown = Math.max(0, c.cooldown - dt);
+        continue;
+      }
+      for (const r of this.racers) {
+        if (r.finished || r.y > 60) continue;
+        const dz = Math.abs(wrappedDist(this.track, r.z, c.z));
+        if (dz < 190 && Math.abs(r.x - c.x) < 0.36) {
+          c.cooldown = 8.0;
+          r.coins = Math.min(10, (r.coins || 0) + 1);
+          r.speed += 120;
+          this.spawnBurst(c.z, c.x, '#fde047', 6);
+          callbacks.onCoin?.(r);
+          break;
+        }
+      }
+    }
+
+    // Moving obstacle collisions (jumping over clears them!)
+    for (const obs of this.obstacles) {
+      for (const r of this.racers) {
+        if (r.finished || r.y >= 32) continue;
+        const dz = Math.abs(wrappedDist(this.track, r.z, obs.z));
+        if (dz < 185 && Math.abs(r.x - obs.x) < 0.34) {
+          const outcome = hitRacer(r, 'spin', 0.95);
+          if (outcome !== 'immune') {
+            this.spawnBurst(obs.z, obs.x, '#fb923c', 12);
+            callbacks.onHit?.(r, outcome, 'obstacle', null);
+          }
+        }
+      }
     }
 
     // Step item boxes & active hazards
@@ -231,9 +338,19 @@ export class RaceWorld {
     });
     stepHazards(this, dt, {
       onHit: callbacks.onHit,
+      onBlock: callbacks.onBlock,
     });
 
-    // Kart-to-kart collisions (bump or Star Rush knock!)
+    // Update incoming Homing Orb warning flag for human players
+    for (const r of this.racers) {
+      if (r.isHuman) {
+        const prev = r.incomingWarn;
+        r.incomingWarn = isTargetedByHoming(this, r.id);
+        if (r.incomingWarn && !prev) callbacks.onIncomingWarn?.(r);
+      }
+    }
+
+    // Kart-to-kart collisions
     for (let i = 0; i < this.racers.length; i++) {
       for (let j = i + 1; j < this.racers.length; j++) {
         const a = this.racers[i];
@@ -243,13 +360,13 @@ export class RaceWorld {
         const dx = b.x - a.x;
         if (dz < 170 && Math.abs(dx) < 0.34) {
           if (a.starT > 0 && b.starT <= 0) {
-            hitRacer(b, 'spin', 1.1);
+            const out = hitRacer(b, 'spin', 1.1);
             this.spawnBurst(b.z, b.x, '#ec4899', 10);
-            callbacks.onHit?.(b, 'hit', 'star');
+            callbacks.onHit?.(b, out, 'star', a.id);
           } else if (b.starT > 0 && a.starT <= 0) {
-            hitRacer(a, 'spin', 1.1);
+            const out = hitRacer(a, 'spin', 1.1);
             this.spawnBurst(a.z, a.x, '#ec4899', 10);
-            callbacks.onHit?.(a, 'hit', 'star');
+            callbacks.onHit?.(a, out, 'star', b.id);
           } else {
             const push = (dx >= 0 ? 1 : -1) * 0.14;
             const totalW = a.def.weight + b.def.weight;
@@ -280,11 +397,9 @@ export class RaceWorld {
       }
     });
 
-    // Finish race once all human players cross the finish line
     const humans = this.getHumanRacers();
     if (humans.length > 0 && humans.every(h => h.finished)) {
       this.phase = 'finished';
-      // Estimate finish times for unfinished AI racers cleanly
       const estList = ranked.map(r => {
         if (r.finished) return r;
         const rem = Math.max(0, TOTAL_LAPS * this.track.totalLength - r.totalProgress);

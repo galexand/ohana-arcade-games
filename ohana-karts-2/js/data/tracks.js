@@ -1,4 +1,5 @@
-// 2 Cups × 3 Tracks = 6 deterministic looping pseudo-3D circuits.
+// 2 Cups × 3 Tracks = 6 deterministic looping pseudo-3D circuits with curves,
+// hills, turn chevrons, boost pads, ramps, 4-box item rows, coin arcs & obstacles.
 
 export const SEGMENT_LENGTH = 200;
 export const TOTAL_LAPS = 3;
@@ -13,7 +14,7 @@ export const TRACK_DEFS = {
     id: 'beach',
     cupId: 'aloha',
     music: 'aloha',
-    segCount: 360,
+    segCount: 380,
     skyTop: '#0284c7',
     skyMid: '#38bdf8',
     skyHorizon: '#fef3c7',
@@ -25,24 +26,28 @@ export const TRACK_DEFS = {
     offLight: '#fde68a',
     offDark: '#f5cb5c',
     laneColor: '#fef9c3',
+    obstacleType: 'crab',
     props: ['palm', 'umbrella', 'surfboard'],
     curves: [
-      { start: 25, len: 55, c: 2.2 },
-      { start: 105, len: 45, c: -2.8 },
-      { start: 185, len: 65, c: 1.9 },
-      { start: 275, len: 55, c: -2.1 },
+      { start: 20, len: 48, c: 2.5 },
+      { start: 85, len: 42, c: -3.1 },
+      { start: 145, len: 46, c: 2.8 },
+      { start: 210, len: 50, c: -2.6 },
+      { start: 278, len: 44, c: 3.0 },
+      { start: 332, len: 34, c: -2.1 },
     ],
     hills: [
-      { start: 50, len: 60, h: 1200 },
-      { start: 160, len: 70, h: -900 },
-      { start: 260, len: 60, h: 1000 },
+      { start: 40, len: 55, h: 1300 },
+      { start: 120, len: 55, h: -950 },
+      { start: 195, len: 60, h: 1450 },
+      { start: 280, len: 55, h: -1050 },
     ],
   },
   island: {
     id: 'island',
     cupId: 'aloha',
     music: 'aloha',
-    segCount: 380,
+    segCount: 400,
     skyTop: '#065f46',
     skyMid: '#10b981',
     skyHorizon: '#fef08a',
@@ -54,25 +59,29 @@ export const TRACK_DEFS = {
     offLight: '#16a34a',
     offDark: '#15803d',
     laneColor: '#fde68a',
+    obstacleType: 'log',
     props: ['fern', 'tiki', 'palm'],
     curves: [
-      { start: 20, len: 50, c: -3.0 },
-      { start: 95, len: 60, c: 3.4 },
-      { start: 185, len: 50, c: -3.6 },
-      { start: 265, len: 60, c: 2.5 },
+      { start: 18, len: 46, c: -3.2 },
+      { start: 78, len: 48, c: 3.6 },
+      { start: 142, len: 44, c: -3.8 },
+      { start: 204, len: 52, c: 3.1 },
+      { start: 274, len: 48, c: -3.5 },
+      { start: 338, len: 42, c: 2.6 },
     ],
     hills: [
-      { start: 40, len: 65, h: 1900 },
-      { start: 135, len: 65, h: -1300 },
-      { start: 225, len: 70, h: 2100 },
-      { start: 315, len: 45, h: -900 },
+      { start: 30, len: 60, h: 2000 },
+      { start: 112, len: 55, h: -1450 },
+      { start: 190, len: 65, h: 2300 },
+      { start: 275, len: 55, h: -1200 },
+      { start: 340, len: 45, h: 1100 },
     ],
   },
   house: {
     id: 'house',
     cupId: 'aloha',
     music: 'aloha',
-    segCount: 360,
+    segCount: 380,
     skyTop: '#7c2d12',
     skyMid: '#ea580c',
     skyHorizon: '#ffedd5',
@@ -84,23 +93,27 @@ export const TRACK_DEFS = {
     offLight: '#0ea5e9',
     offDark: '#0284c7',
     laneColor: '#fef9c3',
+    obstacleType: 'blocks',
     props: ['lamp', 'bookshelf', 'plant'],
     curves: [
-      { start: 30, len: 40, c: 3.8 },
-      { start: 95, len: 40, c: -3.8 },
-      { start: 165, len: 55, c: 3.0 },
-      { start: 245, len: 50, c: -3.5 },
+      { start: 24, len: 38, c: 3.9 },
+      { start: 78, len: 38, c: -3.9 },
+      { start: 136, len: 44, c: 3.3 },
+      { start: 198, len: 42, c: -3.6 },
+      { start: 262, len: 44, c: 3.5 },
+      { start: 324, len: 36, c: -2.8 },
     ],
     hills: [
-      { start: 70, len: 50, h: 900 },
-      { start: 210, len: 50, h: -700 },
+      { start: 55, len: 45, h: 1050 },
+      { start: 155, len: 50, h: -850 },
+      { start: 245, len: 50, h: 1150 },
     ],
   },
   planet: {
     id: 'planet',
     cupId: 'galactic',
     music: 'galactic',
-    segCount: 400,
+    segCount: 420,
     skyTop: '#1e1b4b',
     skyMid: '#6b21a8',
     skyHorizon: '#f472b6',
@@ -112,24 +125,28 @@ export const TRACK_DEFS = {
     offLight: '#581c87',
     offDark: '#3b0764',
     laneColor: '#67e8f9',
+    obstacleType: 'drone',
     props: ['crystal', 'crystalTeal', 'alienTree'],
     curves: [
-      { start: 25, len: 55, c: 3.2 },
-      { start: 105, len: 65, c: -3.9 },
-      { start: 205, len: 60, c: 4.1 },
-      { start: 295, len: 55, c: -2.9 },
+      { start: 22, len: 48, c: 3.5 },
+      { start: 88, len: 52, c: -4.1 },
+      { start: 158, len: 48, c: 4.0 },
+      { start: 226, len: 54, c: -3.6 },
+      { start: 300, len: 50, c: 3.7 },
+      { start: 364, len: 38, c: -2.9 },
     ],
     hills: [
-      { start: 35, len: 70, h: 2400 },
-      { start: 145, len: 70, h: -1700 },
-      { start: 255, len: 70, h: 2200 },
+      { start: 30, len: 65, h: 2500 },
+      { start: 120, len: 65, h: -1800 },
+      { start: 215, len: 65, h: 2400 },
+      { start: 315, len: 60, h: -1600 },
     ],
   },
   space: {
     id: 'space',
     cupId: 'galactic',
     music: 'galactic',
-    segCount: 420,
+    segCount: 440,
     skyTop: '#020617',
     skyMid: '#0f172a',
     skyHorizon: '#312e81',
@@ -141,24 +158,28 @@ export const TRACK_DEFS = {
     offLight: '#0f172a',
     offDark: '#020617',
     laneColor: '#38bdf8',
+    obstacleType: 'mine',
     props: ['asteroid', 'beacon', 'satRing'],
     curves: [
-      { start: 20, len: 50, c: -3.8 },
-      { start: 95, len: 70, c: 4.2 },
-      { start: 195, len: 55, c: -4.4 },
-      { start: 280, len: 75, c: 3.6 },
+      { start: 20, len: 46, c: -4.0 },
+      { start: 84, len: 56, c: 4.3 },
+      { start: 162, len: 48, c: -4.4 },
+      { start: 234, len: 58, c: 3.8 },
+      { start: 314, len: 52, c: -4.0 },
+      { start: 382, len: 40, c: 3.2 },
     ],
     hills: [
-      { start: 40, len: 80, h: 2800 },
-      { start: 165, len: 80, h: -2200 },
-      { start: 295, len: 70, h: 2400 },
+      { start: 36, len: 70, h: 2800 },
+      { start: 145, len: 70, h: -2200 },
+      { start: 255, len: 70, h: 2600 },
+      { start: 355, len: 55, h: -1900 },
     ],
   },
   rainbow: {
     id: 'rainbow',
     cupId: 'galactic',
     music: 'galactic',
-    segCount: 440,
+    segCount: 460,
     skyTop: '#09001f',
     skyMid: '#2e1065',
     skyHorizon: '#06b6d4',
@@ -171,17 +192,21 @@ export const TRACK_DEFS = {
     offDark: 'rgba(15,23,42,0.01)',
     laneColor: '#ffffff',
     rainbowRoad: true,
+    obstacleType: 'comet',
     props: ['starPost', 'beacon', 'satRing'],
     curves: [
-      { start: 25, len: 60, c: 4.0 },
-      { start: 110, len: 55, c: -4.3 },
-      { start: 195, len: 65, c: 4.5 },
-      { start: 295, len: 70, c: -3.9 },
+      { start: 22, len: 50, c: 4.1 },
+      { start: 92, len: 48, c: -4.4 },
+      { start: 164, len: 54, c: 4.5 },
+      { start: 240, len: 52, c: -4.2 },
+      { start: 318, len: 54, c: 4.1 },
+      { start: 392, len: 46, c: -3.7 },
     ],
     hills: [
-      { start: 30, len: 80, h: 3000 },
-      { start: 145, len: 80, h: -2400 },
-      { start: 265, len: 80, h: 2800 },
+      { start: 28, len: 75, h: 3000 },
+      { start: 135, len: 75, h: -2500 },
+      { start: 245, len: 75, h: 2900 },
+      { start: 355, len: 65, h: -2200 },
     ],
   },
 };
@@ -208,6 +233,8 @@ export function buildTrack(trackId) {
       boostLane: 0,
       hasRamp: false,
       hasItemRow: false,
+      turnSign: 0,
+      coinArc: null,
       props: [],
     });
   }
@@ -220,6 +247,13 @@ export function buildTrack(trackId) {
       const w = Math.sin(t * Math.PI);
       segments[idx].curve += cv.c * w;
     }
+    // Place golden coin arc along the inside apex of each curve
+    const apexStart = (cv.start + Math.floor(cv.len * 0.25)) % n;
+    const insideLane = cv.c > 0 ? 0.56 : -0.56;
+    for (let c = 0; c < 4; c++) {
+      const idx = (apexStart + c * 3) % n;
+      segments[idx].coinArc = insideLane;
+    }
   }
 
   // Smooth hills (seamless start/finish at y=0)
@@ -231,53 +265,61 @@ export function buildTrack(trackId) {
     }
   }
 
-  // Item box rows every ~70 segments
-  for (let i = 36; i < n - 30; i += 72) {
+  // Mark sharp turn chevron signs along outer edges of bends
+  for (let i = 0; i < n; i += 6) {
+    const c = segments[i].curve;
+    if (Math.abs(c) >= 2.1) {
+      segments[i].turnSign = c > 0 ? 1 : -1;
+    }
+  }
+
+  // 4-box item rows every ~56 segments
+  for (let i = 28; i < n - 24; i += 56) {
     segments[i].hasItemRow = true;
   }
 
-  // Boost pads & jump ramps
-  for (let i = 55; i < n - 25; i += 64) {
-    const lane = ((i / 64) | 0) % 3 - 1; // -1, 0, +1 -> map to -0.52, 0, 0.52
+  // Denser boost pads & jump ramps for exhilarating pace
+  for (let i = 38; i < n - 22; i += 42) {
+    const lane = ((i / 42) | 0) % 3 - 1;
     segments[i].hasBoostPad = true;
-    segments[i].boostLane = lane * 0.5;
+    segments[i].boostLane = lane * 0.52;
   }
-  for (let i = 95; i < n - 40; i += 120) {
+  for (let i = 72; i < n - 36; i += 88) {
     segments[i].hasRamp = true;
+    // Reward ramp landings with bonus straight coin line
+    for (let c = 1; c <= 3; c++) {
+      const idx = (i + 4 + c * 3) % n;
+      if (segments[idx].coinArc === null) segments[idx].coinArc = 0;
+    }
   }
 
   // Roadside scenery props (deterministic)
-  for (let i = 4; i < n; i += 5) {
+  for (let i = 4; i < n; i += 4) {
     const r = hash01(i + trackId.length * 19);
     const pType = def.props[Math.floor(r * def.props.length)];
-    if (i % 10 === 4) {
-      segments[i].props.push({ type: pType, side: -1, offset: 1.55 + hash01(i * 3.1) * 1.1 });
-      segments[i].props.push({ type: def.props[(Math.floor(r * 7) + 1) % def.props.length], side: 1, offset: 1.55 + hash01(i * 5.7) * 1.1 });
-    } else if (r > 0.38) {
-      const side = r > 0.68 ? 1 : -1;
-      segments[i].props.push({ type: pType, side, offset: 1.65 + hash01(i * 2.3) * 1.3 });
+    if (i % 8 === 4) {
+      segments[i].props.push({ type: pType, side: -1, offset: 1.55 + hash01(i * 3.1) * 1.05 });
+      segments[i].props.push({ type: def.props[(Math.floor(r * 7) + 1) % def.props.length], side: 1, offset: 1.55 + hash01(i * 5.7) * 1.05 });
+    } else if (r > 0.42) {
+      const side = r > 0.7 ? 1 : -1;
+      segments[i].props.push({ type: pType, side, offset: 1.65 + hash01(i * 2.3) * 1.25 });
     }
   }
 
   // Derive closed 2D minimap loop polyline directly from segment curvature
-  // Blend raw heading with gentle loop-closing target angle so start meets finish cleanly
   const rawPts = [];
   let px = 0, py = 0, heading = -Math.PI / 2;
   const curveScale = 0.0115;
   let totalCurve = 0;
   for (const s of segments) totalCurve += s.curve;
-  // Normalize heading turn per segment so total loop closes near 2*PI
-  const targetTurn = Math.PI * 2;
-  const bias = (targetTurn - totalCurve * curveScale) / n;
+  const bias = (Math.PI * 2 - totalCurve * curveScale) / n;
 
   for (let i = 0; i < n; i += 3) {
     rawPts.push({ x: px, y: py });
-    const stepC = (segments[i].curve * curveScale + bias) * 3;
-    heading += stepC;
+    heading += (segments[i].curve * curveScale + bias) * 3;
     px += Math.cos(heading) * 6;
     py += Math.sin(heading) * 6;
   }
-  // Linearly spread closure residual so the polyline forms a crisp closed circuit
   const errX = rawPts[0].x - px;
   const errY = rawPts[0].y - py;
   const closed = rawPts.map((pt, idx) => {

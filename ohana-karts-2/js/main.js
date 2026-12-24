@@ -234,12 +234,33 @@ function handleRaceComplete(results) {
 const raceCallbacks = {
   onCountdown() { sfx.countdown(); },
   onGo() { sfx.go(); },
-  onRocketStart(r) {
-    if (r.isHuman) { sfx.turbo(); showBanner(bannerLayer, tr('rocketStart')); }
+  onRocketStart(r, mega) {
+    if (r.isHuman) { sfx.turbo(); showBanner(bannerLayer, mega ? tr('ultraTurbo') : tr('rocketStart')); }
   },
   onHop(r) { if (r.isHuman) sfx.hop(); },
   onDriftSpark(r, tier) { if (r.isHuman) sfx.driftSpark(tier); },
-  onTurbo(r) { if (r.isHuman) sfx.turbo(); },
+  onTurbo(r, tier) {
+    if (r.isHuman) {
+      sfx.turbo();
+      if (tier === 3) showBanner(bannerLayer, tr('ultraTurbo'));
+    }
+  },
+  onTrick(r) {
+    if (r.isHuman) showBanner(bannerLayer, tr('trickBoost'));
+  },
+  onSlipstream(r) {
+    if (r.isHuman) { sfx.slipstream(); showBanner(bannerLayer, tr('slipstream')); }
+  },
+  onCoin(r) {
+    if (r.isHuman) sfx.coin();
+  },
+  onIncomingWarn(r) {
+    if (r.isHuman) sfx.warn();
+  },
+  onBlock(defenderId) {
+    const defR = world?.racers.find(x => x.id === defenderId);
+    if (defR?.isHuman) { sfx.shield(); showBanner(bannerLayer, tr('blockedBanner')); }
+  },
   onItemTick(r) { if (r.isHuman) sfx.itemTick(); },
   onItemLock(r) { if (r.isHuman) sfx.itemLock(); },
   onThrow(r) { if (r.isHuman) sfx.throwItem(); },
@@ -256,10 +277,13 @@ const raceCallbacks = {
       }, 6900);
     }
   },
-  onHit(r, outcome) {
+  onHit(r, outcome, type, shooterId) {
     if (r.isHuman) {
       if (outcome === 'shielded') sfx.shield();
       else sfx.splat();
+    } else if (shooterId && world?.racers.find(x => x.id === shooterId)?.isHuman && outcome === 'hit') {
+      sfx.coin();
+      showBanner(bannerLayer, tr('hitBanner'));
     }
   },
   onBump(a, b) { if (a.isHuman || b.isHuman) sfx.bump(); },

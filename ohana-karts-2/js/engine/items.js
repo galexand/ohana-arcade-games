@@ -1,10 +1,11 @@
-// Power-up box pickups, roulette spin, item activation & active hazards/projectiles.
+// 4-box item rows, roulette spin, item activation, projectile-vs-sandwich blocking,
+// incoming homing warning detection, and shooter hit notifications.
 
 import { getItem, rollItemForPlace } from '../data/items.js';
 import { getSegmentAt } from '../data/tracks.js';
 import { triggerBoost, hitRacer } from './physics.js';
 
-export const ITEM_LANE_OFFSETS = [-0.62, 0, 0.62];
+export const ITEM_LANE_OFFSETS = [-0.68, -0.22, 0.22, 0.68];
 
 export function initItemBoxes(track) {
   const boxes = [];
@@ -34,8 +35,8 @@ export function stepItemBoxes(world, dt, callbacks = {}) {
       if (Math.abs(r.x - box.x) > 0.34) continue;
       const dz = wrappedDist(world.track, r.z, box.z);
       if (Math.abs(dz) < 260) {
-        box.cooldown = 4.0;
-        r.itemSpinT = 0.85;
+        box.cooldown = 3.6;
+        r.itemSpinT = 0.8;
         r.itemTickAccum = 0;
         r.pendingItem = rollItemForPlace(r.place);
         callbacks.onItemTick?.(r);
@@ -48,7 +49,7 @@ export function stepItemBoxes(world, dt, callbacks = {}) {
     if (r.itemSpinT > 0) {
       r.itemSpinT = Math.max(0, r.itemSpinT - dt);
       r.itemTickAccum += dt;
-      if (r.itemTickAccum >= 0.11) {
+      if (r.itemTickAccum >= 0.1) {
         r.itemTickAccum = 0;
         callbacks.onItemTick?.(r);
       }
@@ -69,6 +70,18 @@ export function wrappedDist(track, fromZ, toZ) {
   return d;
 }
 
+export function isTargetedByHoming(world, racerId) {
+  const racer = world.racers.find(r => r.id === racerId);
+  if (!racer) return false;
+  for (const h of world.hazards) {
+    if (h.type === 'homing' && h.targetId === racerId) {
+      const distBehind = wrappedDist(world.track, h.z, racer.z);
+      if (distBehind > 0 && distBehind < 5800) return true;
+    }
+  }
+  return false;
+}
+
 export function useItem(world, racer, callbacks = {}) {
   if (!racer || !racer.item || racer.finished || racer.spinT > 0) return false;
   const itemId = racer.item;
@@ -77,7 +90,7 @@ export function useItem(world, racer, callbacks = {}) {
 
   switch (itemId) {
     case 'turbo':
-      triggerBoost(racer, def.duration, 1.46);
+      triggerBoost(racer, def.duration, 1.48);
       world.spawnBurst(racer.z, racer.x, '#f97316', 14);
       callbacks.onTurbo?.(racer, 3);
       return true;
@@ -107,7 +120,7 @@ export function useItem(world, racer, callbacks = {}) {
         z: shootZ,
         x: racer.x,
         vx: 0,
-        vz: Math.max(6600, racer.speed + 2600),
+        vz: Math.max(7000, racer.speed + 2800),
         life: 6.0,
       });
       callbacks.onThrow?.(racer);
@@ -116,7 +129,6 @@ export function useItem(world, racer, callbacks = {}) {
 
     case 'homing': {
       const shootZ = (racer.z + 240) % world.track.totalLength;
-      // Target racer immediately ahead in standings (or 1st place if farther back)
       const target = world.racers.find(o => o.place === Math.max(1, racer.place - 1) && o.id !== racer.id)
         || world.racers.find(o => o.id !== racer.id);
       world.hazards.push({
@@ -127,7 +139,7 @@ export function useItem(world, racer, callbacks = {}) {
         z: shootZ,
         x: racer.x,
         vx: 0,
-        vz: Math.max(7600, racer.speed + 3200),
+        vz: Math.max(8200, racer.speed + 3500),
         life: 7.5,
       });
       callbacks.onThrow?.(racer);
@@ -137,7 +149,7 @@ export function useItem(world, racer, callbacks = {}) {
     case 'shield':
       racer.shield = true;
       racer.shieldT = def.duration;
-      triggerBoost(racer, 0.45, 1.15);
+      triggerBoost(racer, 0.5, 1.18);
       callbacks.onShield?.(racer);
       return true;
 
@@ -150,6 +162,7 @@ export function useItem(world, racer, callbacks = {}) {
           const res = hitRacer(other, 'thunder', def.duration);
           if (res === 'shrunk') {
             world.spawnBurst(other.z, other.x, '#facc15', 14);
+            callbacks.onHit?.(other, res, 'thunder', racer.id);
           }
         }
       }
@@ -170,45 +183,73 @@ export function useItem(world, racer, callbacks = {}) {
 
 export function stepHazards(world, dt, callbacks = {}) {
   const track = world.track;
-  for (let i = world.hazards.length - 1; i >= 0; i--) {
+  const toRemove = new Set();
+
+  // Move projectiles
+  for (let i = 0; i < world.hazards.length; i++) {
     const h = world.hazards[i];
     h.life -= dt;
     if (h.life <= 0) {
-      world.hazards.splice(i, 1);
+      toRemove.add(i);
       continue;
     }
-
     if (h.type === 'coconut' || h.type === 'homing') {
       if (h.type === 'homing' && h.targetId) {
         const target = world.racers.find(r => r.id === h.targetId && !r.finished);
         if (target) {
           const dx = target.x - h.x;
-          h.x += Math.max(-2.6, Math.min(2.6, dx * 4.2)) * dt;
+          h.x += Math.max(-2.8, Math.min(2.8, dx * 4.6)) * dt;
         }
       } else {
         const seg = getSegmentAt(track, h.z);
         h.x += h.vx * dt - seg.curve * 0.25 * dt;
-        if (h.x > 1.15) { h.x = 1.15; h.vx = -Math.abs(h.vx || 1.2); }
-        if (h.x < -1.15) { h.x = -1.15; h.vx = Math.abs(h.vx || 1.2); }
+        if (h.x > 1.15) { h.x = 1.15; h.vx = -Math.abs(h.vx || 1.3); }
+        if (h.x < -1.15) { h.x = -1.15; h.vx = Math.abs(h.vx || 1.3); }
       }
       h.z = (h.z + h.vz * dt) % track.totalLength;
     }
+  }
 
-    // Check collisions against racers
-    let remove = false;
+  // Projectile-vs-sandwich collision (defensive block!)
+  for (let i = 0; i < world.hazards.length; i++) {
+    if (toRemove.has(i)) continue;
+    const a = world.hazards[i];
+    if (a.type !== 'coconut' && a.type !== 'homing') continue;
+    for (let j = 0; j < world.hazards.length; j++) {
+      if (i === j || toRemove.has(j)) continue;
+      const b = world.hazards[j];
+      if (b.type !== 'sandwich') continue;
+      const dz = Math.abs(wrappedDist(track, a.z, b.z));
+      if (dz < 190 && Math.abs(a.x - b.x) < 0.34) {
+        toRemove.add(i);
+        toRemove.add(j);
+        world.spawnBurst(b.z, b.x, '#fde047', 12);
+        callbacks.onBlock?.(b.ownerId, a.ownerId);
+        break;
+      }
+    }
+  }
+
+  // Check collisions against racers
+  for (let i = 0; i < world.hazards.length; i++) {
+    if (toRemove.has(i)) continue;
+    const h = world.hazards[i];
     for (const r of world.racers) {
       if (r.finished) continue;
       if (h.ownerId === r.id && h.type !== 'sandwich') continue;
       if (h.ownerId === r.id && h.type === 'sandwich' && h.life > 31.3) continue;
       const dz = Math.abs(wrappedDist(track, r.z, h.z));
-      if (dz < 210 && Math.abs(r.x - h.x) < 0.34 && r.y < 36) {
-        const outcome = hitRacer(r, 'spin', h.type === 'homing' ? 1.35 : 1.05);
+      if (dz < 210 && Math.abs(r.x - h.x) < 0.35 && r.y < 36) {
+        const outcome = hitRacer(r, 'spin', h.type === 'homing' ? 1.3 : 1.05);
         world.spawnBurst(h.z, h.x, h.type === 'coconut' ? '#22c55e' : h.type === 'homing' ? '#ef4444' : '#fde047', 12);
-        callbacks.onHit?.(r, outcome, h.type);
-        remove = true;
+        callbacks.onHit?.(r, outcome, h.type, h.ownerId);
+        toRemove.add(i);
         break;
       }
     }
-    if (remove) world.hazards.splice(i, 1);
+  }
+
+  if (toRemove.size > 0) {
+    world.hazards = world.hazards.filter((_, idx) => !toRemove.has(idx));
   }
 }

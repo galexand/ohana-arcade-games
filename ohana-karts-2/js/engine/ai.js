@@ -1,5 +1,5 @@
-// Smart AI kart driver: corner apexing, hazard dodging, boost pad seeking,
-// item usage, and gentle CC-tuned rubber-banding.
+// Smart AI kart driver: corner apexing, obstacle & sandwich dodging, boost/item/coin seeking,
+// smart item usage, and gentle CC-tuned rubber-banding.
 
 import { getSegmentAt } from '../data/tracks.js';
 import { wrappedDist } from './items.js';
@@ -11,7 +11,6 @@ export function computeAiInput(world, racer, dt) {
 
   let targetX = racer.aiLaneBase || 0;
 
-  // Slightly cut toward curve apex
   if (Math.abs(lookAhead.curve) > 1.2) {
     targetX = lookAhead.curve > 0 ? 0.45 : -0.45;
   }
@@ -22,6 +21,18 @@ export function computeAiInput(world, racer, dt) {
     if (s.hasBoostPad) {
       targetX = s.boostLane;
       break;
+    }
+  }
+
+  // Seek coin if fewer than 10
+  if ((racer.coins || 0) < 10 && Array.isArray(world.coins)) {
+    for (const c of world.coins) {
+      if (c.cooldown > 0) continue;
+      const dz = wrappedDist(track, racer.z, c.z);
+      if (dz > 220 && dz < 1600 && Math.abs(c.x - racer.x) < 0.6) {
+        targetX = c.x;
+        break;
+      }
     }
   }
 
@@ -44,32 +55,41 @@ export function computeAiInput(world, racer, dt) {
   for (const h of world.hazards) {
     if (h.type !== 'sandwich') continue;
     const dz = wrappedDist(track, racer.z, h.z);
-    if (dz > 80 && dz < 1600 && Math.abs(h.x - targetX) < 0.4) {
+    if (dz > 80 && dz < 1600 && Math.abs(h.x - targetX) < 0.42) {
       targetX = h.x >= 0 ? -0.58 : 0.58;
     }
   }
 
-  const dx = targetX - racer.x;
-  const steer = Math.max(-1, Math.min(1, dx * 2.1));
-  const sharpTurn = Math.abs(seg.curve) > 2.6 || Math.abs(lookAhead.curve) > 3.1;
+  // Dodge moving track obstacles
+  if (Array.isArray(world.obstacles)) {
+    for (const obs of world.obstacles) {
+      const dz = wrappedDist(track, racer.z, obs.z);
+      if (dz > 120 && dz < 1800 && Math.abs(obs.x - targetX) < 0.42) {
+        targetX = obs.x >= 0 ? -0.62 : 0.62;
+      }
+    }
+  }
 
-  // Periodically use held item
+  const dx = targetX - racer.x;
+  const steer = Math.max(-1, Math.min(1, dx * 2.2));
+  const sharpTurn = Math.abs(seg.curve) > 2.5 || Math.abs(lookAhead.curve) > 3.0;
+
   let useItem = false;
   if (racer.item) {
     racer.aiItemDelay -= dt;
     if (racer.aiItemDelay <= 0) {
       useItem = true;
-      racer.aiItemDelay = 1.4 + Math.random() * 2.2;
+      racer.aiItemDelay = 1.4 + Math.random() * 2.1;
     }
   } else {
-    racer.aiItemDelay = 1.0 + Math.random() * 1.8;
+    racer.aiItemDelay = 1.0 + Math.random() * 1.7;
   }
 
   return {
     gas: true,
     brake: false,
     steer,
-    drift: sharpTurn && Math.abs(steer) > 0.35 && racer.speed > 2600,
+    drift: sharpTurn && Math.abs(steer) > 0.35 && racer.speed > 2700,
     useItem,
   };
 }
@@ -80,11 +100,10 @@ export function getAiCcRubberband(world, racer) {
   const leadHuman = humans.reduce((a, b) => (a.totalProgress >= b.totalProgress ? a : b));
   const diff = racer.totalProgress - leadHuman.totalProgress;
 
-  // Normalized gap: positive means AI is ahead of leading human
-  const baseCap = world.cc === 150 ? 1.02 : world.cc === 100 ? 0.94 : 0.85;
-  if (diff > 6500) return baseCap * 0.86;
+  const baseCap = world.cc === 150 ? 1.03 : world.cc === 100 ? 0.95 : 0.85;
+  if (diff > 6500) return baseCap * 0.85;
   if (diff > 2500) return baseCap * 0.92;
-  if (diff < -6500) return baseCap * 1.12;
-  if (diff < -2500) return baseCap * 1.05;
+  if (diff < -6500) return baseCap * 1.13;
+  if (diff < -2500) return baseCap * 1.06;
   return baseCap;
 }

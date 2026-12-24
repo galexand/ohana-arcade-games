@@ -160,10 +160,17 @@ export function drawRacerKart(ctx, racer, sx, sy, scale, timeMs, isFocus = false
   const liftY = -(racer.y || 0) * 0.65 * s;
   ctx.translate(0, liftY);
 
-  // Spin-out rotation wobble
+  // Spin-out rotation wobble or sideways drift slide yaw!
   if (racer.spinT > 0) {
     ctx.rotate(Math.sin(timeMs * 0.032) * 0.32);
     ctx.scale(Math.cos(timeMs * 0.022) * 0.4 + 0.6, 1);
+  } else if (racer.driftActive) {
+    // Visible power-slide rubber skid streaks + sideways drift yaw
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+    ctx.fillRect(-44 * s - racer.driftDir * 14 * s, -2 * s, 16 * s, 26 * s);
+    ctx.fillRect(28 * s - racer.driftDir * 14 * s, -2 * s, 16 * s, 26 * s);
+    ctx.translate(racer.driftDir * 5 * s, 0);
+    ctx.rotate((racer.steerVis || 0) * 0.14);
   } else {
     ctx.rotate((racer.steerVis || 0) * 0.09);
   }
@@ -438,6 +445,113 @@ export function drawTrackProp(ctx, propType, sx, sy, scale, timeMs) {
       break;
     }
     default: break;
+  }
+  ctx.restore();
+}
+
+export function drawCoin(ctx, sx, sy, scale, timeMs) {
+  const s = scale * 22;
+  if (s < 2.2) return;
+  const spinX = Math.max(0.22, Math.abs(Math.cos(timeMs * 0.0055 + sx * 0.04)));
+  const bob = Math.sin(timeMs * 0.006 + sx * 0.05) * s * 0.18;
+  ctx.save();
+  ctx.translate(sx, sy - s * 0.95 + bob);
+  ctx.scale(spinX, 1);
+  ctx.fillStyle = '#facc15';
+  ctx.strokeStyle = '#b45309';
+  ctx.lineWidth = Math.max(1.5, s * 0.12);
+  ctx.beginPath(); ctx.arc(0, 0, s * 0.56, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fef9c3';
+  ctx.beginPath(); ctx.ellipse(-s * 0.14, -s * 0.14, s * 0.16, s * 0.24, -0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+export function drawTurnSign(ctx, sx, sy, scale, dir) {
+  const s = scale * 58;
+  if (s < 4) return;
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(-s * 0.08, -s * 1.1, s * 0.16, s * 1.1);
+  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = Math.max(2, s * 0.09);
+  rRect(ctx, -s * 0.45, -s * 1.48, s * 0.9, s * 0.62, s * 0.1);
+  ctx.fill(); ctx.stroke();
+  // Bright chevron pointing into the turn
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = Math.max(2, s * 0.12);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (dir > 0) {
+    ctx.moveTo(-s * 0.16, -s * 1.32);
+    ctx.lineTo(s * 0.18, -s * 1.17);
+    ctx.lineTo(-s * 0.16, -s * 1.02);
+  } else {
+    ctx.moveTo(s * 0.16, -s * 1.32);
+    ctx.lineTo(-s * 0.18, -s * 1.17);
+    ctx.lineTo(s * 0.16, -s * 1.02);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawTrackObstacle(ctx, type, sx, sy, scale, timeMs) {
+  const s = scale * 44;
+  if (s < 3) return;
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  ctx.beginPath(); ctx.ellipse(0, 0, s * 0.65, s * 0.18, 0, 0, Math.PI * 2); ctx.fill();
+
+  switch (type) {
+    case 'crab': {
+      // Cute scuttling red beach crab
+      const bob = Math.sin(timeMs * 0.012) * s * 0.06;
+      ctx.translate(0, -s * 0.34 + bob);
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath(); ctx.ellipse(0, 0, s * 0.56, s * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+      // Claws
+      ctx.beginPath(); ctx.arc(-s * 0.62, -s * 0.22, s * 0.22, 0, Math.PI * 2); ctx.arc(s * 0.62, -s * 0.22, s * 0.22, 0, Math.PI * 2); ctx.fill();
+      // Eye stalks
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(-s * 0.2, -s * 0.36, s * 0.12, 0, Math.PI * 2); ctx.arc(s * 0.2, -s * 0.36, s * 0.12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath(); ctx.arc(-s * 0.2, -s * 0.36, s * 0.06, 0, Math.PI * 2); ctx.arc(s * 0.2, -s * 0.36, s * 0.06, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'log': {
+      ctx.fillStyle = '#78350f';
+      rRect(ctx, -s * 0.68, -s * 0.44, s * 1.36, s * 0.44, s * 0.18); ctx.fill();
+      ctx.fillStyle = '#d97706';
+      ctx.beginPath(); ctx.ellipse(s * 0.58, -s * 0.22, s * 0.16, s * 0.22, 0, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'blocks': {
+      ctx.fillStyle = '#3b82f6'; rRect(ctx, -s * 0.55, -s * 0.46, s * 0.52, s * 0.46, s * 0.08); ctx.fill();
+      ctx.fillStyle = '#facc15'; rRect(ctx, s * 0.02, -s * 0.46, s * 0.52, s * 0.46, s * 0.08); ctx.fill();
+      ctx.fillStyle = '#ef4444'; rRect(ctx, -s * 0.26, -s * 0.88, s * 0.52, s * 0.46, s * 0.08); ctx.fill();
+      break;
+    }
+    case 'drone':
+    case 'mine': {
+      ctx.translate(0, -s * 0.52 + Math.sin(timeMs * 0.008) * s * 0.12);
+      ctx.fillStyle = type === 'drone' ? '#a855f7' : '#475569';
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.42, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.18, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = Math.max(1.5, s * 0.08); ctx.stroke();
+      break;
+    }
+    default: {
+      // Glowing rainbow comet
+      ctx.translate(0, -s * 0.44);
+      ctx.fillStyle = `hsl(${(timeMs * 0.4) % 360}, 100%, 64%)`;
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.45, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(-s * 0.12, -s * 0.12, s * 0.15, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
   }
   ctx.restore();
 }

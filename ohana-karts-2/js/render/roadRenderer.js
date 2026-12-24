@@ -2,7 +2,10 @@
 // Supports arbitrary viewport rects so 1P fills the screen and 2P splits top/bottom!
 
 import { getSegmentAt } from '../data/tracks.js';
-import { drawRacerKart, drawItemBox, drawWorldHazard, drawTrackProp } from './sprites.js';
+import {
+  drawRacerKart, drawItemBox, drawWorldHazard, drawTrackProp,
+  drawCoin, drawTurnSign, drawTrackObstacle,
+} from './sprites.js';
 
 const ROAD_WIDTH = 2000;
 const DRAW_DISTANCE = 110;
@@ -104,16 +107,21 @@ export function renderRaceViewport(ctx, world, focusRacer, vp, timeMs) {
   ctx.rect(vp.x, vp.y, vp.w, vp.h);
   ctx.clip();
 
-  // Dynamic FOV boost kick
+  // Smooth dynamic FOV kick + hit screen shake
   const isBoosting = focusRacer.boostT > 0 || focusRacer.starT > 0;
-  const cameraDepth = isBoosting ? 0.78 : 0.84;
+  const cameraDepth = 0.85 - (focusRacer.camFovKick || 0);
+  const shakeAmp = (focusRacer.shakeT || 0) > 0 ? focusRacer.shakeT * 28 : 0;
+  const shakeX = shakeAmp > 0 ? Math.sin(timeMs * 0.09) * shakeAmp : 0;
+  const shakeY = shakeAmp > 0 ? Math.cos(timeMs * 0.11) * shakeAmp * 0.7 : 0;
 
-  // Camera position slightly behind focus racer
+  // Camera position slightly behind focus racer with smooth hill interpolation
   const camZ = ((focusRacer.z - CAMERA_BACK) % track.totalLength + track.totalLength) % track.totalLength;
   const baseSeg = getSegmentAt(track, camZ);
   const baseIdx = baseSeg.index;
+  const nextBaseSeg = segs[(baseIdx + 1) % n];
   const basePercent = (camZ % segLen) / segLen;
-  const camY = baseSeg.y + CAMERA_HEIGHT + (focusRacer.y || 0) * 0.45;
+  const interpBaseY = baseSeg.y + (nextBaseSeg.y - baseSeg.y) * basePercent;
+  const camY = interpBaseY + CAMERA_HEIGHT + (focusRacer.y || 0) * 0.48;
   const camX = focusRacer.x * ROAD_WIDTH * 0.72;
 
   // Background parallax shifted gently by road curvature
@@ -128,8 +136,8 @@ export function renderRaceViewport(ctx, world, focusRacer, vp, timeMs) {
   const projectPoint = (wx, wy, wz) => {
     const scale = cameraDepth / Math.max(10, wz);
     return {
-      x: vp.x + vp.w * 0.5 + scale * wx * vp.w * 0.5,
-      y: vp.y + vp.h * 0.46 - scale * (wy - camY) * vp.h * 0.5,
+      x: vp.x + vp.w * 0.5 + shakeX + scale * wx * vp.w * 0.5,
+      y: vp.y + vp.h * 0.46 + shakeY - scale * (wy - camY) * vp.h * 0.5,
       w: scale * ROAD_WIDTH * vp.w * 0.5,
       scale,
     };
@@ -232,13 +240,49 @@ export function renderRaceViewport(ctx, world, focusRacer, vp, timeMs) {
       ctx.fillText('OHANA GRAND PRIX', p1.x, p1.y - archH - postW * 0.2);
     }
 
-    // Sprite perspective scale proportional to viewport width
-    const spScale = p1.scale * Math.min(vp.w, vp.h * 1.8) * 1.18;
+    // Sprite perspective scale proportional to viewport width + sub-segment interpolator
+    const spBaseScale = Math.min(vp.w, vp.h * 1.8) * 1.18;
+    const spScale = p1.scale * spBaseScale;
+    const interpPos = (entZ, entX) => {
+      const f = Math.max(0, Math.min(1, (((entZ % segLen) + segLen) % segLen) / segLen));
+      const ix = p1.x + (p2.x - p1.x) * f;
+      const iy = p1.y + (p2.y - p1.y) * f;
+      const iw = p1.w + (p2.w - p1.w) * f;
+      const is = (p1.scale + (p2.scale - p1.scale) * f) * spBaseScale;
+      return { sx: ix + entX * iw * 0.72, sy: iy, sc: is };
+    };
 
     // Draw props belonging to this segment
     for (const pr of seg.props) {
       const px = p1.x + pr.side * pr.offset * p1.w;
       drawTrackProp(ctx, pr.type, px, p1.y, spScale, timeMs);
+    }
+
+    // Draw sharp turn warning chevron sign on outer edge of bend
+    if (seg.turnSign !== 0) {
+      const signSide = -seg.turnSign;
+      const sx = p1.x + signSide * 1.32 * p1.w;
+      drawTurnSign(ctx, sx, p1.y, spScale, seg.turnSign);
+    }
+
+    // Draw collectible golden coins on this segment
+    if (Array.isArray(world.coins)) {
+      for (const coin of world.coins) {
+        if (coin.segIndex === segIdx && coin.cooldown <= 0) {
+          const cx = p1.x + coin.x * p1.w * 0.72;
+          drawCoin(ctx, cx, p1.y, spScale * 1.2, timeMs);
+        }
+      }
+    }
+
+    // Draw moving track obstacles on this segment
+    if (Array.isArray(world.obstacles)) {
+      for (const obs of world.obstacles) {
+        if (obs.segIndex === segIdx) {
+          const ox = p1.x + obs.x * p1.w * 0.72;
+          drawTrackObstacle(ctx, obs.type, ox, p1.y, spScale * 1.15, timeMs);
+        }
+      }
     }
 
     // Draw item boxes on this segment
@@ -249,33 +293,33 @@ export function renderRaceViewport(ctx, world, focusRacer, vp, timeMs) {
       }
     }
 
-    // Draw hazards on this segment
+    // Draw hazards on this segment (smoothly interpolated!)
     for (const haz of world.hazards) {
       const hSegIdx = Math.floor(haz.z / segLen) % n;
       if (hSegIdx === segIdx) {
-        const hx = p1.x + haz.x * p1.w * 0.72;
-        drawWorldHazard(ctx, haz, hx, p1.y, spScale * 1.15, timeMs);
+        const p = interpPos(haz.z, haz.x);
+        drawWorldHazard(ctx, haz, p.sx, p.sy, p.sc * 1.15, timeMs);
       }
     }
 
-    // Draw particles on this segment
+    // Draw particles on this segment (smoothly interpolated!)
     for (const pt of world.particles) {
       const pSegIdx = Math.floor(pt.z / segLen) % n;
       if (pSegIdx === segIdx) {
-        const ptx = p1.x + pt.x * p1.w * 0.72;
-        const pty = p1.y - pt.y * spScale * 0.9;
+        const p = interpPos(pt.z, pt.x);
+        const pty = p.sy - pt.y * p.sc * 0.9;
         ctx.fillStyle = pt.color;
-        ctx.beginPath(); ctx.arc(ptx, pty, Math.max(2, spScale * 8), 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(p.sx, pty, Math.max(2, p.sc * 8), 0, Math.PI * 2); ctx.fill();
       }
     }
 
-    // Draw other racers on this segment
+    // Draw other racers on this segment (silky smooth sub-segment interpolation!)
     for (const r of world.racers) {
       if (r.id === focusRacer.id) continue;
       const rSegIdx = Math.floor(r.z / segLen) % n;
       if (rSegIdx === segIdx) {
-        const rx = p1.x + r.x * p1.w * 0.72;
-        drawRacerKart(ctx, r, rx, p1.y, spScale * 1.05, timeMs, false);
+        const p = interpPos(r.z, r.x);
+        drawRacerKart(ctx, r, p.sx, p.sy, p.sc * 1.05, timeMs, false);
       }
     }
 
@@ -284,8 +328,33 @@ export function renderRaceViewport(ctx, world, focusRacer, vp, timeMs) {
 
   // Draw focus player kart foreground
   const focusScale = Math.min(1.55, Math.max(0.88, vp.h / 430));
-  const focusX = vp.x + vp.w * 0.5 + (focusRacer.steerVis || 0) * vp.w * 0.03;
-  const focusY = vp.y + vp.h * 0.90;
+  const focusX = vp.x + vp.w * 0.5 + shakeX * 0.4 + (focusRacer.steerVis || 0) * vp.w * 0.035;
+  const focusY = vp.y + vp.h * 0.90 + shakeY * 0.4;
+
+  // Slipstream wind rings while drafting behind a rival
+  if ((focusRacer.draftT || 0) > 0.12) {
+    ctx.save();
+    ctx.strokeStyle = `rgba(224, 242, 254, ${Math.min(0.65, focusRacer.draftT * 0.7)})`;
+    ctx.lineWidth = 3;
+    const rad = (44 + Math.sin(timeMs * 0.03) * 14) * focusScale;
+    ctx.beginPath();
+    ctx.ellipse(focusX, focusY - 38 * focusScale, rad, rad * 0.42, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Boost shockwave expanding ring
+  if ((focusRacer.boostShockT || 0) > 0) {
+    const p = 1 - focusRacer.boostShockT / 0.42;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - p) * 0.75})`;
+    ctx.lineWidth = (1 - p) * 8;
+    ctx.beginPath();
+    ctx.arc(focusX, focusY - 26 * focusScale, (28 + p * 120) * focusScale, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   drawRacerKart(ctx, focusRacer, focusX, focusY, focusScale, timeMs, true);
 
   // Speed lines vignette during Turbo / Star Rush
