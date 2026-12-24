@@ -50,6 +50,9 @@ import {
   createSkirmishGame,
   getPlayerDailyIncome,
   endPlayerTurn,
+  evaluateVictoryState,
+  getActivePlayer,
+  getPlayerHeroes,
   getHeroMaxMove,
   getHeroMaxMana,
   getCastleWeeklyGrowth,
@@ -656,6 +659,47 @@ assert('Campaign', 'Mission 4 unites Lilo and Stitch (2 allied heroes)',
   assert('Town UI', 'cycleActiveTown wraps back to first castle', getActiveTownCastleId() === c0.id, `active=${getActiveTownCastleId()}`);
   closeTownScreen();
   tmpOverlay.remove();
+}
+
+// Campaign AI castle-loss turn handover regression test
+{
+  const cState = createCampaignMissionGame(0, 0);
+  const humanCastle = cState.map.castles.find(c => c.owner === 0);
+  const humanHero = cState.heroes.find(h => h.owner === 0 && h.alive);
+  const aiHero = cState.heroes.find(h => h.owner === 1 && h.alive);
+  // Keep a surviving human hero on the map away from the castle
+  humanHero.x = Math.max(0, humanCastle.entranceX - 3);
+  humanHero.y = Math.max(0, humanCastle.entranceY - 3);
+  // End human turn -> AI turn
+  endPlayerTurn(cState);
+  // Simulate AI capturing the human castle (defender loses siege)
+  const siegeCombat = createCombatState({
+    gameState: cState,
+    attackerHero: aiHero,
+    defenderHero: null,
+    defenderCastle: humanCastle,
+    terrainId: 'grass',
+    seed: 909,
+  });
+  siegeCombat.status = 'attackerWin';
+  applyCombatOutcomeToGame(cState, siegeCombat, { targetType: 'castle', castleId: humanCastle.id });
+  aiHero.movePoints = 0;
+  // Finish AI turn and hand back to human
+  const handed = endPlayerTurn(cState);
+  const selAfter = cState.heroes.find(h => h.id === cState.selectedHeroId);
+  assert('Campaign', 'After losing castle on AI turn, turn returns to human & selects surviving human hero',
+    humanCastle.owner === 1 &&
+    cState.activePlayerIndex === 0 &&
+    !getActivePlayer(cState).isAI &&
+    !handed.activePlayer.isAI &&
+    Boolean(selAfter && selAfter.owner === 0),
+    `castleOwner=${humanCastle.owner} activeIdx=${cState.activePlayerIndex} selOwner=${selAfter?.owner}`);
+  // Defeating the last surviving human hero ends campaign as defeat
+  humanHero.alive = false;
+  const endRes = evaluateVictoryState(cState);
+  assert('Campaign', 'Campaign ends in defeat once human loses both castle and last hero',
+    endRes.ended === true && endRes.victory === false,
+    `ended=${endRes.ended} victory=${endRes.victory}`);
 }
 
 // Victory Ceremony Visual Preview

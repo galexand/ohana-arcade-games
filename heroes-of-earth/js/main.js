@@ -100,6 +100,7 @@ let campaignProgress = loadCampaignProgress();
 let selectedMissionIdx = 0;
 let selectedBonusIdx = 0;
 let activeCeremony = null;
+let aiTurnInProgress = false;
 
 const setupState = {
   mode: 'skirmish',
@@ -165,6 +166,7 @@ function openSaveLoadModal(canSave) {
 function adoptLoadedGame(loaded) {
   state = loaded;
   activeCeremony = null;
+  aiTurnInProgress = false;
   window.__HEROES_EARTH_STATE__ = state;
   camera.setMapSize(state.map.width, state.map.height);
   const h = getHeroById(state, state.selectedHeroId);
@@ -173,6 +175,11 @@ function adoptLoadedGame(loaded) {
   minimapOpen = window.innerWidth >= 700;
   sound.day();
   refreshView();
+  if (!checkGameEndAndCelebrate() && getActivePlayer(state).isAI) {
+    aiTurnInProgress = true;
+    showToast(els.toastContainer, t('toastAiTurn', { fac: t(`fac_${getActivePlayer(state).factionId}`) }));
+    setTimeout(() => runPendingAiTurns(null, state.players.length + 1), 150);
+  }
 }
 
 function checkGameEndAndCelebrate() {
@@ -367,13 +374,16 @@ function startGame() {
   showToast(els.toastContainer, t('toastTurnStart', { n: 1, fac: t(`fac_${state.players[0].factionId}`) }));
 }
 
-function processPendingLevelUps() {
-  if (!state || state.pendingLevelUps.length === 0) return;
+function processPendingLevelUps(onDone = null) {
+  if (!state || state.pendingLevelUps.length === 0) {
+    if (onDone) onDone();
+    return;
+  }
   const offer = state.pendingLevelUps[0];
   const hero = getHeroById(state, offer.heroId);
   if (!hero) {
     state.pendingLevelUps.shift();
-    processPendingLevelUps();
+    processPendingLevelUps(onDone);
     return;
   }
   sound.levelUp();
@@ -381,7 +391,7 @@ function processPendingLevelUps() {
     applyLevelUpChoice(hero, choice);
     state.pendingLevelUps.shift();
     refreshView();
-    processPendingLevelUps();
+    processPendingLevelUps(onDone);
   });
 }
 
@@ -608,8 +618,75 @@ function handleInteractionResult(res, hero) {
   }
 }
 
+function isHumanControlBlocked() {
+  return !state || uiState.animHero || aiTurnInProgress || getActivePlayer(state).isAI;
+}
+
+function runPendingAiTurns(lastDayResult = null, safetyBudget = state ? state.players.length + 1 : 0) {
+  if (!state || appScreen !== 'game') {
+    aiTurnInProgress = false;
+    return;
+  }
+  let lastDay = lastDayResult;
+  while (getActivePlayer(state).isAI && safetyBudget > 0) {
+    if (checkGameEndAndCelebrate()) {
+      aiTurnInProgress = false;
+      return;
+    }
+    const curAi = getActivePlayer(state);
+    const aiRes = runAiPlayerTurn(state, curAi.id, { allowHumanInterrupt: true });
+    if (checkGameEndAndCelebrate()) {
+      aiTurnInProgress = false;
+      return;
+    }
+    if (aiRes.humanDefendEncounter) {
+      const enc = aiRes.humanDefendEncounter;
+      const combat = createCombatState({
+        gameState: state,
+        attackerHero: enc.attackerHero,
+        defenderHero: enc.defenderHero,
+        defenderCastle: enc.defenderCastle,
+        defenderArmy: enc.defenderArmy,
+        terrainId: state.map.tiles[enc.attackerHero.y]?.[enc.attackerHero.x] || 'grass',
+        seed: state.seed + state.totalDays * 53,
+      });
+      openCombatScreen(els.modalOverlay, state, combat, enc.context, {
+        onClick: () => sound.click(),
+        onStep: () => sound.step(),
+        onHit: () => sound.mine(),
+        onSpell: () => sound.shrine(),
+        onError: (r) => { sound.error(); showToast(els.toastContainer, t(`err_${r}`)); },
+        onComplete() {
+          // Stop a surviving attacker from immediately re-triggering the same tile battle
+          if (enc.attackerHero && enc.attackerHero.alive) enc.attackerHero.movePoints = 0;
+          refreshView();
+          if (checkGameEndAndCelebrate()) {
+            aiTurnInProgress = false;
+            return;
+          }
+          processPendingLevelUps(() => runPendingAiTurns(lastDay, safetyBudget));
+        },
+      });
+      return;
+    }
+    const r = endPlayerTurn(state);
+    if (r.dayResult) lastDay = r.dayResult;
+    safetyBudget--;
+  }
+
+  aiTurnInProgress = false;
+  const nextPlayer = getActivePlayer(state);
+  if (state.mode === 'hotseat') {
+    showPassDeviceModal(els.modalOverlay, nextPlayer, () => {
+      afterTurnHandover(nextPlayer, lastDay);
+    });
+  } else {
+    afterTurnHandover(nextPlayer, lastDay);
+  }
+}
+
 function performMoveSelectedHero() {
-  if (!state || uiState.animHero) return;
+  if (isHumanControlBlocked()) return;
   const hero = getHeroById(state, state.selectedHeroId);
   if (!hero || hero.owner !== state.activePlayerIndex || !hero.pendingPath || hero.pendingPath.length === 0) return;
   if (hero.movePoints <= 0) {
@@ -645,7 +722,7 @@ function performMoveSelectedHero() {
 const hudCallbacks = {
   onExecutePath: performMoveSelectedHero,
   onCycleHero() {
-    if (!state) return;
+    if (isHumanControlBlocked()) return;
     sound.click();
     const list = getPlayerHeroes(state, state.activePlayerIndex);
     if (list.length === 0) return;
@@ -656,7 +733,7 @@ const hudCallbacks = {
     refreshView();
   },
   onOpenCastle() {
-    if (!state) return;
+    if (isHumanControlBlocked()) return;
     const castles = getPlayerCastles(state, state.activePlayerIndex);
     if (castles.length === 0) return;
     const selHero = getHeroById(state, state.selectedHeroId);
@@ -667,6 +744,7 @@ const hudCallbacks = {
     openCastleModal(target.id);
   },
   onOpenHeroSheet(hero) {
+    if (isHumanControlBlocked()) return;
     sound.open();
     showHeroSheetModal(els.modalOverlay, state, hero, {
       onCastTownPortal() {
@@ -693,7 +771,7 @@ const hudCallbacks = {
     });
   },
   onDig() {
-    if (!state) return;
+    if (isHumanControlBlocked()) return;
     const hero = getHeroById(state, state.selectedHeroId);
     if (!hero) return;
     const res = digForArtifact(state, hero.id);
@@ -723,7 +801,7 @@ const hudCallbacks = {
     els.minimapContainer.classList.toggle('hidden', !minimapOpen);
   },
   onEndTurn() {
-    if (!state || uiState.animHero) return;
+    if (isHumanControlBlocked()) return;
     sound.day();
     hideTooltip(els.tooltipPopover);
     const result = endPlayerTurn(state);
@@ -731,44 +809,9 @@ const hudCallbacks = {
 
     // Run real smart Adventure AI on AI turns!
     if (active.isAI) {
+      aiTurnInProgress = true;
       showToast(els.toastContainer, t('toastAiTurn', { fac: t(`fac_${active.factionId}`) }));
-      setTimeout(() => {
-        if (!state || appScreen !== 'game') return;
-        let safety = state.players.length + 1;
-        let lastDay = result.dayResult;
-        while (getActivePlayer(state).isAI && safety-- > 0) {
-          const curAi = getActivePlayer(state);
-          const aiRes = runAiPlayerTurn(state, curAi.id, { allowHumanInterrupt: true });
-          if (checkGameEndAndCelebrate()) return;
-          if (aiRes.humanDefendEncounter) {
-            const enc = aiRes.humanDefendEncounter;
-            const combat = createCombatState({
-              gameState: state,
-              attackerHero: enc.attackerHero,
-              defenderHero: enc.defenderHero,
-              defenderCastle: enc.defenderCastle,
-              defenderArmy: enc.defenderArmy,
-              terrainId: state.map.tiles[enc.attackerHero.y]?.[enc.attackerHero.x] || 'grass',
-              seed: state.seed + state.totalDays * 53,
-            });
-            openCombatScreen(els.modalOverlay, state, combat, enc.context, {
-              onClick: () => sound.click(),
-              onStep: () => sound.step(),
-              onHit: () => sound.mine(),
-              onSpell: () => sound.shrine(),
-              onError: (r) => { sound.error(); showToast(els.toastContainer, t(`err_${r}`)); },
-              onComplete() {
-                refreshView();
-                if (!checkGameEndAndCelebrate()) processPendingLevelUps();
-              },
-            });
-            return;
-          }
-          const r = endPlayerTurn(state);
-          if (r.dayResult) lastDay = r.dayResult;
-        }
-        afterTurnHandover(getActivePlayer(state), lastDay);
-      }, 280);
+      setTimeout(() => runPendingAiTurns(result.dayResult, state.players.length + 1), 280);
       refreshView();
       return;
     }
@@ -808,7 +851,7 @@ function afterTurnHandover(player, dayResult) {
 }
 
 function handleTileTap(tx, ty) {
-  if (!state || appScreen !== 'game' || uiState.animHero) return;
+  if (appScreen !== 'game' || isHumanControlBlocked()) return;
   hideTooltip(els.tooltipPopover);
   const { width: w, height: h } = state.map;
   if (tx < 0 || ty < 0 || tx >= w || ty >= h) return;
