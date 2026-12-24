@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Shopping with Coco 3D — Automated Tests</title>
+<style>
+  body { background: #07131d; color: #f8fafc; font-family: ui-monospace, monospace; padding: 20px; }
+  h1 { color: #2dd4bf; margin-bottom: 10px; }
+  #summary { font-size: 18px; font-weight: 900; padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; }
+  .pass { color: #4ade80; }
+  .fail { color: #fb7185; font-weight: bold; }
+  li { margin: 5px 0; }
+</style>
+</head>
+<body>
+<h1>Shopping with Coco 3D — Automated Test Suite</h1>
+<div id="summary">Running...</div>
+<ul id="results"></ul>
+
+<script type="module">
+import { LEVELS } from './js/data/levels.js';
+import { buildLevelGraph } from './js/engine/corridors.js';
+import { SupermarketWorld } from './js/engine/world.js';
+import { projWorld, NEAR_CLIP } from './js/render/camera.js';
+import { TEXT } from './js/i18n.js';
+import { addLeaderboardEntry, loadLeaderboard, recordLevelClear, loadProgress } from './js/storage.js';
+
+const resultsEl = document.getElementById('results');
+const summaryEl = document.getElementById('summary');
+let passed = 0;
+let failed = 0;
+
+function test(name, fn) {
+  const li = document.createElement('li');
+  try {
+    fn();
+    passed++;
+    li.className = 'pass';
+    li.textContent = `PASS: ${name}`;
+  } catch (err) {
+    failed++;
+    li.className = 'fail';
+    li.textContent = `FAIL: ${name} -> ${err.message}`;
+  }
+  resultsEl.appendChild(li);
+}
+
+function assert(cond, msg) {
+  if (!cond) throw new Error(msg || 'Assertion failed');
+}
+
+// 1. All 10 level graphs valid & completable
+test('1. All 10 level graphs make every target item & checkout reachable', () => {
+  assert(LEVELS.length === 10, 'Expected 10 levels');
+  LEVELS.forEach((lvl, idx) => {
+    const g = buildLevelGraph(idx);
+    const seen = new Set();
+    const q = [g.start];
+    while (q.length) {
+      const id = q.shift();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      g.corridors[id].junctions.forEach((j) => {
+        if (g.corridors[j.to]) q.push(j.to);
+      });
+    }
+    const hasCheckout = [...seen].some((id) => g.corridors[id].hasCheckout);
+    assert(hasCheckout, `Level ${lvl.id} has no reachable checkout`);
+    const stocked = new Set();
+    seen.forEach((id) => g.corridors[id].products.forEach((p) => stocked.add(p.id)));
+    lvl.targetItems.forEach((itemId) => {
+      assert(stocked.has(itemId), `Level ${lvl.id} missing target item ${itemId}`);
+    });
+  });
+});
+
+// 2. Single corridor vs branching spine
+test('2. L1-L3 are single corridor; L4-L10 branch and exclude targets from spine', () => {
+  for (let i = 0; i < 3; i++) {
+    const g = buildLevelGraph(i);
+    assert(Object.keys(g.corridors).length === 1, `L${i + 1} should be 1 corridor`);
+  }
+  for (let i = 3; i < 10; i++) {
+    const g = buildLevelGraph(i);
+    assert(Object.keys(g.corridors).length >= 2, `L${i + 1} should branch`);
+    const spine = g.corridors.S;
+    assert(spine, `L${i + 1} missing spine corridor S`);
+    const spineIds = new Set(spine.products.map((p) => p.id));
+    LEVELS[i].targetItems.forEach((tid) => {
+      assert(!spineIds.has(tid), `L${i + 1} spine must not contain target item ${tid}`);
+    });
+  }
+});
+
+// 3. Walking, sprint & clamping
+test('3. Forward/back walking & sprint stay clamped inside corridor bounds', () => {
+  const w = new SupermarketWorld({ levelIdx: 0 });
+  w.step(0.1, { moveDir: 1, sprint: false });
+  const walkZ = w.player.z;
+  w.player.z = 0;
+  w.step(0.1, { moveDir: 1, sprint: true });
+  assert(w.player.z > walkZ, 'Sprint should move faster than walking');
+  w.player.z = 1190;
+  w.step(0.5, { moveDir: 1, sprint: true });
+  assert(w.player.z <= w.currentCorridor().length, 'Player z exceeded corridor length');
+  w.player.z = 10;
+  w.step(0.5, { moveDir: -1, sprint: false });
+  assert(w.player.z >= 0, 'Player z went below 0');
+});
+
+// 4. Junction detection, turn, and reciprocal return
+test('4. L4 junction turns into branch B0 and reciprocal turn returns to exact spine z', () => {
+  const w = new SupermarketWorld({ levelIdx: 3 });
+  const j0 = w.currentCorridor().junctions[0];
+  w.player.z = j0.z;
+  assert(w.getActiveJunction(j0.dir), 'Should detect active junction');
+  const turned = w.attemptTurn(j0.dir);
+  assert(turned && w.player.corridorId === j0.to, 'Should swap into branch corridor');
+  w.turnTransition = null;
+  const retJ = w.currentCorridor().junctions[0];
+  w.player.z = retJ.z;
+  w.attemptTurn(retJ.dir);
+  assert(w.player.corridorId === 'S' && w.player.z === j0.z, 'Should return to exact spine z');
+});
+
+// 5. Grabbing required item & preventing duplicates
+test('5. Grabbing required item adds to cart; duplicate grab does not double-add', () => {
+  const w = new SupermarketWorld({ levelIdx: 0 });
+  const targetId = w.level.targetItems[0];
+  const entry = w.currentCorridor().products.find((p) => p.id === targetId);
+  const res1 = w.grabProduct(entry, 200, 200);
+  assert(res1.outcome === 'added' || res1.outcome === 'promo', 'First grab should succeed');
+  const scoreAfter1 = w.score;
+  const res2 = w.grabProduct(entry, 200, 200);
+  assert(res2.outcome === 'duplicate', 'Second grab should be duplicate');
+  assert(w.player.cart.length === 1 && w.score === scoreAfter1, 'Cart/score unchanged on duplicate');
+});
+
+// 6. Grabbing non-list item deducts score & breaks streak
+test('6. Non-list grab deducts 50 pts, increments mistakes & resets streak', () => {
+  const w = new SupermarketWorld({ levelIdx: 0 });
+  w.score = 200;
+  w.streak = 3;
+  const wrong = w.currentCorridor().products.find((p) => !w.level.targetItems.includes(p.id));
+  const res = w.grabProduct(wrong, 100, 100);
+  assert(res.outcome === 'wrong', 'Wrong item should return wrong');
+  assert(w.score === 150, `Expected score 150, got ${w.score}`);
+  assert(w.mistakes === 1 && w.streak === 0, 'Mistakes/streak not updated');
+});
+
+// 7. Golden Promo slot bonus + extra time
+test('7. Promo slot grants +150 extra points & +5s on timed levels', () => {
+  const w = new SupermarketWorld({ levelIdx: 3 }); // timed L4
+  const promoKey = [...w.promoKeySet][0];
+  assert(promoKey, 'Expected at least 1 promo slot');
+  let slot = null;
+  Object.values(w.graph.corridors).forEach((c) => {
+    const f = c.products.find((p) => p.key === promoKey);
+    if (f) slot = f;
+  });
+  assert(slot, 'Promo slot not found in corridors');
+  const t0 = w.levelTimer;
+  const res = w.grabProduct(slot, 200, 200);
+  assert(res.outcome === 'promo' && res.pts >= 300, `Expected promo >=300 pts, got ${res.pts}`);
+  assert(w.levelTimer === t0 + 5, 'Promo should add +5s on timed level');
+});
+
+// 8. Checkout incomplete vs complete laser scan + stars
+test('8. Checkout blocks incomplete cart; completes with laser scan & 3 stars when clean', () => {
+  const w = new SupermarketWorld({ levelIdx: 0 });
+  assert(!w.triggerCheckout(), 'Incomplete cart must not checkout');
+  w.level.targetItems.forEach((id) => {
+    const entry = w.currentCorridor().products.find((p) => p.id === id);
+    w.grabProduct(entry, 200, 200);
+  });
+  assert(w.triggerCheckout(), 'Complete cart should trigger checkout scan');
+  assert(w.status === 'scanning', 'Should enter scanning state');
+  for (let i = 0; i < 30; i++) w.step(0.05);
+  assert(w.status === 'level_clear' && w.starsEarned === 3, `Expected level_clear with 3 stars, got ${w.status}/${w.starsEarned}`);
+});
+
+// 9. Timer expiry causes game over
+test('9. Timed level expires into game_over when timer hits 0', () => {
+  const w = new SupermarketWorld({ levelIdx: 3 });
+  w.levelTimer = 0.05;
+  w.step(0.1);
+  assert(w.status === 'game_over', `Expected game_over, got ${w.status}`);
+});
+
+// 10. 3D projection near-clip safety
+test('10. projWorld stays finite even near or behind camera', () => {
+  const cam = { x: 0, y: 130, z: 0 };
+  const p = projWorld(170, 0, NEAR_CLIP - 200, cam, 1280, 800, 320);
+  assert(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.scale), 'Projection returned NaN/Infinity');
+});
+
+// 11. Storage backwards compatibility
+test('11. Storage preserves supermarket3dLeaderboard & progress', () => {
+  const prevLb = localStorage.getItem('supermarket3dLeaderboard');
+  const prevPr = localStorage.getItem('supermarket3dProgress');
+  try {
+    addLeaderboardEntry({ name: 'TestShop', score: 77777, levels: 10 });
+    assert(loadLeaderboard()[0].name === 'TestShop', 'Leaderboard did not sort/save');
+    recordLevelClear(2, 3, 2500);
+    const pr = loadProgress();
+    assert(pr.unlocked >= 4 && pr.stars[2] === 3 && pr.bestScore >= 2500, 'Progress not saved');
+  } finally {
+    if (prevLb === null) localStorage.removeItem('supermarket3dLeaderboard');
+    else localStorage.setItem('supermarket3dLeaderboard', prevLb);
+    if (prevPr === null) localStorage.removeItem('supermarket3dProgress');
+    else localStorage.setItem('supermarket3dProgress', prevPr);
+  }
+});
+
+// 12. Full EN/RO i18n parity
+test('12. Full EN/RO translation key parity', () => {
+  const enKeys = Object.keys(TEXT.en).sort();
+  const roKeys = Object.keys(TEXT.ro).sort();
+  assert(enKeys.length === roKeys.length, `Mismatch EN=${enKeys.length}, RO=${roKeys.length}`);
+  enKeys.forEach((k) => {
+    assert(k in TEXT.ro && TEXT.ro[k].length > 0, `Missing/empty RO key: ${k}`);
+  });
+});
+
+summaryEl.textContent = `DONE: ${passed} PASSED, ${failed} FAILED (total ${passed + failed})`;
+summaryEl.style.background = failed === 0 ? 'rgba(34,197,94,0.22)' : 'rgba(244,63,94,0.25)';
+summaryEl.style.color = failed === 0 ? '#86efac' : '#fda4af';
+</script>
+</body>
+</html>
