@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Snake Battle — Automated Tests</title>
+<style>
+  body { background: #07131d; color: #f8fafc; font-family: ui-monospace, monospace; padding: 20px; }
+  h1 { color: #4ade80; margin-bottom: 10px; }
+  #summary { font-size: 18px; font-weight: 900; padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; }
+  .pass { color: #4ade80; }
+  .fail { color: #fb7185; font-weight: bold; }
+  li { margin: 5px 0; }
+</style>
+</head>
+<body>
+<h1>Snake Battle — Automated Test Suite</h1>
+<div id="summary">Running...</div>
+<ul id="results"></ul>
+
+<script type="module">
+import {
+  ARENA_W,
+  ARENA_H,
+  SEG_SPACING,
+  MIN_LEN_TO_BOOST,
+  createSnake,
+  headOf,
+  lengthSegs,
+  advanceSnake,
+} from './js/engine/snake.js';
+import { aiAvoidance, updateRobotAI } from './js/engine/ai.js';
+import { SnakeWorld } from './js/engine/world.js';
+import { TEXT } from './js/i18n.js';
+import { addLeaderboardEntry, loadLeaderboard, setBest, getBest } from './js/storage.js';
+import { PLAYER_SKINS } from './js/data/skins.js';
+import { ARENAS } from './js/data/arenas.js';
+
+const resultsEl = document.getElementById('results');
+const summaryEl = document.getElementById('summary');
+let passed = 0;
+let failed = 0;
+
+function test(name, fn) {
+  const li = document.createElement('li');
+  try {
+    fn();
+    passed++;
+    li.className = 'pass';
+    li.textContent = `PASS: ${name}`;
+  } catch (err) {
+    failed++;
+    li.className = 'fail';
+    li.textContent = `FAIL: ${name} -> ${err.message}`;
+  }
+  resultsEl.appendChild(li);
+}
+
+function assert(cond, msg) {
+  if (!cond) throw new Error(msg || 'Assertion failed');
+}
+
+// 1. World initialization
+test('1. World initialization spawns player, bots, candies & powerups', () => {
+  const w = new SnakeWorld({ mode: 'endless', arenaId: 'jungle', p1Skin: 'stitch' });
+  assert(w.getPlayer(0), 'Missing P1');
+  assert(w.snakes.filter((s) => s.kind === 'animal').length >= 6, 'Not enough animal bots');
+  assert(w.snakes.filter((s) => s.kind === 'robot').length >= 2, 'Not enough robot bots');
+  assert(w.candies.length >= 250, 'Not enough candies');
+  assert(w.powerups.length >= 3, 'Not enough powerups');
+  assert(PLAYER_SKINS.length === 6, 'Expected 6 skins');
+  assert(ARENAS.length === 4, 'Expected 4 arenas');
+});
+
+// 2. Uniform spine & boost shedding
+test('2. Uniform spine spacing & boost shedding drops candy', () => {
+  const s = createSnake({ id: 99, kind: 'player', x: 1000, y: 1000, angle: 0, startSegs: 16 });
+  s.boosting = true;
+  const startLen = s.length;
+  let dropped = 0;
+  for (let i = 0; i < 40; i++) {
+    advanceSnake(s, 0.04, 40, () => { dropped++; });
+  }
+  assert(s.length < startLen, 'Boosting should shed length');
+  assert(dropped >= 1, 'Boosting should drop trailing candy');
+  assert(s.path.length >= 8, 'Path should retain nodes');
+});
+
+// 3. Candy pickup & Feast Combo
+test('3. Candy pickup grows snake and increments feast combo multiplier', () => {
+  const w = new SnakeWorld({ mode: 'endless' });
+  const p1 = w.getPlayer(0);
+  const h = headOf(p1);
+  p1.score = 0;
+  p1.combo = 0;
+  p1.comboT = 0;
+  w.candies = [];
+  for (let i = 0; i < 6; i++) {
+    w.spawnCandy(h.x + 2, h.y, 1, true);
+    w.step(0.016, { p1: { steerAngle: 0, boosting: false, keyHeld: false } });
+  }
+  assert(p1.score >= 12, `Expected score >= 12, got ${p1.score}`);
+  assert(p1.maxCombo >= 5, `Expected combo >= 5, got ${p1.maxCombo}`);
+  assert(p1.growPending > 0 || p1.length > 10 * SEG_SPACING, 'Snake should grow after eating candy');
+});
+
+// 4. Core Rule: Head-vs-body eliminates attacker and bursts into candy
+test('4. Core rule: head-vs-body collision bursts victim into candy & awards KO', () => {
+  const w = new SnakeWorld({ mode: 'endless' });
+  const p1 = w.getPlayer(0);
+  const bot = w.snakes.find((s) => s.kind === 'animal');
+  w.snakes = [p1, bot];
+  w.candies = [];
+  p1.spawnGraceT = 0;
+  bot.spawnGraceT = 0;
+  p1.angle = 0;
+  p1.path = Array.from({ length: 16 }, (_, i) => ({ x: 1000 - i * SEG_SPACING, y: 1000 }));
+  p1.length = 16 * SEG_SPACING;
+  // Aim bot head straight into P1's mid-body segment
+  const target = p1.path[8];
+  bot.path = Array.from({ length: 10 }, (_, i) => ({ x: target.x, y: target.y - 6 - i * SEG_SPACING }));
+  bot.length = 10 * SEG_SPACING;
+  bot.angle = Math.PI / 2;
+
+  w.step(0.016, { p1: { steerAngle: 0, boosting: false, keyHeld: false } });
+  assert(!bot.alive, 'Bot hitting P1 body should die');
+  assert(p1.alive, 'P1 should survive');
+  assert(p1.kills === 1, `P1 kills should be 1, got ${p1.kills}`);
+  assert(w.candies.length >= 5, 'Dead bot should burst into candies');
+});
+
+// 5. Head-vs-head resolution
+test('5. Head-vs-head: shorter snake loses to longer snake', () => {
+  const w = new SnakeWorld({ mode: 'endless' });
+  const p1 = w.getPlayer(0);
+  const bot = w.snakes.find((s) => s.kind === 'animal');
+  w.snakes = [p1, bot];
+  p1.spawnGraceT = 0;
+  bot.spawnGraceT = 0;
+  p1.length = 24 * SEG_SPACING;
+  bot.length = 10 * SEG_SPACING;
+  p1.path = Array.from({ length: 24 }, (_, i) => ({ x: 1000 - i * SEG_SPACING, y: 1000 }));
+  bot.path = Array.from({ length: 10 }, (_, i) => ({ x: 1012 + i * SEG_SPACING, y: 1000 }));
+  p1.angle = 0;
+  bot.angle = Math.PI;
+  w.step(0.016, { p1: { steerAngle: 0, boosting: false, keyHeld: false } });
+  assert(p1.alive, 'Longer snake should survive head-on');
+  assert(!bot.alive, 'Shorter snake should lose head-on');
+});
+
+// 6. Wall collision & Spawn Grace protection
+test('6. Spawn grace protects against walls; zero grace dies at wall', () => {
+  const w = new SnakeWorld({ mode: 'endless' });
+  const p1 = w.getPlayer(0);
+  w.snakes = [p1];
+  p1.spawnGraceT = 2.0;
+  p1.path[0] = { x: 2, y: 1800 };
+  w.step(0.02, { p1: { steerAngle: Math.PI, boosting: false, keyHeld: true } });
+  assert(p1.alive, 'Spawn grace should prevent wall death');
+  assert(headOf(p1).x >= 20, 'Spawn grace should clamp player inside arena');
+
+  p1.spawnGraceT = 0;
+  p1.path[0] = { x: 2, y: 1800 };
+  p1.angle = Math.PI;
+  w.step(0.02, { p1: { steerAngle: Math.PI, boosting: false, keyHeld: true } });
+  assert(!p1.alive && w.gameOver, 'Zero grace at wall must end run');
+});
+
+// 7. Plasma Shield deflects one body collision
+test('7. Plasma Shield absorbs one fatal body hit & grants bounce grace', () => {
+  const w = new SnakeWorld({ mode: 'endless' });
+  const p1 = w.getPlayer(0);
+  const bot = w.snakes.find((s) => s.kind === 'animal');
+  w.snakes = [p1, bot];
+  p1.spawnGraceT = 0;
+  bot.spawnGraceT = 0;
+  p1.effects.shield = 6;
+  bot.path = Array.from({ length: 16 }, (_, i) => ({ x: 1000, y: 940 + i * SEG_SPACING }));
+  bot.length = 16 * SEG_SPACING;
+  p1.path = Array.from({ length: 12 }, (_, i) => ({ x: 992 - i * SEG_SPACING, y: 1000 }));
+  p1.length = 12 * SEG_SPACING;
+  p1.angle = 0;
+  w.step(0.016, { p1: { steerAngle: 0, boosting: false, keyHeld: false } });
+  assert(p1.alive && !w.gameOver, 'Shield should save player');
+  assert(p1.effects.shield === 0, 'Shield should be consumed');
+  assert(p1.shieldGraceT > 0, 'Shield bounce grace should activate');
+});
+
+// 8. Magnet pulls nearby candies toward head
+test('8. Magnet power-up pulls nearby candy closer to player', () => {
+  const w = new SnakeWorld({ mode: 'endless' });
+  const p1 = w.getPlayer(0);
+  w.snakes = [p1];
+  p1.effects.magnet = 8;
+  w.candies = [];
+  const h = headOf(p1);
+  const c = w.spawnCandy(h.x, h.y + 150, 1, true);
+  const d0 = Math.hypot(c.x - h.x, c.y - h.y);
+  w.step(0.04, { p1: { steerAngle: 0, boosting: false, keyHeld: false } });
+  const d1 = Math.hypot(c.x - headOf(p1).x, c.y - headOf(p1).y);
+  assert(d1 < d0, `Candy should move closer via magnet (${d0.toFixed(1)} -> ${d1.toFixed(1)})`);
+});
+
+// 9. Turbo free boost + Double points
+test('9. Turbo boosts without shedding length and Double gives 2x points', () => {
+  const s = createSnake({ id: 50, kind: 'player', x: 1000, y: 1000, angle: 0, startSegs: 15 });
+  s.effects.turbo = 5;
+  s.boosting = true;
+  const lenBefore = s.length;
+  advanceSnake(s, 0.05, 40);
+  assert(s.length === lenBefore, 'Turbo should NOT shed snake length');
+
+  const w = new SnakeWorld({ mode: 'endless' });
+  const p1 = w.getPlayer(0);
+  p1.effects.double = 8;
+  p1.score = 0;
+  w.candies = [];
+  w.spawnCandy(headOf(p1).x + 1, headOf(p1).y, 1, true);
+  w.step(0.016, { p1: { steerAngle: 0, boosting: false, keyHeld: false } });
+  assert(p1.score === 4, `Expected 4 pts with 2x multiplier, got ${p1.score}`);
+});
+
+// 10. AI wall avoidance & robot intercept
+test('10. AI avoidance turns away from wall; robot steers toward player', () => {
+  const w = new SnakeWorld({ mode: 'endless' });
+  const p1 = w.getPlayer(0);
+  const robot = w.snakes.find((s) => s.kind === 'robot');
+  p1.path[0] = { x: 1500, y: 1500 };
+  p1.angle = 0;
+  robot.path[0] = { x: 3560, y: 1800 };
+  robot.angle = 0;
+  const avoid = aiAvoidance(w, robot, 0, 100);
+  assert(avoid !== null && avoid !== 0, 'AI must deflect away from east wall');
+
+  robot.path[0] = { x: 1300, y: 1500 };
+  robot.angle = Math.PI;
+  updateRobotAI(w, robot, 0.05, 0.5);
+  assert(robot.angle !== Math.PI, 'Robot should turn toward nearby player');
+});
+
+// 11. Boss spawn & KO reward
+test('11. Mecha-Viper boss spawns, has boss flag, and yields huge KO bonus', () => {
+  const w = new SnakeWorld({ mode: 'boss' });
+  const p1 = w.getPlayer(0);
+  const boss = w.spawnBoss();
+  assert(boss && boss.isBoss && boss.kind === 'boss', 'Boss did not spawn');
+  w.candies = [];
+  w.killSnake(boss, 'body', p1);
+  assert(!boss.alive, 'Boss should be dead');
+  assert(p1.score >= 250, `Boss KO should award >= 250, got ${p1.score}`);
+  assert(w.candies.some((c) => c.val === 3), 'Boss should scatter val=3 golden candies');
+});
+
+// 12. 2P Split-Screen match resolution
+test('12. 2P mode spawns both players and crowns survivor on KO', () => {
+  const w = new SnakeWorld({ mode: '2p', p1Skin: 'stitch', p2Skin: 'dragon' });
+  const p1 = w.getPlayer(0);
+  const p2 = w.getPlayer(1);
+  assert(p1 && p2 && p1.id !== p2.id, 'Both players must exist');
+  p1.spawnGraceT = 0;
+  p2.spawnGraceT = 0;
+  p2.path[0] = { x: 2, y: 1800 };
+  p2.angle = Math.PI;
+  for (let i = 0; i < 40; i++) {
+    w.step(0.05, { p1: { steerAngle: 0, boosting: false, keyHeld: false }, p2: { steerAngle: Math.PI, boosting: false, keyHeld: false } });
+  }
+  assert(w.gameOver && w.winner === 'p1', `Expected P1 win, got gameOver=${w.gameOver}, winner=${w.winner}`);
+});
+
+// 13. Storage & EN/RO i18n key parity
+test('13. Storage persistence & full EN/RO translation key parity', () => {
+  const enKeys = Object.keys(TEXT.en).sort();
+  const roKeys = Object.keys(TEXT.ro).sort();
+  assert(enKeys.length === roKeys.length, `Key count mismatch: EN=${enKeys.length}, RO=${roKeys.length}`);
+  for (const k of enKeys) {
+    assert(k in TEXT.ro, `Missing RO key: ${k}`);
+    assert(typeof TEXT.ro[k] === 'string' && TEXT.ro[k].length > 0, `Empty RO key: ${k}`);
+  }
+  const prevBest = getBest();
+  const prevBoard = loadLeaderboard();
+  try {
+    setBest(12345);
+    assert(getBest() === 12345, 'Best score should persist');
+    addLeaderboardEntry({ name: 'TestBot', score: 99999, length: 42, kills: 5 });
+    const top = loadLeaderboard()[0];
+    assert(top && top.name === 'TestBot' && top.score === 99999, 'Leaderboard entry failed');
+  } finally {
+    localStorage.setItem('snakeBattleBest', String(prevBest));
+    localStorage.setItem('snakeBattleLeaderboard', JSON.stringify(prevBoard));
+  }
+});
+
+summaryEl.textContent = `DONE: ${passed} PASSED, ${failed} FAILED (total ${passed + failed})`;
+summaryEl.style.background = failed === 0 ? 'rgba(34,197,94,0.22)' : 'rgba(244,63,94,0.25)';
+summaryEl.style.color = failed === 0 ? '#86efac' : '#fda4af';
+</script>
+</body>
+</html>

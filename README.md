@@ -17,7 +17,7 @@ drop a new `.html` file in the folder and add one entry to the `GAMES` array in 
 | **Jazz Jackrabbit** | `jazz-jackrabbit/index.html` | Ground-up modular platform shooter: 3 playable rabbits (Jazz ear-glide/uppercut, Spaz double-jump/karate dash, Lori high-jump/spin-kick), 6 switchable weapons (incl. Freezer ice-blocks & Seeker missiles), slopes/conveyors/ice/springs/secret walls, Sugar Rush & 3 shields, 6 handcrafted worlds & bosses, 1P Adventure / 2P Co-Op / 2P Gem Rush modes, and chiptune soundtrack |
 | **Ohana Karts** | `ohana-karts/index.html` | Ground-up modular Mario-Kart-style pseudo-3D racer: 6 drivers, 2 cups × 6 looping tracks (incl. Rainbow Ohana), momentum steering, 3-tier Drift Mini-Turbo, coins, moving obstacles, slipstream drafting, 7 power-ups, 1P Grand Prix & 2P Split-Screen |
 | **Ohana Sumo** | `v1/ohana-sumo.html` | Beach sumo duel: Stitch vs Experiment 625, push your opponent out of the shrinking ring, best of 3 rounds |
-| **Snake Battle** | `v1/snake-battle.html` | Endless multi-snake arena battle: steer your snake, eat candy to grow, and make other snakes crash head-first into your body — every eliminated snake bursts into candy for a chase-the-high-score run |
+| **Snake Battle** | `snake-battle/index.html` | Ground-up modular neon multi-snake arena: 6 skins, 4 animated biomes, 4 power-ups (Magnet, Plasma Shield, Turbo, 2× Points), Feast Combos, Mecha-Viper Boss Hunt & 2P Split-Screen |
 | **SpaceShip Racers** | `spaceship-racers/index.html` | Ground-up modular synthwave pseudo-3D starfighter racer: 4 pilots, 5 cosmic circuits, Warp Rings, Shield Recharge pads, 360° Barrel Roll shot deflection, Plasma Lasers, Leroy boss chase & 2P Split-Screen |
 | **Super Batter** | `v1/super-batter.html` | Timing-based batting game: play Experiment 608, swing at the right moment to smash back balls from a pitching machine, across 12 levels |
 | **Super Cooking** | `v1/super-cooking.html` | Cook with Capy: mix, boil and fry 6 recipes for the Ohana, one step at a time |
@@ -286,6 +286,18 @@ level 20 for a confetti **Champion** screen.
 
 Progress is saved in `localStorage`: `superRollUnlocked` (how many levels are open),
 `superRollStars{n}` (best stars per level) and `superRollBestTime{n}` (best time per level).
+
+---
+
+# 🐍 Snake Battle
+
+A ground-up modular neon multi-snake arena built with native ES modules, procedural Canvas 2D
+graphics, WebAudio synth SFX, and full bilingual (EN/RO) UI.
+
+- **3 Modes**: **Endless**, **Boss Hunt** (face recurring armored *Mecha-Viper* bosses), and **2P Split-Screen** (`WASD + Space` vs `Arrows + Enter`).
+- **6 Skins & 4 Arenas**: *Stitch*, *Lilo*, *Viper*, *Galaxy*, *Dragon*, and *Cyber* across *Neon Jungle*, *Coral Lagoon*, *Galactic Grid*, and *Volcano Caldera*.
+- **Power-Ups & Combos**: *Magnet*, *Plasma Shield* (deflects one body/head hit), *Turbo* (free boost without shedding length), and *2× Points*, plus Feast Combo multipliers and live Arena Top 5 leaderboard.
+- Progress & Top 10 high scores persist in `localStorage` (`snakeBattleBest`, `snakeBattleLeaderboard`, `snakeBattlePrefs`).
 
 ---
 
