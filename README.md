@@ -13,7 +13,7 @@ drop a new `.html` file in the folder and add one entry to the `GAMES` array in 
 | Game | File | What it is |
 |---|---|---|
 | **Goals** | `goals.html` | Beach stadium penalty shootout: drag from the ball to aim and shoot, curve it around the defensive wall, and score past the diving keeper across 12 rising-difficulty levels |
-| **Heroes of Ohana & Magic** | `heroes-of-might-and-magic.html` | Turn-based fantasy strategy RPG inspired by HOMM2: overworld map exploration, resource mines, castle building, army recruitment, tactical turn-based hex battles |
+| **Heroes of Earth** | `heroes-of-earth/index.html` | Ground-up modular HOMM2-inspired strategy RPG starring the *Lilo & Stitch* cast: 4 factions, 16 heroes, 24+24 creatures, animated interactive Town Panoramas, Garrison/Split/Upgrade/Tavern/Marketplace, true `11×9` hex tactical combat with sieges & 20 spells, smart AI, 2-player hot-seat, save slots, obelisk/crown hunt, and a 6-mission Story Campaign |
 | **Jazz Jackrabbit** | `jazz-jackrabbit.html` | Fast 2-player arcade platform shooter: P1 (Arrows), P2 (WASD), dash, jump, shoot blasters, 5 themed levels, boss battle |
 | **Ohana Karts** | `ohana-karts.html` | Beach kart race across five selectable tracks: play Lilo or Stitch, dodge the villains, beat your rival to the finish |
 | **Ohana Sumo** | `ohana-sumo.html` | Beach sumo duel: Stitch vs Experiment 625, push your opponent out of the shrinking ring, best of 3 rounds |
@@ -26,6 +26,19 @@ drop a new `.html` file in the folder and add one entry to the `GAMES` array in 
 | **Super Roll** | `super-roll.html` | 20-level rolling-ball platformer: steer Stitch-the-ball with your finger, jump through the rings, reach the goal |
 | **Shopping with Coco** | `shopping-with-coco.html` | Isometric 2.5D supermarket shopping adventure (Lidl & Kaufland quest): push your cart down aisles of 3D shelves, grab products into the cart, scan items at the checkout across 10 progressive levels |
 | **Whack Hämsterviel** | `whack-hamsterviel.html` | Whack-a-mole: bonk Hämsterviel with your finger, spare the friends, beat the clock |
+
+---
+
+# 🌍 Heroes of Earth
+
+A ground-up, modular **Heroes of Might and Magic II**-inspired turn-based strategy RPG starring
+original Canvas-drawn characters inspired by *Lilo & Stitch*. Zero build step (native ES modules)
+and fully bilingual (EN/RO).
+
+- **4 Factions, 16 Heroes & 24+24 Creatures**: *Ohana Haven*, *Jumba's Experiments*, *Galactic Federation*, and *Hämsterviel's Empire*, each with 6 unit tiers plus upgraded forms.
+- **Adventure & Castle Management**: 4 skirmish maps (`28×28` to `48×48`), 6 resources, two-tap A* pathing, permanent fog of war with live line-of-sight, interactive faction Town Panoramas, 26 buildings, Garrison swap/split/merge/upgrade/disband, Tavern hiring (up to 6 heroes), Marketplace trading, Mage Guild, Obelisks & buried *Aloha Crown* digging, and Hero-to-Hero Trade.
+- **True `11×9` Hex Combat & Sieges**: Initiative queue with Wait/Defend, creature traits, 20 spells (19 combat + `townPortal`), Castle siege walls/gate/moat/turrets/catapult, Flee/Surrender, and tactical Auto-Battle.
+- **3 Game Modes + Saves**: **Skirmish vs AI** (non-cheating utility-scored AI), **2-Player Hot-Seat** (with Pass-the-Device curtain), and the **6-Mission Story Campaign** (*The Battle for Earth*) with pre-mission bonus picker, hero carry-over, and animated Victory/Defeat ceremonies. Auto-save + 3 manual save slots in `localStorage`.
 
 ---
 
@@ -446,6 +459,7 @@ any game, without having to choose again.
 | File | Purpose |
 |---|---|
 | `index.html` | The arcade home page — lists all games alphabetically (`GAMES` array) and hosts the EN/RO language switch. |
+| `heroes-of-earth/` | Modular ES-module HOMM2 strategy RPG ("Heroes of Earth") — `js/data/`, `js/engine/` (hex combat, A*, AI, campaign, castle), `js/render/` (portraits, creatures, map, town panoramas, hex battle, ceremony), `js/ui/`, `tests.html`. |
 | `jazz-jackrabbit.html` | The 2-player platform shooter — 5 levels, P1 Arrow / P2 WASD controls, procedural canvas art, WebAudio. |
 | `super-jumper.html` | The platformer — engine, levels, art, sound, UI. Edit levels in the `LEVELS` array (legend in the comments above it). |
 | `ohana-karts.html` | The beach kart racing game (five selectable tracks). |

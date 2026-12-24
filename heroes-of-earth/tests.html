@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Heroes of Earth — Stage 1 Test Suite</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; }
+  h1 { color: #f5c555; margin-bottom: 6px; }
+  #summary { font-size: 18px; font-weight: 800; margin-bottom: 18px; padding: 12px 16px; border-radius: 10px; }
+  .pass-bg { background: #14532d; border: 2px solid #22c55e; }
+  .fail-bg { background: #7f1d1d; border: 2px solid #ef4444; }
+  table { width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 10px; overflow: hidden; }
+  th, td { padding: 10px 12px; border-bottom: 1px solid #334155; text-align: left; font-size: 14px; }
+  th { background: #0f172a; color: #cbd5e1; }
+  .ok { color: #4ade80; font-weight: 800; }
+  .err { color: #f87171; font-weight: 800; }
+</style>
+</head>
+<body>
+  <h1>Heroes of Earth — Full Stage 1–5 Automated Test Suite</h1>
+  <div id="summary">Running...</div>
+  <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px" id="townPreviews"></div>
+  <div style="background:#1e293b;border:1px solid #475569;border-radius:8px;padding:8px;margin-bottom:14px">
+    <div style="font-size:12px;font-weight:800;color:#f5c555;margin-bottom:6px">VICTORY CEREMONY PREVIEW</div>
+    <canvas id="ceremonyPreviewCanvas" width="760" height="300" style="width:100%;height:auto;border-radius:6px;display:block"></canvas>
+  </div>
+  <div style="background:#1e293b;border:1px solid #475569;border-radius:8px;padding:8px;margin-bottom:14px">
+    <div style="font-size:12px;font-weight:800;color:#f5c555;margin-bottom:6px">11×9 HEX SIEGE BATTLEFIELD PREVIEW (Castle + Moat + Turrets + Creatures)</div>
+    <canvas id="siegePreviewCanvas" width="960" height="460" style="width:100%;height:auto;border-radius:6px;display:block"></canvas>
+  </div>
+  <div style="background:#1e293b;border:1px solid #475569;border-radius:8px;padding:8px;margin-bottom:18px">
+    <div style="font-size:12px;font-weight:800;color:#f5c555;margin-bottom:6px">ALL 24 BASE + 24 UPGRADED CREATURE SPRITES</div>
+    <canvas id="spriteSheetCanvas" width="960" height="440" style="width:100%;height:auto;border-radius:6px;display:block;background:#0f172a"></canvas>
+  </div>
+  <table>
+    <thead><tr><th>Status</th><th>Group</th><th>Test</th><th>Details</th></tr></thead>
+    <tbody id="results"></tbody>
+  </table>
+
+<script type="module">
+import { RESOURCE_KEYS } from './js/data/resources.js';
+import { FACTIONS, getAllHeroes, getAllBaseCreatures, getCreatureDef } from './js/data/factions.js';
+import { SPELLS } from './js/data/spells.js';
+import { SKILLS } from './js/data/skills.js';
+import { ARTIFACTS } from './js/data/artifacts.js';
+import { BUILDINGS } from './js/data/buildings.js';
+import { SCENARIOS, TERRAINS, generateScenarioMap } from './js/data/maps.js';
+import { TEXT } from './js/i18n.js';
+import {
+  createSkirmishGame,
+  getPlayerDailyIncome,
+  endPlayerTurn,
+  getHeroMaxMove,
+  getHeroMaxMana,
+  getCastleWeeklyGrowth,
+} from './js/engine/state.js';
+import { getStepCost, findPath, annotatePathTurns } from './js/engine/pathfinding.js';
+import {
+  updateFog,
+  isTileExplored,
+  isTileVisible,
+  handleObjectInteraction,
+  resolveChestChoice,
+} from './js/engine/adventure.js';
+import {
+  canBuildBuilding,
+  buildBuilding,
+  recruitUnits,
+  transferStack,
+  swapOrMergeStacks,
+  splitStack,
+  upgradeStackInCastle,
+  disbandStack,
+  transferArtifact,
+  hireTavernHero,
+  getMarketRate,
+  executeMarketTrade,
+  getCastleMageLevel,
+  applyCastleVisitEffects,
+} from './js/engine/castle.js';
+import { renderTownPanorama, getTownHotspotAt } from './js/render/townRenderer.js';
+import {
+  HEX_COLS, HEX_ROWS, hexDistance, getHexNeighbors, getHexArea, hexToPixel, pixelToHex,
+} from './js/engine/hex.js';
+import {
+  createCombatState,
+  getActiveStack,
+  getStackReachable,
+  computeDamage,
+  performMeleeAttack,
+  performRangedAttack,
+  performWait,
+  performDefend,
+  canStackShoot,
+  castCombatSpell,
+  stepCombatAi,
+  applyCombatOutcomeToGame,
+} from './js/engine/combat.js';
+import { drawCreatureSprite } from './js/render/creatures.js';
+import { computeCombatLayout, renderCombatScene } from './js/render/combatRenderer.js';
+import { serializeState, deserializeState } from './js/storage.js';
+import { digForArtifact } from './js/engine/adventure.js';
+import { runAiPlayerTurn } from './js/engine/ai.js';
+import {
+  CAMPAIGN_MISSIONS,
+  createCampaignMissionGame,
+  evaluateCampaignObjectives,
+  extractCarryHero,
+} from './js/engine/campaign.js';
+import { renderCeremonyCanvas } from './js/render/ceremony.js';
+
+const results = [];
+let passed = 0;
+let failed = 0;
+
+function assert(group, name, cond, details = '') {
+  if (cond) {
+    passed++;
+    results.push({ ok: true, group, name, details });
+  } else {
+    failed++;
+    results.push({ ok: false, group, name, details });
+  }
+}
+
+// 1. Data Integrity
+assert('Data', '6 resources defined', RESOURCE_KEYS.length === 6, `count=${RESOURCE_KEYS.length}`);
+assert('Data', '4 factions defined', FACTIONS.length === 4, `count=${FACTIONS.length}`);
+assert('Data', '16 heroes defined', getAllHeroes().length === 16, `count=${getAllHeroes().length}`);
+const baseCreatures = getAllBaseCreatures();
+assert('Data', '24 base creatures defined', baseCreatures.length === 24, `count=${baseCreatures.length}`);
+const allHaveUpgrades = baseCreatures.every(c => Boolean(getCreatureDef(c.id, true)?.upgraded));
+assert('Data', 'All 24 creatures have upgraded forms', allHaveUpgrades);
+assert('Data', '20 spells defined', SPELLS.length === 20, `count=${SPELLS.length}`);
+assert('Data', '12 secondary skills defined', Object.keys(SKILLS).length === 12, `count=${Object.keys(SKILLS).length}`);
+assert('Data', '14 artifacts defined', ARTIFACTS.length === 14, `count=${ARTIFACTS.length}`);
+assert('Data', 'Buildings defined', BUILDINGS.length >= 20, `count=${BUILDINGS.length}`);
+
+// EN / RO Key Parity
+const enKeys = Object.keys(TEXT.en);
+const roKeys = Object.keys(TEXT.ro);
+const missingInRo = enKeys.filter(k => !(k in TEXT.ro));
+const missingInEn = roKeys.filter(k => !(k in TEXT.en));
+assert('I18N', 'EN/RO exact key parity', missingInRo.length === 0 && missingInEn.length === 0,
+  `en=${enKeys.length} ro=${roKeys.length} missingRo=[${missingInRo.join(',')}] missingEn=[${missingInEn.join(',')}]`);
+
+// 2. Map Generation & 100% BFS Reachability across all 4 scenarios
+const DIRS_8 = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+for (const scen of SCENARIOS) {
+  const t0 = performance.now();
+  const configs = [
+    { factionId: 'ohana', heroId: 'lilo', isAI: false },
+    { factionId: 'hamsterviel', heroId: 'hamsterviel', isAI: true },
+    { factionId: 'federation', heroId: 'captainGantu', isAI: true },
+    { factionId: 'experiments', heroId: 'stitch626', isAI: true },
+  ].slice(0, scen.defaultPlayers);
+
+  const map = generateScenarioMap(scen.id, configs, 4242);
+  const dt = Math.round(performance.now() - t0);
+
+  // Check overlapping objects
+  const seen = new Set();
+  let overlaps = 0;
+  for (const o of map.objects) {
+    const k = `${o.x},${o.y}`;
+    if (seen.has(k)) overlaps++;
+    seen.add(k);
+  }
+  assert('Maps', `${scen.id}: no overlapping objects`, overlaps === 0, `overlaps=${overlaps}, objs=${map.objects.length}`);
+  assert('Maps', `${scen.id}: generated fast (<500ms)`, dt < 500, `${dt}ms`);
+
+  // BFS reachability from Player 0 castle entrance
+  const vis = Array.from({ length: map.height }, () => new Uint8Array(map.width));
+  const q = [[map.castles[0].entranceX, map.castles[0].entranceY]];
+  vis[q[0][1]][q[0][0]] = 1;
+  let head = 0;
+  while (head < q.length) {
+    const [cx, cy] = q[head++];
+    for (const [dx, dy] of DIRS_8) {
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) continue;
+      if (vis[ny][nx] || !TERRAINS[map.tiles[ny][nx]].passable) continue;
+      vis[ny][nx] = 1;
+      q.push([nx, ny]);
+    }
+  }
+  const unreachableCastles = map.castles.filter(c => !vis[c.y][c.x]).length;
+  const unreachableObjects = map.objects.filter(o => !vis[o.y][o.x]).length;
+  assert('Maps', `${scen.id}: 100% castles reachable`, unreachableCastles === 0, `unreachable=${unreachableCastles}`);
+  assert('Maps', `${scen.id}: 100% objects reachable`, unreachableObjects === 0, `unreachable=${unreachableObjects}`);
+}
+
+// 3. Pathfinding & Terrain Costs
+const game = createSkirmishGame({ scenarioId: 'aloha_cove', difficulty: 'normal', seed: 999 });
+const hero = game.heroes[0];
+const roadCost = getStepCost('cobbleRoad', false, hero);
+const dirtCost = getStepCost('dirtRoad', false, hero);
+const grassCost = getStepCost('grass', false, hero);
+const jungleCost = getStepCost('jungle', false, hero);
+const mudCost = getStepCost('mud', false, hero);
+assert('Pathfinding', 'Cost ordering: cobble < dirt < grass < jungle < mud',
+  roadCost < dirtCost && dirtCost < grassCost && grassCost < jungleCost && jungleCost < mudCost,
+  `${roadCost} < ${dirtCost} < ${grassCost} < ${jungleCost} < ${mudCost}`);
+
+const pfHero = { ...hero, skills: [{ id: 'pathfinding', level: 3 }] };
+const pfMud = getStepCost('mud', false, pfHero);
+assert('Pathfinding', 'Expert Pathfinding removes mud penalty', pfMud === grassCost, `mudWithPF=${pfMud}`);
+
+// Pathfinding around blockers & turn annotations
+const flatMap = game.map;
+const ox = 10, oy = 10;
+for (let y = oy - 2; y <= oy + 2; y++) {
+  for (let x = ox - 2; x <= ox + 2; x++) {
+    flatMap.tiles[y][x] = 'grass';
+  }
+}
+flatMap.objects = flatMap.objects.filter(o => Math.abs(o.x - ox) > 2 || Math.abs(o.y - oy) > 2);
+hero.x = ox - 2; hero.y = oy;
+hero.movePoints = 250;
+// Place monster directly on midpoint
+flatMap.objects.push({ id: 'blk_mon', type: 'monster', x: ox, y: oy, unitId: 'beachScout', qty: 5 });
+const detoured = findPath(game, hero, ox + 2, oy);
+const steppedThroughMonster = detoured.steps.some(s => s.x === ox && s.y === oy);
+assert('Pathfinding', 'A* detours around mid-path monster', detoured.reachable && !steppedThroughMonster,
+  `steps=${detoured.steps.length}`);
+
+annotatePathTurns(detoured.steps, hero);
+const hasTurn0 = detoured.steps.some(s => s.turnIndex === 0);
+const hasTurn1 = detoured.steps.some(s => s.turnIndex >= 1);
+assert('Pathfinding', 'annotatePathTurns splits Turn 0 vs Turn 1+', hasTurn0 && hasTurn1,
+  `turns=${detoured.steps.map(s => s.turnIndex).join(',')}`);
+
+// 4. Fog of War
+updateFog(game, 0);
+const startX = hero.x, startY = hero.y;
+assert('Fog', 'Starting tile is explored & visible', isTileExplored(game, 0, startX, startY) && isTileVisible(game, 0, startX, startY));
+hero.x = 2; hero.y = 2;
+updateFog(game, 0);
+assert('Fog', 'Old tile stays explored permanently', isTileExplored(game, 0, startX, startY));
+// Ensure we moved far enough from castle & hero to verify visible clears
+const farTile = { x: 24, y: 24 };
+game.map.tiles[farTile.y][farTile.x] = 'grass';
+hero.x = farTile.x; hero.y = farTile.y;
+updateFog(game, 0);
+assert('Fog', 'Far tile visible while hero stands there', isTileVisible(game, 0, farTile.x, farTile.y));
+hero.x = 2; hero.y = 2;
+updateFog(game, 0);
+assert('Fog', 'Far tile remains explored but NOT visible after leaving',
+  isTileExplored(game, 0, farTile.x, farTile.y) && !isTileVisible(game, 0, farTile.x, farTile.y));
+
+// Watchtower radius 8 reveal
+const wt = { id: 'test_wt', type: 'watchtower', x: 18, y: 18, owner: null };
+game.map.objects.push(wt);
+handleObjectInteraction(game, hero, wt, 17, 18);
+assert('Fog', 'Watchtower reveals radius 8 tile', isTileExplored(game, 0, 18 + 7, 18));
+
+// 5. Economy, Chests, Shrines & Weekly Calendar
+const ecoGame = createSkirmishGame({ scenarioId: 'aloha_cove', difficulty: 'normal', seed: 101 });
+const p0 = ecoGame.players[0];
+const h0 = ecoGame.heroes[0];
+const incBefore = getPlayerDailyIncome(ecoGame, 0);
+const goldMine = { id: 't_mine', type: 'mine', resource: 'gold', x: 5, y: 5, owner: null };
+ecoGame.map.objects.push(goldMine);
+handleObjectInteraction(ecoGame, h0, goldMine, 4, 5);
+const incAfter = getPlayerDailyIncome(ecoGame, 0);
+assert('Economy', 'Capturing gold mine increases daily income by +1000', incAfter.gold - incBefore.gold === 1000,
+  `before=${incBefore.gold} after=${incAfter.gold}`);
+
+const goldBeforeChest = p0.resources.gold;
+const testChest = { id: 't_chest', type: 'chest', x: 6, y: 6, gold: 1500, xp: 1000 };
+ecoGame.map.objects.push(testChest);
+handleObjectInteraction(ecoGame, h0, testChest, 5, 6);
+resolveChestChoice(ecoGame, h0.id, testChest.id, 'gold');
+assert('Interactions', 'Chest gold choice grants +1500 gold', p0.resources.gold - goldBeforeChest === 1500,
+  `delta=${p0.resources.gold - goldBeforeChest}`);
+
+const atkBefore = h0.attack;
+const shrine = { id: 't_shrine', type: 'shrine', stat: 'attack', x: 7, y: 7, visitedHeroIds: [] };
+ecoGame.map.objects.push(shrine);
+handleObjectInteraction(ecoGame, h0, shrine, 6, 7);
+const atkAfter1 = h0.attack;
+handleObjectInteraction(ecoGame, h0, shrine, 6, 7);
+const atkAfter2 = h0.attack;
+assert('Interactions', 'Tiki Shrine grants +1 stat once per hero', atkAfter1 === atkBefore + 1 && atkAfter2 === atkAfter1,
+  `before=${atkBefore} first=${atkAfter1} second=${atkAfter2}`);
+
+// Advance 7 full days (2 players per day => 14 endPlayerTurn calls)
+const poolBefore = ecoGame.map.castles[0].pools[1];
+h0.movePoints = 0;
+let sawNewWeek = false;
+for (let i = 0; i < 14; i++) {
+  const res = endPlayerTurn(ecoGame);
+  if (res.dayResult && res.dayResult.newWeek) sawNewWeek = true;
+}
+const poolAfter = ecoGame.map.castles[0].pools[1];
+assert('Calendar', '7 full days advances to Week 2', ecoGame.week === 2 && sawNewWeek,
+  `week=${ecoGame.week} day=${ecoGame.day}`);
+assert('Calendar', 'Weekly growth replenishes castle tier 1 pool', poolAfter > poolBefore,
+  `before=${poolBefore} after=${poolAfter}`);
+assert('Calendar', 'Hero movement points restored on new day', h0.movePoints === getHeroMaxMove(h0, ecoGame.totalWeeks),
+  `move=${h0.movePoints}`);
+
+// ============ STAGE 2 TESTS ============
+const s2 = createSkirmishGame({ scenarioId: 'aloha_cove', difficulty: 'easy', seed: 777 });
+const c0 = s2.map.castles[0];
+const p2 = s2.players[0];
+const hero2 = s2.heroes[0];
+// Give generous resources for Stage 2 building checks
+Object.assign(p2.resources, { gold: 50000, wood: 100, ore: 100, crystal: 50, sulfur: 50, plasma: 50 });
+
+// Building prerequisites & 1/day cap
+assert('Castle', 'Cannot build dwelling3 before dwelling2', !canBuildBuilding(s2, c0, 'dwelling3').ok && canBuildBuilding(s2, c0, 'dwelling3').reason === 'prereq');
+const bDw2 = buildBuilding(s2, c0, 'dwelling2');
+assert('Castle', 'Building dwelling2 succeeds and grants immediate pool', bDw2.ok && bDw2.addedUnits > 0 && c0.pools[2] === bDw2.addedUnits, `added=${bDw2.addedUnits}`);
+assert('Castle', '1 building per castle per day enforced', !canBuildBuilding(s2, c0, 'tavern').ok && canBuildBuilding(s2, c0, 'tavern').reason === 'builtToday');
+
+// Capitol uniqueness
+c0.builtToday = false;
+buildBuilding(s2, c0, 'cityHall');
+c0.builtToday = false;
+const bCap = buildBuilding(s2, c0, 'capitol');
+assert('Castle', 'Capitol built in castle 0', bCap.ok);
+const cClone = { ...c0, id: 'c_second', buildings: ['townHall', 'cityHall'], builtToday: false };
+s2.map.castles.push(cClone);
+assert('Castle', 'Cannot build second Capitol for same player', !canBuildBuilding(s2, cClone, 'capitol').ok && canBuildBuilding(s2, cClone, 'capitol').reason === 'uniqueCapitol');
+s2.map.castles.pop();
+
+// Fort / Citadel / Castle growth multipliers & Well
+const gFort = getCastleWeeklyGrowth({ factionId: 'ohana', buildings: ['fort', 'dwelling1'] }, 1);
+const gCit = getCastleWeeklyGrowth({ factionId: 'ohana', buildings: ['fort', 'citadel', 'dwelling1'] }, 1);
+const gCas = getCastleWeeklyGrowth({ factionId: 'ohana', buildings: ['fort', 'citadel', 'castle', 'dwelling1'] }, 1);
+const gWell = getCastleWeeklyGrowth({ factionId: 'ohana', buildings: ['fort', 'well', 'dwelling1'] }, 1);
+assert('Castle', 'Growth scales Fort < Citadel < Castle & Well +2', gFort === 14 && gCit === 21 && gCas === 28 && gWell === 16,
+  `fort=${gFort} cit=${gCit} cas=${gCas} well=${gWell}`);
+
+// Recruiting into hero and garrison
+const rHero = recruitUnits(s2, c0, 1, 5, 'hero');
+const rGar = recruitUnits(s2, c0, 2, 4, 'garrison');
+assert('Recruit', 'Recruit into visiting hero merges into stack', rHero.ok && hero2.army[0].qty >= 19, `qty=${hero2.army[0].qty}`);
+assert('Recruit', 'Recruit into empty garrison creates stack', rGar.ok && c0.garrison.length === 1 && c0.garrison[0].qty === 4);
+const rFail = recruitUnits(s2, c0, 2, 999, 'garrison');
+assert('Recruit', 'Cannot recruit beyond pool', !rFail.ok);
+
+// Split, Upgrade, Transfer, Swap, Disband
+const spRes = splitStack(c0.garrison, 0, 2);
+assert('Garrison', 'Split stack creates second stack of 2', spRes.ok && c0.garrison.length === 2 && c0.garrison[0].qty === 2 && c0.garrison[1].qty === 2);
+
+c0.builtToday = false;
+buildBuilding(s2, c0, 'dwelling2up');
+const upRes = upgradeStackInCastle(s2, c0, c0.garrison, 0);
+assert('Garrison', 'Upgrade stack marks unit upgraded', upRes.ok && c0.garrison[0].upgraded === true);
+
+const dis1 = disbandStack(c0.garrison, 1, false);
+assert('Garrison', 'Can disband garrison stack', dis1.ok && c0.garrison.length === 1);
+
+const singleHeroArmy = [{ unitId: 'beachScout', qty: 5, upgraded: false }];
+assert('Garrison', 'Cannot disband hero last stack', !disbandStack(singleHeroArmy, 0, true).ok);
+assert('Garrison', 'Cannot transfer hero last stack', !transferStack(singleHeroArmy, 0, [], true).ok);
+
+// Tavern hiring
+c0.builtToday = false;
+buildBuilding(s2, c0, 'tavern');
+assert('Tavern', 'Tavern has 2 hireable heroes', Array.isArray(c0.tavernHeroes) && c0.tavernHeroes.length === 2, `count=${c0.tavernHeroes.length}`);
+const hireId = c0.tavernHeroes[0];
+const blockedHire = hireTavernHero(s2, c0, hireId);
+assert('Tavern', 'Refuses hire when gate occupied by visiting hero', !blockedHire.ok && blockedHire.reason === 'entranceOccupied');
+hero2.x = c0.entranceX + 2; hero2.y = c0.entranceY;
+const goldBeforeHire = p2.resources.gold;
+const okHire = hireTavernHero(s2, c0, hireId);
+assert('Tavern', 'Hires hero for 2500g and spawns at gate', okHire.ok && p2.resources.gold === goldBeforeHire - 2500 && okHire.hero.x === c0.entranceX);
+
+// Marketplace rate improvement & atomic trade
+c0.builtToday = false;
+buildBuilding(s2, c0, 'marketplace');
+const rate1 = getMarketRate(1, 'wood', 'gold');
+const rate3 = getMarketRate(3, 'wood', 'gold');
+assert('Market', 'Market rate improves with more markets (1 -> 3)', rate3.buyAmount > rate1.buyAmount, `1mkt=${rate1.buyAmount} 3mkt=${rate3.buyAmount}`);
+const wBefore = p2.resources.wood;
+const gBefore = p2.resources.gold;
+const tr = executeMarketTrade(s2, 0, 'wood', 'gold', 2);
+assert('Market', 'Atomic trade swaps exact resources', tr.ok && p2.resources.wood === wBefore - 2 && p2.resources.gold === gBefore + rate1.buyAmount * 2);
+
+// Mage Guild spells & auto-teach + mana refill
+c0.builtToday = false;
+buildBuilding(s2, c0, 'mageGuild1');
+c0.builtToday = false;
+buildBuilding(s2, c0, 'mageGuild2');
+assert('MageGuild', 'Guild level 2 populates spells', getCastleMageLevel(c0) === 2 && c0.spells.length >= 4, `spells=${c0.spells.length}`);
+hero2.mana = 1;
+const visitRes = applyCastleVisitEffects(c0, hero2);
+assert('MageGuild', 'Visiting castle refills mana & teaches spells', visitRes.manaRefilled && hero2.mana === getHeroMaxMana(hero2) && visitRes.learnedSpells.length >= 1,
+  `learned=${visitRes.learnedSpells.join(',')}`);
+
+// Hero-to-Hero Trade (army + artifact)
+const hNew = okHire.hero;
+hero2.artifacts.push('alohaLei');
+const artTx = transferArtifact(hero2, hNew, 0);
+assert('HeroTrade', 'Artifact transfers cleanly between allied heroes', artTx.ok && hNew.artifacts.includes('alohaLei') && !hero2.artifacts.includes('alohaLei'));
+const preSwapLen = hNew.army.length;
+const swRes = swapOrMergeStacks(hero2.army, 0, hNew.army, 0, true, true);
+assert('HeroTrade', 'Army swap/merge works between allied heroes', swRes.ok && hNew.army.length === preSwapLen);
+
+// Town Panorama hotspot hit-test
+const hs = getTownHotspotAt(0.45, 0.40, c0);
+assert('TownUI', 'Panorama hit-test detects built fort', Boolean(hs && hs.id === 'fort'));
+
+// Render visual preview canvases of all 4 fully-built faction Town Panoramas
+const previewBox = document.getElementById('townPreviews');
+const allBuildings = BUILDINGS.map(b => b.id);
+for (const fac of FACTIONS) {
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'background:#1e293b;border:1px solid #475569;border-radius:8px;padding:6px';
+  const lbl = document.createElement('div');
+  lbl.textContent = fac.id.toUpperCase();
+  lbl.style.cssText = 'font-size:11px;font-weight:800;color:#f5c555;margin-bottom:4px';
+  const cv = document.createElement('canvas');
+  cv.width = 560; cv.height = 175;
+  cv.style.cssText = 'width:100%;height:auto;border-radius:6px;display:block';
+  wrap.appendChild(lbl);
+  wrap.appendChild(cv);
+  previewBox.appendChild(wrap);
+  renderTownPanorama(cv.getContext('2d'), { factionId: fac.id, buildings: allBuildings }, s2, 1200, null);
+}
+
+// ============ STAGE 3 TESTS ============
+// Hex math
+assert('Hex', 'Corner has 2-3 neighbors, interior has 6',
+  getHexNeighbors(0, 0).length <= 3 && getHexNeighbors(5, 4).length === 6);
+assert('Hex', 'getHexArea(center, 1) returns 7 hexes', getHexArea({ col: 5, row: 4 }, 1).length === 7);
+const pxCenter = hexToPixel(6, 5, 30, 50, 50);
+const backHex = pixelToHex(pxCenter.x, pxCenter.y, 30, 50, 50);
+assert('Hex', 'pixelToHex round-trips hexToPixel exactly', backHex && backHex.col === 6 && backHex.row === 5);
+
+// Combat damage curve & traits
+const cGame = createSkirmishGame({ scenarioId: 'aloha_cove', difficulty: 'normal', seed: 555 });
+const atkHero = cGame.heroes[0];
+const defHero = cGame.heroes[1];
+atkHero.mana = 100;
+atkHero.spells = ['fireball', 'chainLightning', 'cure', 'blind', 'resurrection', 'bless', 'curse'];
+atkHero.army = [
+  { unitId: 'alpha626', qty: 4, upgraded: true },
+  { unitId: 'coconutSlinger', qty: 10, upgraded: false },
+];
+defHero.army = [
+  { unitId: 'droidSentinel', qty: 6, upgraded: false },
+  { unitId: 'hamsterMinion', qty: 20, upgraded: false },
+];
+const cmb = createCombatState({ gameState: cGame, attackerHero: atkHero, defenderHero: defHero, terrainId: 'sand', seed: 303 });
+const sAtk = cmb.stacks[0];
+const sRanged = cmb.stacks[1];
+const sDefMind = cmb.stacks[2];
+const sDefMin = cmb.stacks[3];
+
+const dHigh = computeDamage(cmb, sAtk, sDefMin, { skipLuck: true, fixedRoll: 0.5 });
+const dLow = computeDamage(cmb, sDefMin, sAtk, { skipLuck: true, fixedRoll: 0.5 });
+assert('Combat', 'Strong attacker out-damages weak defender', dHigh.damage > dLow.damage, `atk=${dHigh.damage} def=${dLow.damage}`);
+
+// Ranged shooting & adjacent block
+assert('Combat', 'Ranged unit can shoot when unobstructed', canStackShoot(cmb, sRanged));
+const ammoBefore = sRanged.ammo;
+performRangedAttack(cmb, sRanged, sDefMin.id, { skipLuck: true, skipMorale: true });
+assert('Combat', 'Ranged attack consumes 1 ammo', sRanged.ammo === ammoBefore - 1);
+
+// Wait & Defend
+const first = getActiveStack(cmb);
+performWait(cmb, first);
+assert('Combat', 'Wait marks stack waited and shifts queue', first.waited === true);
+const nextSt = getActiveStack(cmb);
+performDefend(cmb, nextSt);
+assert('Combat', 'Defend sets defending flag', nextSt.defending === true);
+
+// Magic: Fireball 7-hex AoE, mindImmune, Blind, Cure, Resurrection
+sDefMind.col = 5; sDefMind.row = 4;
+sDefMin.col = 6; sDefMin.row = 4;
+cmb.attackerCastThisRound = false;
+const fbRes = castCombatSpell(cmb, 'attacker', 'fireball', { col: 5, row: 4 });
+assert('Magic', 'Fireball 7-hex AoE hits multiple adjacent stacks', fbRes.ok && fbRes.affected >= 2, `affected=${fbRes.affected}`);
+
+cmb.attackerCastThisRound = false;
+sDefMind.buffs.blind = 0;
+castCombatSpell(cmb, 'attacker', 'blind', sDefMind);
+assert('Magic', 'mindImmune blocks Blind spell', sDefMind.buffs.blind === 0);
+
+cmb.attackerCastThisRound = false;
+castCombatSpell(cmb, 'attacker', 'blind', sDefMin);
+assert('Magic', 'Blind applies to non-immune stack', sDefMin.buffs.blind > 0);
+
+cmb.attackerCastThisRound = false;
+sAtk.buffs.curse = 2;
+castCombatSpell(cmb, 'attacker', 'cure', sAtk);
+assert('Magic', 'Cure cleanses Curse debuff', sAtk.buffs.curse === 0);
+
+// Siege test: walker blocked by wall, flyer leaps over!
+const siegeCastle = { id: 'c_siege', factionId: 'hamsterviel', buildings: ['fort', 'citadel', 'castle', 'tavern'], garrison: [{ unitId: 'leroyClone', qty: 8, upgraded: false }] };
+const siegeHero = { ...atkHero, army: [{ unitId: 'beachScout', qty: 20, upgraded: false }, { unitId: 'alpha626', qty: 3, upgraded: true }] };
+const siegeCmb = createCombatState({ gameState: cGame, attackerHero: siegeHero, defenderCastle: siegeCastle, terrainId: 'volcanic', seed: 808 });
+assert('Siege', 'Castle siege spawns walls, gate, moat & 3 turrets',
+  Boolean(siegeCmb.siege && siegeCmb.siege.moatCol === 6 && siegeCmb.siege.turrets.length === 3));
+const walkerStk = siegeCmb.stacks.find(s => !s.def.flying && s.side === 'attacker');
+const flyerStk = siegeCmb.stacks.find(s => s.def.flying && s.side === 'attacker');
+flyerStk.col = 5; flyerStk.row = 4;
+const flyerReach = getStackReachable(siegeCmb, flyerStk);
+assert('Siege', 'Flying creature leaps over intact castle wall', Array.from(flyerReach.values()).some(h => h.col >= 8));
+walkerStk.col = 6; walkerStk.row = 4;
+const walkerReach = getStackReachable(siegeCmb, walkerStk);
+assert('Siege', 'Walking attacker blocked by intact castle gate', !Array.from(walkerReach.values()).some(h => h.col >= 8));
+
+// Full AI-vs-AI battle simulation termination check
+const simGame = createSkirmishGame({ scenarioId: 'aloha_cove', difficulty: 'normal', seed: 404 });
+const simCmb = createCombatState({ gameState: simGame, attackerHero: simGame.heroes[0], defenderHero: simGame.heroes[1], terrainId: 'grass', seed: 404 });
+let steps = 0;
+while (simCmb.status === 'active' && steps < 500) {
+  stepCombatAi(simCmb);
+  steps++;
+}
+assert('AI', 'AI-vs-AI hex battle terminates cleanly (<500 steps)', simCmb.status !== 'active' && steps < 500, `status=${simCmb.status} steps=${steps}`);
+
+// Visual Showcase 1: Siege Battlefield Preview
+const siegeCv = document.getElementById('siegePreviewCanvas');
+const siegeCtx = siegeCv.getContext('2d');
+const siegeLayout = computeCombatLayout(siegeCv.width, siegeCv.height);
+renderCombatScene(siegeCtx, siegeCmb, siegeLayout, {}, 1200);
+
+// Visual Showcase 2: All 24 Base + 24 Upgraded Creature Sprites
+const spCv = document.getElementById('spriteSheetCanvas');
+const spCtx = spCv.getContext('2d');
+spCtx.fillStyle = '#0f172a';
+spCtx.fillRect(0, 0, spCv.width, spCv.height);
+const colW = spCv.width / 12;
+const rowH = spCv.height / 4;
+FACTIONS.forEach((fac, fi) => {
+  fac.creatures.forEach((c, ci) => {
+    const baseCx = (ci * 2 + 0.5) * colW;
+    const upCx = (ci * 2 + 1.5) * colW;
+    const cy = (fi + 0.48) * rowH;
+    drawCreatureSprite(spCtx, c.artKey, false, baseCx, cy, 46, 1, 0.5);
+    drawCreatureSprite(spCtx, c.artKey, true, upCx, cy, 46, 1, 0.5);
+    spCtx.fillStyle = '#cbd5e1';
+    spCtx.font = 'bold 9px sans-serif';
+    spCtx.textAlign = 'center';
+    spCtx.fillText(c.artKey, baseCx, cy + 32);
+    spCtx.fillStyle = '#fde047';
+    spCtx.fillText(c.artKey + '★', upCx, cy + 32);
+  });
+});
+
+// ============ STAGES 4 & 5 TESTS ============
+// Save / Load round-trip serialization (including Uint8Array fog grids)
+const serGame = createSkirmishGame({ scenarioId: 'aloha_cove', difficulty: 'normal', seed: 1212 });
+updateFog(serGame, 0);
+const json = serializeState(serGame);
+const loaded = deserializeState(json);
+assert('Storage', 'Serialize/Deserialize round-trips state & Uint8Array fog',
+  loaded.seed === 1212 &&
+  loaded.fog[0].explored instanceof Uint8Array === false &&
+  loaded.fog[0].explored[0] instanceof Uint8Array &&
+  loaded.fog[0].explored[serGame.heroes[0].y][serGame.heroes[0].x] === 1 &&
+  loaded.players[0].resources.gold === serGame.players[0].resources.gold);
+
+// Digging & Aloha Crown
+const digGame = createSkirmishGame({ scenarioId: 'battle_for_earth', difficulty: 'normal', seed: 3131 });
+const digHero = digGame.heroes[0];
+digHero.movePoints = getHeroMaxMove(digHero, 1);
+const bt = digGame.map.buriedArtifactTile;
+digHero.x = bt.x === 5 ? 10 : 5;
+digHero.y = bt.y === 5 ? 10 : 5;
+const missDig = digForArtifact(digGame, digHero.id);
+assert('Obelisk', 'Digging wrong tile returns compass hint & drains move', missDig.ok && !missDig.found && missDig.dir.length > 0 && digHero.movePoints === 0, `dir=${missDig.dir}`);
+digHero.movePoints = getHeroMaxMove(digHero, 1);
+digHero.x = bt.x;
+digHero.y = bt.y;
+const hitDig = digForArtifact(digGame, digHero.id);
+assert('Obelisk', 'Digging at buriedArtifactTile unearths Aloha Crown', hitDig.ok && hitDig.found && digHero.artifacts.includes('alohaCrown'));
+
+// Adventure AI soak test (8 full days of AI-vs-AI)
+const soakGame = createSkirmishGame({ scenarioId: 'aloha_cove', difficulty: 'normal', seed: 888 });
+soakGame.players.forEach(p => { p.isAI = true; });
+let aiBuilds = 0;
+let aiMoves = 0;
+for (let day = 0; day < 8; day++) {
+  for (let pi = 0; pi < soakGame.players.length; pi++) {
+    const r = runAiPlayerTurn(soakGame, pi, { allowHumanInterrupt: false });
+    aiBuilds += r.actions.filter(a => a.type === 'build').length;
+    aiMoves += r.actions.filter(a => a.type === 'move').length;
+  }
+  endPlayerTurn(soakGame);
+  endPlayerTurn(soakGame);
+}
+assert('AI', '8-day AI soak test completes cleanly with builds & moves', aiBuilds > 0 && aiMoves > 0, `builds=${aiBuilds} moves=${aiMoves}`);
+
+// Campaign: all 6 missions instantiate cleanly + objectives + carry-over
+assert('Campaign', '6 campaign missions defined', CAMPAIGN_MISSIONS.length === 6);
+let allMissionsOk = true;
+for (let mi = 0; mi < 6; mi++) {
+  const mg = createCampaignMissionGame(mi, 0, null);
+  if (!mg || mg.heroes.length < 2 || mg.map.castles.length < 2) allMissionsOk = false;
+}
+assert('Campaign', 'All 6 campaign missions instantiate cleanly', allMissionsOk);
+
+// Mission 2 pods victory
+const m2 = createCampaignMissionGame(1, 0, null);
+const podCount = m2.map.objects.filter(o => o.type === 'pod').length;
+assert('Campaign', 'Mission 2 spawns 5 experiment pods', podCount === 5, `pods=${podCount}`);
+m2.campaign.podsCollected = 5;
+assert('Campaign', 'Mission 2 wins on collecting 5 pods', evaluateCampaignObjectives(m2).victory === true);
+
+// Mission 3 survive 14 days victory
+const m3 = createCampaignMissionGame(2, 0, null);
+m3.totalDays = 14;
+assert('Campaign', 'Mission 3 wins on surviving 14 days', evaluateCampaignObjectives(m3).victory === true);
+
+// Mission 5 find crown victory
+const m5 = createCampaignMissionGame(4, 0, null);
+m5.ultimateArtifactFound = true;
+assert('Campaign', 'Mission 5 wins on finding Aloha Crown', evaluateCampaignObjectives(m5).victory === true);
+
+// Carry-over between missions
+m2.heroes[0].level = 5;
+m2.heroes[0].attack = 9;
+m2.heroes[0].artifacts.push('plasmaCore');
+const carry = extractCarryHero(m2.heroes[0]);
+const m4 = createCampaignMissionGame(3, 0, { carryHero: carry });
+assert('Campaign', 'Hero carry-over transfers level, stats & artifact',
+  m4.heroes[0].level === 5 && m4.heroes[0].attack >= 9 && m4.heroes[0].artifacts.includes('plasmaCore'));
+assert('Campaign', 'Mission 4 unites Lilo and Stitch (2 allied heroes)',
+  m4.heroes.filter(h => h.owner === 0).length >= 2);
+
+// Victory Ceremony Visual Preview
+const cerCv = document.getElementById('ceremonyPreviewCanvas');
+renderCeremonyCanvas(cerCv.getContext('2d'), {
+  victory: true,
+  factionId: 'ohana',
+  portrait: 'stitch626',
+  days: 18,
+  castles: 3,
+  heroLevel: 7,
+  artifacts: 4,
+}, 1500);
+
+// Render report
+window.__HEROES_EARTH_TESTS__ = { passed, failed, total: passed + failed, results };
+const sumEl = document.getElementById('summary');
+sumEl.className = failed === 0 ? 'pass-bg' : 'fail-bg';
+sumEl.textContent = failed === 0
+  ? `✅ ALL ${passed} TESTS PASSED (0 failed)`
+  : `❌ ${failed} FAILED, ${passed} passed`;
+
+const tbody = document.getElementById('results');
+tbody.innerHTML = results.map(r => `
+  <tr>
+    <td class="${r.ok ? 'ok' : 'err'}">${r.ok ? 'PASS' : 'FAIL'}</td>
+    <td>${r.group}</td>
+    <td>${r.name}</td>
+    <td>${r.details}</td>
+  </tr>
+`).join('');
+</script>
+</body>
+</html>
