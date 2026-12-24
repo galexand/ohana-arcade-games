@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Snake Battle</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top-bar">
+  <a id="homeLink" class="pill-link" href="../index.html">← Games</a>
+  <div class="top-center">
+    <button type="button" id="pauseBtn" class="icon-btn" aria-label="Pause" hidden>⏸</button>
+    <button type="button" id="muteBtn" class="icon-btn" aria-label="Sound">🔊</button>
+    <button type="button" id="titleLbBtn" class="icon-btn text-btn">🏆 Leaderboard</button>
+  </div>
+  <div class="lang-toggle" id="langToggle">
+    <button type="button" data-lang="en">EN</button>
+    <button type="button" data-lang="ro">RO</button>
+  </div>
+</header>
+
+<canvas id="game"></canvas>
+<button type="button" id="boostBtn" aria-label="Boost" hidden>⚡</button>
+
+<!-- Title Overlay (floating over live animated attract-mode arena) -->
+<section id="titleOverlay" class="overlay-screen">
+  <div class="title-card">
+    <div class="title-badge" id="titleBadge">OHANA ARENA</div>
+    <h1 class="title-main"><span class="t-green" id="title1">SNAKE</span> <span class="t-gold" id="title2">BATTLE 🐍</span></h1>
+    <p class="title-sub" id="titleSub">Neon Multi-Snake Arena</p>
+
+    <div class="selector-group">
+      <div class="selector-label" id="modeLabel">MODE</div>
+      <div class="chip-row mode-row" id="modeRow"></div>
+    </div>
+
+    <div class="selector-group">
+      <div class="selector-label" id="skinLabel">SKIN</div>
+      <div class="chip-row skin-row" id="skinRow"></div>
+    </div>
+
+    <div class="selector-group">
+      <div class="selector-label" id="arenaLabel">ARENA</div>
+      <div class="chip-row arena-row" id="arenaRow"></div>
+    </div>
+
+    <div class="title-cta-row">
+      <button type="button" id="playBtn" class="btn-primary">PLAY 🐍</button>
+      <div class="best-pill" id="titleBestPill">🏆 BEST: 0</div>
+    </div>
+
+    <p class="controls-hint" id="controlsHint"></p>
+  </div>
+</section>
+
+<!-- Pause Modal -->
+<div id="pauseModal" class="modal-backdrop" hidden>
+  <div class="modal-card">
+    <h2 class="modal-title" id="pauseTitle">PAUSED</h2>
+    <button type="button" id="resumeBtn" class="modal-btn btn-green">RESUME</button>
+    <button type="button" id="pauseLbBtn" class="modal-btn btn-blue">🏆 LEADERBOARD</button>
+    <button type="button" id="restartBtn" class="modal-btn btn-orange">RESTART</button>
+    <button type="button" id="mainMenuBtn" class="modal-btn btn-gray">MAIN MENU</button>
+  </div>
+</div>
+
+<!-- Game Over / 2P Result Modal -->
+<div id="gameOverModal" class="modal-backdrop" hidden>
+  <div class="modal-card">
+    <h2 class="modal-title danger" id="gameOverTitle">GAME OVER</h2>
+    <div class="gameover-reason" id="gameOverReason"></div>
+    <div class="new-best-banner" id="newBestBanner" hidden>🎉 New Best Score!</div>
+    <div class="stats-grid" id="gameOverStats"></div>
+
+    <div class="save-score-box" id="saveScoreBox">
+      <input type="text" id="nameInput" maxlength="12" placeholder="Slither" autocomplete="off">
+      <button type="button" id="saveScoreBtn" class="modal-btn btn-blue compact">SAVE</button>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" id="playAgainBtn" class="modal-btn btn-green">PLAY AGAIN</button>
+      <div class="modal-actions-row">
+        <button type="button" id="goLbBtn" class="modal-btn btn-orange compact">🏆 TOP 10</button>
+        <button type="button" id="goMenuBtn" class="modal-btn btn-gray compact">MENU</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Leaderboard Modal -->
+<div id="leaderboardModal" class="modal-backdrop" hidden>
+  <div class="modal-card">
+    <h2 class="modal-title gold" id="lbTitle">🏆 TOP SNAKES</h2>
+    <div class="leaderboard-list" id="lbList"></div>
+    <button type="button" id="lbCloseBtn" class="modal-btn btn-green">CLOSE</button>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
