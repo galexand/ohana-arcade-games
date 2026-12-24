@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SpaceShip Racers — Automated Tests & Visual Showcase</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #050014; color: #f8fafc; padding: 20px; }
+  h1 { color: #38bdf8; margin-bottom: 6px; }
+  #summary { font-size: 18px; font-weight: 800; margin-bottom: 14px; padding: 12px 16px; border-radius: 10px; }
+  .pass-bg { background: #14532d; border: 2px solid #22c55e; }
+  .fail-bg { background: #7f1d1d; border: 2px solid #ef4444; }
+  .card { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 12px; margin-bottom: 14px; }
+  .card h3 { font-size: 12px; color: #e879f9; margin: 0 0 8px; letter-spacing: 0.06em; }
+  canvas { display: block; border-radius: 8px; max-width: 100%; height: auto; }
+  table { width: 100%; border-collapse: collapse; background: #0f172a; border-radius: 10px; overflow: hidden; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid #1e293b; text-align: left; font-size: 13px; }
+  .ok { color: #4ade80; font-weight: 800; }
+  .err { color: #f87171; font-weight: 800; }
+</style>
+</head>
+<body>
+  <h1>SpaceShip Racers — Automated Tests & Visual Showcase</h1>
+  <div id="summary">Running...</div>
+  <div class="card">
+    <h3>4 STARFIGHTERS &amp; LEROY INTERCEPTOR</h3>
+    <canvas id="fleetCv" width="900" height="140"></canvas>
+  </div>
+  <div class="card">
+    <h3>5 SYNTHWAVE CIRCUITS &amp; 2P SPLIT-SCREEN</h3>
+    <div id="gridCv" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
+  </div>
+  <table>
+    <thead><tr><th>Status</th><th>Group</th><th>Test</th><th>Details</th></tr></thead>
+    <tbody id="results"></tbody>
+  </table>
+
+<script type="module">
+import { TEXT } from './js/i18n.js';
+import { SHIPS } from './js/data/ships.js';
+import { LEVEL_DEFS, buildSpaceLevel } from './js/data/levels.js';
+import { stepShipPhysics } from './js/engine/physics.js';
+import { SpaceRaceWorld } from './js/engine/world.js';
+import { drawShipPortrait, drawLeroyInterceptor } from './js/render/sprites.js';
+import { renderSpaceViewport } from './js/render/spaceRenderer.js';
+
+const results = [];
+let passed = 0, failed = 0;
+function assert(group, name, cond, details = '') {
+  if (cond) { passed++; results.push({ ok: true, group, name, details }); }
+  else { failed++; results.push({ ok: false, group, name, details }); }
+}
+
+// 1. Data & EN/RO parity
+assert('Data', '4 playable starfighters defined', SHIPS.length === 4);
+assert('Data', '5 galactic circuits defined', LEVEL_DEFS.length === 5);
+const enK = Object.keys(TEXT.en), roK = Object.keys(TEXT.ro);
+assert('i18n', '100% EN/RO key parity', enK.every(k => roK.includes(k)) && roK.every(k => enK.includes(k)),
+  `en=${enK.length} ro=${roK.length}`);
+
+// 2. All 5 levels build cleanly with warp rings, recharge pads, ammo & enemies
+let lvOk = true;
+for (let i = 0; i < 5; i++) {
+  const lv = buildSpaceLevel(i);
+  if (lv.segments.length < 250 || !lv.segments.some(s => s.warpRingLane !== null)
+      || !lv.segments.some(s => s.hasRecharge) || lv.pickups.length < 4 || lv.enemies.length < 5) lvOk = false;
+}
+assert('Levels', 'All 5 circuits have Warp Rings, Shield Pads, Ammo & Enemies', lvOk);
+
+// 3. Physics: auto-accel, banking, Barrel Roll, Warp Ring, Shield Pad
+const w = new SpaceRaceWorld({ mode: '1p', levelIdx: 0, p1Ship: 'stitch' });
+w.phase = 'race';
+const p = w.getHumanRacers()[0];
+const z0 = p.z;
+for (let i = 0; i < 60; i++) stepShipPhysics(p, { steer: 0, gas: false, brake: false, roll: false }, w.level, 1/60);
+assert('Physics', 'Auto-accel advances starfighter forward', p.speed > 2000 && p.z > z0, `spd=${Math.round(p.speed)}`);
+
+stepShipPhysics(p, { steer: 1, gas: false, brake: false, roll: true }, w.level, 1/60);
+assert('Physics', 'Barrel Roll triggers active roll timer & cooldown', p.rollT > 0.3 && p.rollCd > 1.0);
+
+const wSeg = w.level.segments.find(s => s.warpRingLane !== null);
+p.z = wSeg.z + 10; p.x = wSeg.warpRingLane; p.warpT = 0; p.lastWarpSeg = -1;
+stepShipPhysics(p, { steer: 0, gas: false, brake: false, roll: false }, w.level, 1/60);
+assert('Physics', 'Warp Ring triggers hyper-boost', p.warpT > 1.2);
+
+const sSeg = w.level.segments.find(s => s.hasRecharge);
+p.z = sSeg.z + 10; p.x = sSeg.rechargeLane; p.shield = 50; p.lastShieldSeg = -1;
+stepShipPhysics(p, { steer: 0, gas: false, brake: false, roll: false }, w.level, 1/60);
+assert('Physics', 'Shield Recharge pad heals shield', p.shield > 50, `shield=${p.shield}`);
+
+// 4. Barrel Roll deflects Leroy's laser!
+p.rollT = 0.3; p.shield = 100; p.invulnT = 0;
+w.enemyShots = [{ z: p.z, x: p.x, vz: 0, life: 2 }];
+let deflected = false;
+w.step([{ steer: 0, gas: false, brake: false, roll: false, fire: false }], 1/60, { onDeflect() { deflected = true; } });
+assert('Combat', 'Barrel Roll deflects incoming Leroy laser', deflected && p.shield === 100 && w.score >= 100);
+
+// 5. Player laser destroys enemy & retreats Leroy!
+const wL = new SpaceRaceWorld({ mode: '1p', levelIdx: 4, p1Ship: 'stitch' });
+wL.phase = 'race';
+const lp = wL.getHumanRacers()[0];
+wL.leroy.active = true; wL.leroy.hp = 1; wL.leroy.z = lp.z + 1750; wL.leroy.x = lp.x;
+let retreated = false;
+lp.fireCd = 0; lp.ammo = 5;
+wL.playerShots = [{ ownerUid: lp.uid, z: lp.z + 1750, x: lp.x, vz: 0, life: 1 }];
+wL.step([{ steer: 0, gas: false, brake: false, roll: false, fire: false }], 1/60, { onLeroyRetreat() { retreated = true; } });
+assert('Boss', 'Blasting Leroy forces retreat + awards +300 & Warp Boost', retreated && !wL.leroy.active && wL.score >= 300);
+
+// 6. Finish line ends race
+const wFin = new SpaceRaceWorld({ mode: '1p', levelIdx: 4, p1Ship: 'lilo' });
+wFin.phase = 'race';
+wFin.getHumanRacers()[0].z = wFin.level.finishDist + 100;
+wFin.step([{ steer: 0, gas: false, brake: false, roll: false, fire: false }], 1/60);
+assert('Race', 'Crossing finishDist completes race with ranked results', wFin.phase === 'finished' && wFin.results.length === 5);
+
+// 7. 2P Split-Screen creates 2 distinct humans
+const w2 = new SpaceRaceWorld({ mode: '2p', levelIdx: 3, p1Ship: 'stitch', p2Ship: 'angel' });
+assert('2P Mode', '2P Split-Screen spawns 2 humans + 4 AI rivals', w2.getHumanRacers().length === 2 && w2.racers.length === 6);
+
+// Visual Showcase
+const fCv = document.getElementById('fleetCv').getContext('2d');
+fCv.fillStyle = '#09091f'; fCv.fillRect(0, 0, 900, 140);
+SHIPS.forEach((s, i) => {
+  const tmp = document.createElement('canvas'); tmp.width = 128; tmp.height = 100;
+  drawShipPortrait(tmp, s.id);
+  fCv.drawImage(tmp, 20 + i * 165, 20);
+});
+drawLeroyInterceptor(fCv, { hp: 3, flashT: 0 }, 785, 86, 1.0, 1200);
+
+const gCv = document.getElementById('gridCv');
+for (let i = 0; i < 5; i++) {
+  const tw = new SpaceRaceWorld({ mode: '1p', levelIdx: i, p1Ship: SHIPS[i % 4].id });
+  tw.phase = 'race';
+  tw.leroy.active = i === 4;
+  tw.leroy.z = tw.racers[0].z + 1700;
+  const cv = document.createElement('canvas'); cv.width = 320; cv.height = 175;
+  renderSpaceViewport(cv.getContext('2d'), tw, tw.racers[0], { x: 0, y: 0, w: 320, h: 175 }, 1400);
+  gCv.appendChild(cv);
+}
+const spCv = document.createElement('canvas'); spCv.width = 320; spCv.height = 175;
+w2.phase = 'race';
+const sctx = spCv.getContext('2d');
+renderSpaceViewport(sctx, w2, w2.getHumanRacers()[0], { x: 0, y: 0, w: 320, h: 87 }, 1500);
+renderSpaceViewport(sctx, w2, w2.getHumanRacers()[1], { x: 0, y: 88, w: 320, h: 87 }, 1500);
+sctx.fillStyle = '#e879f9'; sctx.fillRect(0, 86, 320, 3);
+gCv.appendChild(spCv);
+
+window.__SPACESHIP_RACERS_TESTS__ = { passed, failed, total: passed + failed, results };
+const sumEl = document.getElementById('summary');
+sumEl.className = failed === 0 ? 'pass-bg' : 'fail-bg';
+sumEl.textContent = failed === 0 ? `✅ ALL ${passed} TESTS PASSED (0 failed)` : `❌ ${failed} FAILED, ${passed} passed`;
+
+document.getElementById('results').innerHTML = results.map(r => `
+  <tr><td class="${r.ok ? 'ok' : 'err'}">${r.ok ? 'PASS' : 'FAIL'}</td><td>${r.group}</td><td>${r.name}</td><td>${r.details}</td></tr>
+`).join('');
+</script>
+</body>
+</html>

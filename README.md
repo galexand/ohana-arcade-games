@@ -18,7 +18,7 @@ drop a new `.html` file in the folder and add one entry to the `GAMES` array in 
 | **Ohana Karts** | `ohana-karts/index.html` | Ground-up modular Mario-Kart-style pseudo-3D racer: 6 drivers, 2 cups × 6 looping tracks (incl. Rainbow Ohana), momentum steering, 3-tier Drift Mini-Turbo, coins, moving obstacles, slipstream drafting, 7 power-ups, 1P Grand Prix & 2P Split-Screen |
 | **Ohana Sumo** | `v1/ohana-sumo.html` | Beach sumo duel: Stitch vs Experiment 625, push your opponent out of the shrinking ring, best of 3 rounds |
 | **Snake Battle** | `v1/snake-battle.html` | Endless multi-snake arena battle: steer your snake, eat candy to grow, and make other snakes crash head-first into your body — every eliminated snake bursts into candy for a chase-the-high-score run |
-| **SpaceShip Racers** | `v1/spaceship-racers.html` | 5-level pseudo-3D space racer: curves, laser guns, Leroy chases you |
+| **SpaceShip Racers** | `spaceship-racers/index.html` | Ground-up modular synthwave pseudo-3D starfighter racer: 4 pilots, 5 cosmic circuits, Warp Rings, Shield Recharge pads, 360° Barrel Roll shot deflection, Plasma Lasers, Leroy boss chase & 2P Split-Screen |
 | **Super Batter** | `v1/super-batter.html` | Timing-based batting game: play Experiment 608, swing at the right moment to smash back balls from a pitching machine, across 12 levels |
 | **Super Cooking** | `v1/super-cooking.html` | Cook with Capy: mix, boil and fry 6 recipes for the Ohana, one step at a time |
 | **Super Jumper** | `super-jumper/index.html` | Ground-up modular 12-world platform adventure: play Stitch, Lilo, or 2P Co-Op across 12 parallax biomes with 6 Ohana friend powers, Plasma Pistol, Rideable Galactic Spacecraft, 3 Act Bosses & Golden Medal Ceremony |
@@ -472,6 +472,7 @@ any game, without having to choose again.
 | `jazz-jackrabbit/` | Modular ES-module platform shooter ("Jazz Jackrabbit") — `js/data/`, `js/engine/` (60Hz physics, 6 weapons, 8 enemies, 6 bosses), `js/render/` (parallax, sprites), `js/ui/`, chiptune `audio.js`, `tests.html`. |
 | `ohana-karts/` | Modular ES-module pseudo-3D kart racer ("Ohana Karts") — `js/data/`, `js/engine/` (drift physics, coins, obstacles, slipstream, 7 items, AI), `js/render/` (OutRun road, sprites, minimaps), `js/ui/`, `tests.html`. |
 | `super-jumper/` | Modular ES-module 12-world platformer ("Super Jumper") — `js/data/`, `js/engine/` (coyote jump, friends, pistol, spacecraft, bosses), `js/render/` (12 parallax biomes, sprites, ceremony), `js/ui/`, `tests.html`. |
+| `spaceship-racers/` | Modular ES-module synthwave starfighter racer ("SpaceShip Racers") — `js/data/`, `js/engine/` (flight, Barrel Roll deflect, Leroy chase), `js/render/` (pseudo-3D synthwave skies, ships, Warp Rings), `js/ui/`, `tests.html`. |
 | `serve.py` | Dev server with no-cache headers on port 8642. |
 | `REFERENCES.md` | Character/scene reference links and the rules for adding new content. |
 | `.claude/launch.json` | Preview-server config for Claude Code. |
