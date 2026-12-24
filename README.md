@@ -14,8 +14,7 @@ drop a new `.html` file in the folder and add one entry to the `GAMES` array in 
 |---|---|---|
 | **Goals** | `goals.html` | Beach stadium penalty shootout: drag from the ball to aim and shoot, curve it around the defensive wall, and score past the diving keeper across 12 rising-difficulty levels |
 | **Heroes of Earth** | `heroes-of-earth/index.html` | Ground-up modular HOMM2-inspired strategy RPG starring the *Lilo & Stitch* cast: 4 factions, 16 heroes, 24+24 creatures, animated interactive Town Panoramas, Garrison/Split/Upgrade/Tavern/Marketplace, true `11×9` hex tactical combat with sieges & 20 spells, smart AI, 2-player hot-seat, save slots, obelisk/crown hunt, and a 6-mission Story Campaign |
-| **Jazz Jackrabbit** | `jazz-jackrabbit.html` | Fast 2-player arcade platform shooter: P1 (Arrows), P2 (WASD), dash, jump, shoot blasters, 5 themed levels, boss battle |
-| **Jazz Jackrabbit 2** | `jazz-jackrabbit-2/index.html` | Ground-up modular re-implementation: 3 playable rabbits (Jazz ear-glide/uppercut, Spaz double-jump/karate dash, Lori high-jump/spin-kick), 6 switchable weapons (incl. Freezer ice-blocks & Seeker missiles), slopes/conveyors/ice/springs/secret walls, Sugar Rush & 3 shields, 6 handcrafted worlds & bosses, 1P / 2P Co-Op / 2P Gem Rush modes, and chiptune soundtrack |
+| **Jazz Jackrabbit** | `jazz-jackrabbit/index.html` | Ground-up modular platform shooter: 3 playable rabbits (Jazz ear-glide/uppercut, Spaz double-jump/karate dash, Lori high-jump/spin-kick), 6 switchable weapons (incl. Freezer ice-blocks & Seeker missiles), slopes/conveyors/ice/springs/secret walls, Sugar Rush & 3 shields, 6 handcrafted worlds & bosses, 1P Adventure / 2P Co-Op / 2P Gem Rush modes, and chiptune soundtrack |
 | **Ohana Karts** | `ohana-karts.html` | Beach kart race across five selectable tracks: play Lilo or Stitch, dodge the villains, beat your rival to the finish |
 | **Ohana Sumo** | `ohana-sumo.html` | Beach sumo duel: Stitch vs Experiment 625, push your opponent out of the shrinking ring, best of 3 rounds |
 | **Snake Battle** | `snake-battle.html` | Endless multi-snake arena battle: steer your snake, eat candy to grow, and make other snakes crash head-first into your body — every eliminated snake bursts into candy for a chase-the-high-score run |
@@ -428,21 +427,29 @@ and awards Lilo & Stitch a **golden medal**. (Tap to skip the ceremony.)
 
 # 🐰 Jazz Jackrabbit
 
-A fast 2-player arcade platform shooter inspired by the 1994 classic *Jazz Jackrabbit*. Play solo or with a friend simultaneously on the same screen!
+A ground-up modular run-and-gun platform shooter inspired by the 1990s *Jazz Jackrabbit* classics. Play solo or with a friend on the same keyboard or iPad across 6 handcrafted multi-route worlds, 6 bosses, and a competitive arena mode!
+
+### Characters & Weapons
+
+- **3 Playable Rabbits**: **Jazz** (Ear-Glide + Uppercut), **Spaz** (Double Jump + Karate Dash), and **Lori** (High Jump + Spin-Kick).
+- **6 Switchable Weapons**: **Blaster** (infinite), **Bouncer**, **Freezer** (turns enemies into ice blocks), **RF Missiles**, **Toaster**, and **Seeker** (homing missiles).
+- **3 Game Modes**: **1P Adventure**, **2P Co-Op** (smart zoom-to-fit camera & partner warp), and **2P Gem Rush** (60-second competitive arena).
 
 ### Controls
 
-- **Player 1**: **Arrow Keys** (← → to run, ↑ to jump, ↓ to duck), **Right Command / Period (.) / Right Shift / Enter / M** to fire blaster.
-- **Player 2**: **WASD** (A/D to run, W to jump, S to duck), **Left Tab / Left Shift / Space / F** to fire blaster.
-- **Touch**: Full on-screen D-pad and Jump/Fire buttons on iPhone and iPad.
+- **Player 1**: **Arrow Keys** to move/jump (**↓** to stomp/drop), **`.` / Right Shift / Enter / M** to fire, **`/`** to switch weapon.
+- **Player 2**: **WASD** to move/jump (**S** to stomp/drop), **F / Space / Left Shift** to fire, **Q** to switch weapon.
+- **General**: **P** to pause.
+- **Touch**: Full multi-touch on-screen controls on iPhone and iPad.
 
-### 5 Themed Levels
+### 6 Themed Worlds & Bosses
 
-1. **Level 1 – Carrotus**: Green hills, grassy platforms, wooden crates, turtle grunts, waterfalls.
-2. **Level 2 – Diamondus**: Glowing purple crystal caverns, gems, bouncy mushroom springs, bat-bots.
-3. **Level 3 – Tubeopolis**: High-tech neon city, metal platforms, conveyor belts, speed pads, turrets.
-4. **Level 4 – Jungleville**: Ancient stone ruins, mud hazards, toxic spikes, heavy turtles.
-5. **Level 5 – Devastator Fortress**: Volcanic castle, lava traps, climaxing in the **Devastator Boss Battle**!
+1. **Carrotus Meadow** — Boss: **Robo-Turtle Mk.I**
+2. **Diamondus Caverns** — Boss: **Crystal Arachno-Mech**
+3. **Tubeopolis City** — Boss: **Cyber-Bouncer Sentinel**
+4. **Jungleville Ruins** — Boss: **Ancient Tiki Golem**
+5. **Medivo Frozen Keep** — Boss: **Frost Knight Tortoise**
+6. **Devan Fortress** — Boss: **Devan Shell Mecha** (3-phase finale)
 
 ---
 
@@ -461,8 +468,7 @@ any game, without having to choose again.
 |---|---|
 | `index.html` | The arcade home page — lists all games alphabetically (`GAMES` array) and hosts the EN/RO language switch. |
 | `heroes-of-earth/` | Modular ES-module HOMM2 strategy RPG ("Heroes of Earth") — `js/data/`, `js/engine/` (hex combat, A*, AI, campaign, castle), `js/render/` (portraits, creatures, map, town panoramas, hex battle, ceremony), `js/ui/`, `tests.html`. |
-| `jazz-jackrabbit.html` | The 2-player platform shooter — 5 levels, P1 Arrow / P2 WASD controls, procedural canvas art, WebAudio. |
-| `jazz-jackrabbit-2/` | Modular ES-module re-implementation ("Jazz Jackrabbit 2") — `js/data/`, `js/engine/` (60Hz physics, 6 weapons, 8 enemies, 6 bosses), `js/render/` (parallax, sprites), `js/ui/`, chiptune `audio.js`, `tests.html`. |
+| `jazz-jackrabbit/` | Modular ES-module platform shooter ("Jazz Jackrabbit") — `js/data/`, `js/engine/` (60Hz physics, 6 weapons, 8 enemies, 6 bosses), `js/render/` (parallax, sprites), `js/ui/`, chiptune `audio.js`, `tests.html`. |
 | `super-jumper.html` | The platformer — engine, levels, art, sound, UI. Edit levels in the `LEVELS` array (legend in the comments above it). |
 | `ohana-karts.html` | The beach kart racing game (five selectable tracks). |
 | `ohana-sumo.html` | The beach sumo duel game. |

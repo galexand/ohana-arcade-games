@@ -9,9 +9,9 @@ const listeners = new Set();
 
 export const TEXT = {
   en: {
-    gameTitle: 'JAZZ JACKRABBIT 2',
+    gameTitle: 'JAZZ JACKRABBIT',
     gamesLink: '← Games',
-    badgeSub: 'Re-Imagined • 3 Rabbits • 6 Worlds',
+    badgeSub: '3 Rabbits • 6 Weapons • 6 Worlds',
     titleSub: 'Turbo-charged 90s run-and-gun! Glide as Jazz, double-jump as Spaz, spin-kick as Lori, freeze enemies into ice blocks, and stop Devan Shell!',
     mode1p: '1P Adventure',
     mode1pDesc: 'Battle across 6 handcrafted multi-route worlds and defeat all 6 bosses!',
@@ -85,9 +85,9 @@ export const TEXT = {
     infinite: '∞',
   },
   ro: {
-    gameTitle: 'JAZZ JACKRABBIT 2',
+    gameTitle: 'JAZZ JACKRABBIT',
     gamesLink: '← Jocuri',
-    badgeSub: 'Re-imaginat • 3 Iepuri • 6 Lumi',
+    badgeSub: '3 Iepuri • 6 Arme • 6 Lumi',
     titleSub: 'Acțiune retro la viteză maximă! Planează cu Jazz, sari dublu cu Spaz, rotește-te cu Lori, îngheață inamicii în blocuri de gheață și oprește-l pe Devan Shell!',
     mode1p: 'Aventură 1J',
     mode1pDesc: 'Luptă prin 6 lumi create manual cu rute multiple și învinge toți cei 6 boși!',
