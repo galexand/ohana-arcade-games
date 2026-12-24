@@ -10,6 +10,7 @@ import {
   getCastleById,
   getVisitingHero,
   getPlayerHeroes,
+  getPlayerCastles,
   getCastleWeeklyGrowth,
   MAX_ARMY_SLOTS,
 } from '../engine/state.js';
@@ -53,6 +54,42 @@ export function isTownOpen() {
   return activeTown !== null;
 }
 
+export function getActiveTownCastleId() {
+  return activeTown ? activeTown.castleId : null;
+}
+
+export function switchActiveTown(nextCastleId) {
+  if (!activeTown) return false;
+  const currentCastle = getCastleById(activeTown.state, activeTown.castleId);
+  const nextCastle = getCastleById(activeTown.state, nextCastleId);
+  if (!currentCastle || !nextCastle || nextCastle.owner !== currentCastle.owner) return false;
+  if (nextCastle.id === activeTown.castleId) return false;
+
+  activeTown.castleId = nextCastle.id;
+  activeTown.state.selectedCastleId = nextCastle.id;
+  activeTown.hoveredId = null;
+  activeTown.selectedSlot = null;
+  activeTown.disbandConfirm = false;
+  activeTown.recruitQtyByTier = {};
+  activeTown.recruitTarget = getVisitingHero(activeTown.state, nextCastle) ? 'hero' : 'garrison';
+
+  activeTown.callbacks.onClick?.();
+  activeTown.callbacks.onSelectCastle?.(nextCastle.id);
+  renderTownDom();
+  return true;
+}
+
+export function cycleActiveTown(delta = 1) {
+  if (!activeTown) return false;
+  const currentCastle = getCastleById(activeTown.state, activeTown.castleId);
+  if (!currentCastle) return false;
+  const owned = getPlayerCastles(activeTown.state, currentCastle.owner);
+  if (owned.length <= 1) return false;
+  const curIdx = Math.max(0, owned.findIndex(c => c.id === currentCastle.id));
+  const nextIdx = (curIdx + delta + owned.length) % owned.length;
+  return switchActiveTown(owned[nextIdx].id);
+}
+
 export function renderActiveTownFrame(timeMs) {
   if (!activeTown) return;
   const canvas = activeTown.overlay.querySelector('#townPanoramaCanvas');
@@ -72,6 +109,7 @@ export function closeTownScreen() {
 export function openTownScreen(overlay, state, castleId, callbacks = {}, initialTab = 'build') {
   const castle = getCastleById(state, castleId);
   if (!castle) return;
+  state.selectedCastleId = castleId;
   activeTown = {
     overlay,
     state,
@@ -387,6 +425,28 @@ function renderTownDom() {
   if (!castle) { closeTownScreen(); return; }
 
   const dailyGold = getCastleDailyGold(castle);
+  const ownedCastles = getPlayerCastles(ts.state, castle.owner);
+  const castleIdx = ownedCastles.findIndex(c => c.id === castle.id);
+  const multiPrefix = ownedCastles.length > 1 ? `🏰 ${castleIdx + 1}/${ownedCastles.length} · ` : '';
+  const switcherHtml = ownedCastles.length > 1 ? `
+      <div class="town-switcher" role="navigation" aria-label="${t('castleBtn')}">
+        <button type="button" class="town-nav-btn" id="townPrevBtn" title="${t('prevCastle')}">◀</button>
+        <div class="town-switch-list">
+          ${ownedCastles.map(c => {
+            const active = c.id === castle.id;
+            const hasVisitor = Boolean(getVisitingHero(ts.state, c));
+            return `
+              <button type="button" class="town-switch-pill ${active ? 'active' : ''}" data-switch-castle="${c.id}">
+                <span class="town-build-dot ${c.builtToday ? 'done' : 'ready'}"></span>
+                <span>${t(c.nameKey)}</span>
+                ${hasVisitor ? '<span class="town-visitor-tag">🛡️</span>' : ''}
+              </button>
+            `;
+          }).join('')}
+        </div>
+        <button type="button" class="town-nav-btn" id="townNextBtn" title="${t('nextCastle')}">▶</button>
+      </div>
+  ` : '';
   let bodyHtml = '';
   if (ts.tab === 'build') bodyHtml = renderBuildTab(ts.state, castle);
   else if (ts.tab === 'recruit') bodyHtml = renderRecruitTab(ts.state, castle, ts);
@@ -402,11 +462,12 @@ function renderTownDom() {
           <canvas width="40" height="40" id="townCrestCanvas"></canvas>
           <div>
             <div class="modal-title">${t(castle.nameKey)}</div>
-            <div class="town-sub">+${dailyGold}🪙/${t('dayShort')} · ${castle.builtToday ? t('builtTodayBadge') : t('readyToBuildBadge')}</div>
+            <div class="town-sub">${multiPrefix}+${dailyGold}🪙/${t('dayShort')} · ${castle.builtToday ? t('builtTodayBadge') : t('readyToBuildBadge')}</div>
           </div>
         </div>
         <button type="button" class="mini-icon-btn" id="townCloseX">✕</button>
       </div>
+      ${switcherHtml}
 
       <div class="town-canvas-wrap">
         <canvas id="townPanoramaCanvas" width="760" height="240"></canvas>
@@ -454,12 +515,18 @@ function renderTownDom() {
     }
   });
 
-  // Close & Tabs
+  // Close, Switcher & Tabs
   ts.overlay.querySelector('#townCloseX')?.addEventListener('click', () => {
     ts.callbacks.onClick?.();
     closeTownScreen();
     ts.callbacks.onChange?.();
   });
+  ts.overlay.querySelector('#townPrevBtn')?.addEventListener('click', () => cycleActiveTown(-1));
+  ts.overlay.querySelector('#townNextBtn')?.addEventListener('click', () => cycleActiveTown(1));
+  ts.overlay.querySelectorAll('[data-switch-castle]').forEach(btn => {
+    btn.addEventListener('click', () => switchActiveTown(btn.dataset.switchCastle));
+  });
+  ts.overlay.querySelector('.town-switch-pill.active')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
   ts.overlay.querySelectorAll('[data-town-tab]').forEach(btn => {
     btn.addEventListener('click', () => {
       ts.tab = btn.dataset.townTab;

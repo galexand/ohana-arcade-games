@@ -55,10 +55,12 @@ import {
   showCeremonyModal,
   closeModal,
 } from './ui/modals.js';
+import { applyCastleVisitEffects } from './engine/castle.js';
 import {
   openTownScreen,
   closeTownScreen,
   isTownOpen,
+  cycleActiveTown,
   renderActiveTownFrame,
   showHeroTradeModal,
 } from './ui/townModal.js';
@@ -385,10 +387,16 @@ function processPendingLevelUps() {
 
 function openCastleModal(castleId) {
   if (!state) return;
+  state.selectedCastleId = castleId;
   sound.open();
   openTownScreen(els.modalOverlay, state, castleId, {
     onClick: () => sound.click(),
     onChange: () => refreshView(),
+    onSelectCastle(nextId) {
+      const next = state.map.castles.find(c => c.id === nextId);
+      if (next) camera.centerOnTile(next.x, next.y, true);
+      refreshView();
+    },
     onBuild(res) {
       sound.mine();
       showToast(els.toastContainer, t('toastCastleBuilt', { name: t(`bld_${res.buildingId}`) }));
@@ -650,10 +658,13 @@ const hudCallbacks = {
   onOpenCastle() {
     if (!state) return;
     const castles = getPlayerCastles(state, state.activePlayerIndex);
-    if (castles.length > 0) {
-      camera.centerOnTile(castles[0].x, castles[0].y, true);
-      openCastleModal(castles[0].id);
-    }
+    if (castles.length === 0) return;
+    const selHero = getHeroById(state, state.selectedHeroId);
+    const atGate = selHero ? castles.find(c => c.entranceX === selHero.x && c.entranceY === selHero.y) : null;
+    const remembered = castles.find(c => c.id === state.selectedCastleId);
+    const target = atGate || remembered || castles[0];
+    camera.centerOnTile(target.x, target.y, true);
+    openCastleModal(target.id);
   },
   onOpenHeroSheet(hero) {
     sound.open();
@@ -813,6 +824,21 @@ function handleTileTap(tx, ty) {
   }
 
   const sel = getHeroById(state, state.selectedHeroId);
+  const clickedCastle = state.map.castles.find(c => c.owner === state.activePlayerIndex && c.x === tx && c.y === ty);
+  if (clickedCastle && (!sel || sel.owner !== state.activePlayerIndex || (sel.x === clickedCastle.entranceX && sel.y === clickedCastle.entranceY))) {
+    if (sel && sel.owner === state.activePlayerIndex) {
+      const visit = applyCastleVisitEffects(clickedCastle, sel);
+      if (visit.learnedSpells && visit.learnedSpells.length > 0) {
+        showToast(els.toastContainer, t('toastCastleSpells', { list: visit.learnedSpells.map(id => t(`spell_${id}`)).join(', ') }));
+      }
+      if (visit.manaRefilled) {
+        showToast(els.toastContainer, t('toastManaRefilled'));
+      }
+    }
+    camera.centerOnTile(clickedCastle.x, clickedCastle.y, true);
+    openCastleModal(clickedCastle.id);
+    return;
+  }
   if (!sel || sel.owner !== state.activePlayerIndex) return;
 
   // Second tap on existing path destination -> move!
@@ -943,6 +969,18 @@ onLangChange(() => refreshView());
 
 window.addEventListener('keydown', (e) => {
   if (appScreen !== 'game' || !state) return;
+  if (isTownOpen()) {
+    if (e.key === 'ArrowLeft' || e.key === '[') {
+      e.preventDefault();
+      cycleActiveTown(-1);
+      return;
+    }
+    if (e.key === 'ArrowRight' || e.key === ']') {
+      e.preventDefault();
+      cycleActiveTown(1);
+      return;
+    }
+  }
   if (e.key === 'Escape') {
     if (isCombatOpen()) return;
     if (isTownOpen()) {

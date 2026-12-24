@@ -80,6 +80,13 @@ import {
 } from './js/engine/castle.js';
 import { renderTownPanorama, getTownHotspotAt } from './js/render/townRenderer.js';
 import {
+  openTownScreen,
+  switchActiveTown,
+  cycleActiveTown,
+  getActiveTownCastleId,
+  closeTownScreen,
+} from './js/ui/townModal.js';
+import {
   HEX_COLS, HEX_ROWS, hexDistance, getHexNeighbors, getHexArea, hexToPixel, pixelToHex,
 } from './js/engine/hex.js';
 import {
@@ -624,6 +631,32 @@ assert('Campaign', 'Hero carry-over transfers level, stats & artifact',
   m4.heroes[0].level === 5 && m4.heroes[0].attack >= 9 && m4.heroes[0].artifacts.includes('plasmaCore'));
 assert('Campaign', 'Mission 4 unites Lilo and Stitch (2 allied heroes)',
   m4.heroes.filter(h => h.owner === 0).length >= 2);
+
+// Multi-castle switcher UI test
+{
+  const swState = createSkirmishGame({ scenarioId: 'island', seed: 42 });
+  const c0 = swState.map.castles[0];
+  const c1 = swState.map.castles[1];
+  c0.owner = 0;
+  c1.owner = 0;
+  const tmpOverlay = document.createElement('div');
+  tmpOverlay.style.cssText = 'position:fixed;left:-9999px;top:0;width:840px;';
+  document.body.appendChild(tmpOverlay);
+  openTownScreen(tmpOverlay, swState, c0.id, {}, 'recruit');
+  const pills = tmpOverlay.querySelectorAll('.town-switch-pill');
+  assert('Town UI', 'Castle switcher renders pills for 2 owned castles', pills.length === 2, `pills=${pills.length}`);
+  tmpOverlay.querySelector('#townNextBtn')?.click();
+  assert('Town UI', 'Next button switches active castle & keeps tab',
+    getActiveTownCastleId() === c1.id &&
+    swState.selectedCastleId === c1.id &&
+    Boolean(tmpOverlay.querySelector('.town-tab-btn.active[data-town-tab="recruit"]')) &&
+    tmpOverlay.querySelector('.modal-title')?.textContent === TEXT.en[c1.nameKey],
+    `active=${getActiveTownCastleId()}`);
+  cycleActiveTown(1);
+  assert('Town UI', 'cycleActiveTown wraps back to first castle', getActiveTownCastleId() === c0.id, `active=${getActiveTownCastleId()}`);
+  closeTownScreen();
+  tmpOverlay.remove();
+}
 
 // Victory Ceremony Visual Preview
 const cerCv = document.getElementById('ceremonyPreviewCanvas');

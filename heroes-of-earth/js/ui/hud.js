@@ -2,7 +2,7 @@
 
 import { t } from '../i18n.js';
 import { RESOURCE_KEYS, RESOURCES } from '../data/resources.js';
-import { getActivePlayer, getHeroById, getHeroMaxMove, getPlayerDailyIncome, getPlayerHeroes } from '../engine/state.js';
+import { getActivePlayer, getHeroById, getHeroMaxMove, getPlayerDailyIncome, getPlayerHeroes, getPlayerCastles } from '../engine/state.js';
 import { getCampaignObjectiveSummary } from '../engine/campaign.js';
 import { renderMiniPortraitCanvas } from '../render/portraits.js';
 
@@ -39,6 +39,7 @@ export function renderHud(state, els, callbacks) {
   const maxMove = hero ? getHeroMaxMove(hero, state.totalWeeks) : 1500;
   const movePct = hero ? Math.max(0, Math.min(100, Math.round((hero.movePoints / maxMove) * 100))) : 0;
   const heroCount = getPlayerHeroes(state, player.id).length;
+  const castleCount = getPlayerCastles(state, player.id).length;
 
   els.bottomBar.classList.remove('hidden');
   els.bottomBar.innerHTML = `
@@ -64,8 +65,8 @@ export function renderHud(state, els, callbacks) {
       <button type="button" class="hud-btn" id="hudCycleHeroBtn" title="${t('cycleHero')}" ${heroCount === 0 ? 'disabled' : ''}>
         <span>🧭</span><span class="btn-label">${t('cycleHero')}</span>
       </button>
-      <button type="button" class="hud-btn btn-accent" id="hudCastleBtn" title="${t('castleBtn')}">
-        <span>🏰</span><span class="btn-label">${t('castleBtn')}</span>
+      <button type="button" class="hud-btn btn-accent" id="hudCastleBtn" title="${t('castleBtn')}" ${castleCount === 0 ? 'disabled' : ''}>
+        <span>🏰</span><span class="btn-label">${t('castleBtn')}${castleCount > 1 ? ` (${castleCount})` : ''}</span>
       </button>
       <button type="button" class="hud-btn" id="hudHeroSheetBtn" title="${t('heroSheet')}" ${!hero ? 'disabled' : ''}>
         <span>🛡️</span><span class="btn-label">${t('heroSheet')}</span>
