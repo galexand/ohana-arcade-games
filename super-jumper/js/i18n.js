@@ -9,7 +9,7 @@ const listeners = new Set();
 
 export const TEXT = {
   en: {
-    gameTitle: 'SUPER JUMPER 2',
+    gameTitle: 'SUPER JUMPER',
     gamesLink: '← Games',
     badgeSub: '12 Worlds • Stitch & Lilo • 6 Friends • 3 Bosses',
     titleSub: 'The ultimate Hawaiian platform adventure! Team up with Ohana friends, fly the Galactic Spacecraft, blast villains with the Plasma Pistol, and win the Golden Medal!',
@@ -90,7 +90,7 @@ export const TEXT = {
     touchFire: 'FIRE',
   },
   ro: {
-    gameTitle: 'SUPER JUMPER 2',
+    gameTitle: 'SUPER JUMPER',
     gamesLink: '← Jocuri',
     badgeSub: '12 Lumi • Stitch & Lilo • 6 Prieteni • 3 Boși',
     titleSub: 'Aventura supremă de platforme din Hawaii! Fă echipă cu prietenii Ohana, pilotează Nava Spațială, trage cu Pistolul Plasma și câștigă Medalia de Aur!',

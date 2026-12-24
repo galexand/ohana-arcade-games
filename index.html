@@ -966,6 +966,7 @@
   <header class="topBar">
     <div class="brandMini"><span class="brandDot"></span> OHANA ARCADE</div>
     <div class="topControls">
+      <a class="pillBtn" id="v1Link" href="v1/index.html" style="text-decoration:none;background:var(--glass);border:1px solid var(--glass-border);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:8px 13px;box-shadow:0 6px 20px rgba(0,0,0,0.22);">🕹️ Classic v1</a>
       <div class="glassGroup" id="skyToggle" role="group" aria-label="Sky mood">
         <button type="button" class="pillBtn" data-sky="sunset" title="Sunset">🌅</button>
         <button type="button" class="pillBtn" data-sky="day" title="Day">☀️</button>
@@ -1044,7 +1045,7 @@ const GAMES = [
     badge: '12 LVL',
     badgeRo: '12 NIV',
     title: 'Goals',
-    href: 'goals.html',
+    href: 'v1/goals.html',
     icon: '⚽',
     desc: 'Beach stadium penalty shootout! Drag from the ball to aim and shoot, curve it around the defensive wall, and score past the diving keeper across 12 rising-difficulty levels!',
     descRo: 'Șuturi la poartă pe stadionul de la plajă! Trage de la minge ca să țintești și șutezi, dă efect ca să ocolești zidul de apărători și marchează trecând de portarul care se aruncă, prin 12 niveluri tot mai grele!',
@@ -1088,67 +1089,36 @@ const GAMES = [
   {
     id: 'super-jumper',
     category: 'adventure',
-    accent: '#38bdf8',
-    badge: '12 WORLDS',
-    badgeRo: '12 LUMI',
-    featured: true,
-    chips: ['Stitch & Lilo', 'Special Powers', 'Golden Medal'],
-    chipsRo: ['Stitch & Lilo', 'Puteri Speciale', 'Medalia de Aur'],
-    title: 'Super Jumper',
-    href: 'super-jumper.html',
-    icon: '🌺',
-    desc: '12-world platform adventure: Stitch (and Lilo!), friends with powers, experiment villains and a golden medal.',
-    descRo: 'Aventură de platforme cu 12 lumi: Stitch (și Lilo!), prieteni cu puteri speciale, experimente răufăcătoare și o medalie de aur.',
-    short: '12-world platform adventure',
-    shortRo: 'Aventură de platforme, 12 lumi',
-  },
-  {
-    id: 'super-jumper-2',
-    category: 'adventure',
     accent: '#0ea5e9',
-    badge: 'NEW · 2P CO-OP',
-    badgeRo: 'NOU · 2J CO-OP',
+    badge: '12 WORLDS · 2P',
+    badgeRo: '12 LUMI · 2J',
     featured: true,
     chips: ['12 Biomes', '3 Bosses', 'Rideable Ship'],
     chipsRo: ['12 Lumi', '3 Boși', 'Navă Zburătoare'],
-    title: 'Super Jumper 2',
-    href: 'super-jumper-2/index.html',
-    icon: '🛸',
-    desc: 'Re-imagined modular edition! Play Stitch, Lilo, or 2P Co-Op across 12 parallax worlds with 6 Ohana friend powers (incl. Coin Magnet & Shield), Plasma Pistol, Rideable Galactic Spacecraft, 3 Act Bosses & Golden Medal Ceremony!',
-    descRo: 'Ediție modulară re-imaginată! Joacă cu Stitch, Lilo sau Co-Op 2J prin 12 lumi cu paralaxă, 6 puteri de la prieteni (inclusiv Magnet și Scut), Pistol Plasma, Navă Spațială Zburătoare, 3 Boși și Ceremonia Medaliei de Aur!',
-    short: 'New! 12 worlds, 3 bosses & 2P Co-Op',
-    shortRo: 'Nou! 12 lumi, 3 boși & 2J Co-Op',
+    title: 'Super Jumper',
+    href: 'super-jumper/index.html',
+    icon: '🌺',
+    desc: 'Modular 12-world platform adventure! Play Stitch, Lilo, or 2P Co-Op across 12 parallax worlds with 6 Ohana friend powers (incl. Coin Magnet & Shield), Plasma Pistol, Rideable Galactic Spacecraft, 3 Act Bosses & Golden Medal Ceremony!',
+    descRo: 'Aventură modulară de platforme cu 12 lumi! Joacă cu Stitch, Lilo sau Co-Op 2J prin 12 lumi cu paralaxă, 6 puteri de la prieteni (inclusiv Magnet și Scut), Pistol Plasma, Navă Spațială Zburătoare, 3 Boși și Ceremonia Medaliei de Aur!',
+    short: '12 worlds, 3 bosses & 2P Co-Op',
+    shortRo: '12 lumi, 3 boși & 2J Co-Op',
   },
   {
     id: 'ohana-karts',
     category: 'action',
-    accent: '#f97316',
-    badge: '5 TRACKS',
-    badgeRo: '5 PISTE',
-    title: 'Ohana Karts',
-    href: 'ohana-karts.html',
-    icon: '🏎️',
-    desc: 'Race Lilo or Stitch along the Hawaiian beach — dodge Gantu, Hämsterviel and Reuben to reach the finish line first!',
-    descRo: 'Cursă cu Lilo sau Stitch pe plaja din Hawaii — ferește-te de Gantu, Hämsterviel și Reuben ca să ajungi primul la linia de sosire!',
-    short: 'Race on the Hawaiian beach',
-    shortRo: 'Cursă pe plaja din Hawaii',
-  },
-  {
-    id: 'ohana-karts-2',
-    category: 'action',
     accent: '#ec4899',
-    badge: 'NEW · 2P SPLIT',
-    badgeRo: 'NOU · 2J SPLIT',
+    badge: '6 TRACKS · 2P SPLIT',
+    badgeRo: '6 PISTE · 2J SPLIT',
     featured: true,
     chips: ['6 Drivers', 'Drift Mini-Turbo', '2 Cups & 7 Items'],
     chipsRo: ['6 Piloți', 'Drift Mini-Turbo', '2 Cupe & 7 Puteri'],
-    title: 'Ohana Karts 2',
-    href: 'ohana-karts-2/index.html',
-    icon: '🏁',
-    desc: 'Re-imagined Mario-Kart-style pseudo-3D racer! Pick Stitch, Lilo, Angel, Reuben, Jumba or Leroy across 6 tracks (incl. Rainbow Ohana!), charge 3-tier Drift Mini-Turbos, fire 7 power-ups, and race 1P Grand Prix or 2P Split-Screen!',
-    descRo: 'Cursă pseudo-3D re-imaginată în stil Mario Kart! Alege din 6 piloți (Stitch, Lilo, Angel, Reuben, Jumba, Leroy) pe 6 trasee (inclusiv Curcubeul Ohana!), fă Drift Mini-Turbo în 3 trepte, folosește 7 puteri și joacă Grand Prix 1J sau 2J Split-Screen!',
-    short: 'New! Pseudo-3D, Drift, 7 Items & 2P Split',
-    shortRo: 'Nou! Pseudo-3D, Drift, 7 Puteri & 2J Split',
+    title: 'Ohana Karts',
+    href: 'ohana-karts/index.html',
+    icon: '🏎️',
+    desc: 'Mario-Kart-style pseudo-3D racer! Pick Stitch, Lilo, Angel, Reuben, Jumba or Leroy across 6 tracks (incl. Rainbow Ohana!), charge 3-tier Drift Mini-Turbos, fire 7 power-ups, collect coins, draft for slipstream, and race 1P Grand Prix or 2P Split-Screen!',
+    descRo: 'Cursă pseudo-3D în stil Mario Kart! Alege din 6 piloți (Stitch, Lilo, Angel, Reuben, Jumba, Leroy) pe 6 trasee (inclusiv Curcubeul Ohana!), fă Drift Mini-Turbo în 3 trepte, folosește 7 puteri și joacă Grand Prix 1J sau 2J Split-Screen!',
+    short: 'Pseudo-3D, Drift, 7 Items & 2P Split',
+    shortRo: 'Pseudo-3D, Drift, 7 Puteri & 2J Split',
   },
   {
     id: 'whack-hamsterviel',
@@ -1157,7 +1127,7 @@ const GAMES = [
     badge: 'ARCADE',
     badgeRo: 'ARCADE',
     title: 'Whack Hämsterviel',
-    href: 'whack-hamsterviel.html',
+    href: 'v1/whack-hamsterviel.html',
     icon: '🔨',
     desc: 'Bonk Hämsterviel on the head as he pops out of his burrows — but do not hit Stitch, Lilo or Angel! Beat the clock.',
     descRo: 'Pocnește-l pe Hämsterviel în cap când iese din vizuină — dar ai grijă să nu-i lovești pe Stitch, Lilo sau Angel! Bate ceasul.',
@@ -1171,7 +1141,7 @@ const GAMES = [
     badge: '5 LVL · 3D',
     badgeRo: '5 NIV · 3D',
     title: 'SpaceShip Racers',
-    href: 'spaceship-racers.html',
+    href: 'v1/spaceship-racers.html',
     icon: '🚀',
     desc: '5-level pseudo-3D space race: pilot Lilo or Stitch through curves, dodge villains, grab laser guns, and outrun Leroy!',
     descRo: 'Cursă spațială pseudo-3D cu 5 niveluri: pilotează-i pe Lilo sau Stitch prin curbe, ferește-te de răufăcători, prinde pistoale laser și fugi de Leroy!',
@@ -1185,7 +1155,7 @@ const GAMES = [
     badge: 'BEST OF 3',
     badgeRo: '2 DIN 3',
     title: 'Ohana Sumo',
-    href: 'ohana-sumo.html',
+    href: 'v1/ohana-sumo.html',
     icon: '🤼',
     desc: 'Stitch takes on Experiment 625 in a beach sumo ring — push each other out using all four arms. Best of 3 wins!',
     descRo: 'Stitch se luptă cu Experimentul 625 într-un ring de sumo pe plajă — împingeți-vă afară folosind toate cele patru brațe. Câștigă cine reușește primul 2 din 3!',
@@ -1199,7 +1169,7 @@ const GAMES = [
     badge: '12 LVL',
     badgeRo: '12 NIV',
     title: 'Super Batter',
-    href: 'super-batter.html',
+    href: 'v1/super-batter.html',
     icon: '⚾',
     desc: 'You are Experiment 608 — time your swing and smash back the balls the machine fires at you, across 12 levels!',
     descRo: 'Ești Experimentul 608 — sincronizează lovitura și trimite înapoi mingile lansate de aparat, prin 12 nivele!',
@@ -1213,7 +1183,7 @@ const GAMES = [
     badge: '6 RECIPES',
     badgeRo: '6 REȚETE',
     title: 'Super Cooking',
-    href: 'super-cooking.html',
+    href: 'v1/super-cooking.html',
     icon: '🍳',
     desc: 'Cook with Capy: mix, boil and fry real recipes — all the ingredients are ready, you do the magic!',
     descRo: 'Gătește cu Capi: amestecă, fierbe și prăjește rețete adevărate — toate ingredientele sunt pregătite, tu faci magia!',
@@ -1227,7 +1197,7 @@ const GAMES = [
     badge: '10 LVL',
     badgeRo: '10 NIV',
     title: 'Shopping with Coco',
-    href: 'shopping-with-coco.html',
+    href: 'v1/shopping-with-coco.html',
     icon: '🛒',
     desc: 'Lidl & Kaufland Shopping Quest: navigate supermarket aisles, grab list items from shelves into your cart, and checkout at the cash register across 10 progressive levels!',
     descRo: 'Misiune la Cumpărături Lidl & Kaufland: navighează pe culoarele supermarketului, ia produsele din listă de pe raft în coș și plătește la casă prin 10 nivele tot mai grele!',
@@ -1244,7 +1214,7 @@ const GAMES = [
     chips: ['Behind-the-Cart 3D', 'Branching Aisles', '10 Levels'],
     chipsRo: ['3D din Spatele Căruciorului', 'Raioane Ramificate', '10 Nivele'],
     title: 'Shopping with Coco 3D',
-    href: 'shopping-with-coco-3d.html',
+    href: 'v1/shopping-with-coco-3d.html',
     icon: '🛒',
     desc: "Behind-the-cart 3D supermarket: push Coco's cart down the aisles, turn left and right through branching aisles, and tap shelves to grab your list items across 10 levels!",
     descRo: 'Supermarket 3D din spatele căruciorului: împinge căruciorul lui Coco pe culoare, cotește stânga-dreapta prin raioane ramificate și atinge rafturile ca să iei produsele de pe listă, prin 10 nivele!',
@@ -1258,7 +1228,7 @@ const GAMES = [
     badge: 'ENDLESS',
     badgeRo: 'INFINIT',
     title: 'Snake Battle',
-    href: 'snake-battle.html',
+    href: 'v1/snake-battle.html',
     icon: '🐍',
     desc: 'Endless multi-snake arena battle! Steer your snake, eat candy to grow, and make other snakes crash into your body — every snake you take down bursts into candy for everyone else to eat!',
     descRo: 'Luptă nesfârșită între mai mulți șerpi într-o arenă! Condu-ți șarpele, mănâncă bomboane ca să crești și fă-i pe ceilalți șerpi să se lovească de corpul tău — fiecare șarpe doborât explodează în bomboane pentru toți ceilalți!',
@@ -1272,7 +1242,7 @@ const GAMES = [
     badge: '20 LVL · 3D',
     badgeRo: '20 NIV · 3D',
     title: 'Super Rings',
-    href: 'super-rings.html',
+    href: 'v1/super-rings.html',
     icon: '🎯',
     desc: 'Roll and jump your ball across floating platforms, through rings, seen from behind the ball — 20 levels and unlockable skins!',
     descRo: 'Rostogolește și sari cu mingea peste platforme plutitoare, prin cercuri, văzute din spatele mingii — 20 de nivele și skinuri deblocabile!',
@@ -1286,7 +1256,7 @@ const GAMES = [
     badge: '20 LVL',
     badgeRo: '20 NIV',
     title: 'Super Roll',
-    href: 'super-roll.html',
+    href: 'v1/super-roll.html',
     icon: '🌀',
     desc: 'Stitch rolls as a ball — steer with your finger, jump through the flying rings and reach the goal across 20 levels!',
     descRo: 'Stitch se face bilă — îl miști cu degetul, sari prin cercurile din aer și ajungi la final prin 20 de nivele!',
@@ -1297,6 +1267,7 @@ const GAMES = [
 
 const TEXT = {
   en: {
+    v1Label: '🕹️ Classic v1',
     sub: 'Pick a game and play — on iPad, iPhone or computer!',
     play: 'PLAY',
     playNow: 'PLAY NOW',
@@ -1328,6 +1299,7 @@ const TEXT = {
     },
   },
   ro: {
+    v1Label: '🕹️ Clasic v1',
     sub: 'Alege un joc și joacă-te — pe iPad, iPhone sau computer!',
     play: 'JOACĂ',
     playNow: 'JOACĂ ACUM',
@@ -1662,24 +1634,21 @@ function drawGameCover(ctx, id, w, h) {
       break;
     }
 
-    case 'super-jumper-2': {
-      // Upgraded sunset-spacecraft Super Jumper 2 cover art!
+    case 'super-jumper': {
+      // Upgraded sunset-spacecraft Super Jumper cover art!
       const sky = ctx.createLinearGradient(0, 0, 0, h);
       sky.addColorStop(0, '#1e1b4b'); sky.addColorStop(0.5, '#0284c7'); sky.addColorStop(1, '#38bdf8');
       ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
-      // Floating glowing islands
       ctx.fillStyle = '#22c55e'; ctx.fillRect(w * 0.06, h * 0.72, w * 0.28, 12);
       ctx.fillStyle = '#92400e'; ctx.fillRect(w * 0.08, h * 0.72 + 12, w * 0.24, 34);
       ctx.fillStyle = '#facc15'; rRect(ctx, w * 0.62, h * 0.56, 30, 30, 4); ctx.fill();
       ctx.fillStyle = '#1e1b4b'; ctx.font = '900 20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('?', w * 0.62 + 15, h * 0.56 + 15);
-      // Flying red saucer spacecraft with Stitch!
       ctx.save(); ctx.translate(w * 0.44, h * 0.42); ctx.rotate(-0.1);
       ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.ellipse(-42, 4, 24, 7, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.ellipse(0, 8, 44, 15, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#fde047'; ctx.fillRect(-26, 4, 52, 6);
       ctx.fillStyle = 'rgba(186,230,253,0.65)'; ctx.beginPath(); ctx.arc(0, -2, 24, Math.PI, 0); ctx.fill();
-      // Stitch ears peeking inside dome
       ctx.fillStyle = '#2563eb';
       ctx.beginPath(); ctx.ellipse(-7, -14, 4, 11, -0.5, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.ellipse(7, -14, 4, 11, 0.5, 0, Math.PI * 2); ctx.fill();
@@ -1690,7 +1659,7 @@ function drawGameCover(ctx, id, w, h) {
       break;
     }
 
-    case 'super-jumper': {
+    case 'super-jumper-old': {
       // Vibrant tropical sky, floating emerald islands, golden medal & leaping blue hero
       const sky = ctx.createLinearGradient(0, 0, 0, h);
       sky.addColorStop(0, '#0284c7');
@@ -1741,14 +1710,12 @@ function drawGameCover(ctx, id, w, h) {
       break;
     }
 
-    case 'ohana-karts-2': {
+    case 'ohana-karts': {
       // Upgraded Mario-Kart rainbow-sunset speedway cover!
       const sky = ctx.createLinearGradient(0, 0, 0, h * 0.56);
       sky.addColorStop(0, '#1e1b4b'); sky.addColorStop(0.55, '#db2777'); sky.addColorStop(1, '#fde047');
       ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
-      // Giant glowing moon/sun
       ctx.fillStyle = 'rgba(255,245,180,0.9)'; ctx.beginPath(); ctx.arc(w * 0.5, h * 0.36, 30, 0, Math.PI * 2); ctx.fill();
-      // Rainbow road perspective stripes
       const rbCols = ['#ef4444', '#f97316', '#facc15', '#22c55e', '#38bdf8', '#a855f7'];
       for (let i = 0; i < 6; i++) {
         const t0 = i / 6, t1 = (i + 1) / 6;
@@ -1760,22 +1727,17 @@ function drawGameCover(ctx, id, w, h) {
         ctx.lineTo(w * 0.5 + hw1, y1); ctx.lineTo(w * 0.5 - hw1, y1);
         ctx.closePath(); ctx.fill();
       }
-      // Drifting turbo kart foreground
       ctx.save(); ctx.translate(w * 0.48, h * 0.72); ctx.rotate(-0.14);
-      // Drift spark bursts
       drawStar(ctx, -38, 12, 4, 15, 5, '#38bdf8');
       drawStar(ctx, 32, 16, 4, 12, 4, '#fb923c');
-      // Wheels & chassis
       ctx.fillStyle = '#0f172a'; ctx.fillRect(-28, -4, 12, 18); ctx.fillRect(16, -4, 12, 18);
       ctx.fillStyle = '#1d4ed8'; rRect(ctx, -22, -10, 44, 20, 7); ctx.fill();
       ctx.fillStyle = '#38bdf8'; ctx.fillRect(-18, -6, 36, 4);
-      // Driver silhouette (Stitch ears)
       ctx.fillStyle = '#2563eb';
       ctx.beginPath(); ctx.ellipse(-10, -28, 5, 13, -0.5, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.ellipse(10, -28, 5, 13, 0.5, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(0, -18, 11, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
-      // Floating glowing item cube
       ctx.save(); ctx.translate(w * 0.76, h * 0.28); ctx.rotate(0.2);
       ctx.fillStyle = 'rgba(250, 204, 21, 0.9)'; rRect(ctx, -14, -14, 28, 28, 6); ctx.fill();
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
@@ -1785,7 +1747,7 @@ function drawGameCover(ctx, id, w, h) {
       break;
     }
 
-    case 'ohana-karts': {
+    case 'ohana-karts-old': {
       // Sweeping Hawaiian beach racetrack + twin karts + checkered banner
       const sky = ctx.createLinearGradient(0, 0, 0, h * 0.52);
       sky.addColorStop(0, '#f97316'); sky.addColorStop(1, '#fde047');
@@ -2811,6 +2773,7 @@ function renderAll() {
   document.documentElement.dataset.sky = sky;
   subEl.textContent = t.sub;
   footerEl.textContent = t.footer;
+  document.getElementById('v1Link').textContent = t.v1Label;
   countPill.textContent = `🎮 ${t.gamesCount.replace('{n}', sortedGames.length)}`;
   surpriseLabel.textContent = t.surprise;
   searchInput.placeholder = t.searchPh;

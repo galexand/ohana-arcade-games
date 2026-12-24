@@ -12,20 +12,20 @@ drop a new `.html` file in the folder and add one entry to the `GAMES` array in 
 
 | Game | File | What it is |
 |---|---|---|
-| **Goals** | `goals.html` | Beach stadium penalty shootout: drag from the ball to aim and shoot, curve it around the defensive wall, and score past the diving keeper across 12 rising-difficulty levels |
+| **Goals** | `v1/goals.html` | Beach stadium penalty shootout: drag from the ball to aim and shoot, curve it around the defensive wall, and score past the diving keeper across 12 rising-difficulty levels |
 | **Heroes of Earth** | `heroes-of-earth/index.html` | Ground-up modular HOMM2-inspired strategy RPG starring the *Lilo & Stitch* cast: 4 factions, 16 heroes, 24+24 creatures, animated interactive Town Panoramas, Garrison/Split/Upgrade/Tavern/Marketplace, true `11×9` hex tactical combat with sieges & 20 spells, smart AI, 2-player hot-seat, save slots, obelisk/crown hunt, and a 6-mission Story Campaign |
 | **Jazz Jackrabbit** | `jazz-jackrabbit/index.html` | Ground-up modular platform shooter: 3 playable rabbits (Jazz ear-glide/uppercut, Spaz double-jump/karate dash, Lori high-jump/spin-kick), 6 switchable weapons (incl. Freezer ice-blocks & Seeker missiles), slopes/conveyors/ice/springs/secret walls, Sugar Rush & 3 shields, 6 handcrafted worlds & bosses, 1P Adventure / 2P Co-Op / 2P Gem Rush modes, and chiptune soundtrack |
-| **Ohana Karts** | `ohana-karts.html` | Beach kart race across five selectable tracks: play Lilo or Stitch, dodge the villains, beat your rival to the finish |
-| **Ohana Sumo** | `ohana-sumo.html` | Beach sumo duel: Stitch vs Experiment 625, push your opponent out of the shrinking ring, best of 3 rounds |
-| **Snake Battle** | `snake-battle.html` | Endless multi-snake arena battle: steer your snake, eat candy to grow, and make other snakes crash head-first into your body — every eliminated snake bursts into candy for a chase-the-high-score run |
-| **SpaceShip Racers** | `spaceship-racers.html` | 5-level pseudo-3D space racer: curves, laser guns, Leroy chases you |
-| **Super Batter** | `super-batter.html` | Timing-based batting game: play Experiment 608, swing at the right moment to smash back balls from a pitching machine, across 12 levels |
-| **Super Cooking** | `super-cooking.html` | Cook with Capy: mix, boil and fry 6 recipes for the Ohana, one step at a time |
-| **Super Jumper** | `super-jumper.html` | 12-world platform adventure with friends, experiments and a golden medal |
-| **Super Rings** | `super-rings.html` | 20-level behind-the-ball 3D platformer: roll and jump a ball across floating platforms, through rings and over checkpoints, unlock ball skins |
-| **Super Roll** | `super-roll.html` | 20-level rolling-ball platformer: steer Stitch-the-ball with your finger, jump through the rings, reach the goal |
-| **Shopping with Coco** | `shopping-with-coco.html` | Isometric 2.5D supermarket shopping adventure (Lidl & Kaufland quest): push your cart down aisles of 3D shelves, grab products into the cart, scan items at the checkout across 10 progressive levels |
-| **Whack Hämsterviel** | `whack-hamsterviel.html` | Whack-a-mole: bonk Hämsterviel with your finger, spare the friends, beat the clock |
+| **Ohana Karts** | `ohana-karts/index.html` | Ground-up modular Mario-Kart-style pseudo-3D racer: 6 drivers, 2 cups × 6 looping tracks (incl. Rainbow Ohana), momentum steering, 3-tier Drift Mini-Turbo, coins, moving obstacles, slipstream drafting, 7 power-ups, 1P Grand Prix & 2P Split-Screen |
+| **Ohana Sumo** | `v1/ohana-sumo.html` | Beach sumo duel: Stitch vs Experiment 625, push your opponent out of the shrinking ring, best of 3 rounds |
+| **Snake Battle** | `v1/snake-battle.html` | Endless multi-snake arena battle: steer your snake, eat candy to grow, and make other snakes crash head-first into your body — every eliminated snake bursts into candy for a chase-the-high-score run |
+| **SpaceShip Racers** | `v1/spaceship-racers.html` | 5-level pseudo-3D space racer: curves, laser guns, Leroy chases you |
+| **Super Batter** | `v1/super-batter.html` | Timing-based batting game: play Experiment 608, swing at the right moment to smash back balls from a pitching machine, across 12 levels |
+| **Super Cooking** | `v1/super-cooking.html` | Cook with Capy: mix, boil and fry 6 recipes for the Ohana, one step at a time |
+| **Super Jumper** | `super-jumper/index.html` | Ground-up modular 12-world platform adventure: play Stitch, Lilo, or 2P Co-Op across 12 parallax biomes with 6 Ohana friend powers, Plasma Pistol, Rideable Galactic Spacecraft, 3 Act Bosses & Golden Medal Ceremony |
+| **Super Rings** | `v1/super-rings.html` | 20-level behind-the-ball 3D platformer: roll and jump a ball across floating platforms, through rings and over checkpoints, unlock ball skins |
+| **Super Roll** | `v1/super-roll.html` | 20-level rolling-ball platformer: steer Stitch-the-ball with your finger, jump through the rings, reach the goal |
+| **Shopping with Coco** | `v1/shopping-with-coco.html` | Isometric 2.5D supermarket shopping adventure (Lidl & Kaufland quest): push your cart down aisles of 3D shelves, grab products into the cart, scan items at the checkout across 10 progressive levels |
+| **Whack Hämsterviel** | `v1/whack-hamsterviel.html` | Whack-a-mole: bonk Hämsterviel with your finger, spare the friends, beat the clock |
 
 ---
 
@@ -466,19 +466,12 @@ any game, without having to choose again.
 
 | File | Purpose |
 |---|---|
-| `index.html` | The arcade home page — lists all games alphabetically (`GAMES` array) and hosts the EN/RO language switch. |
+| `index.html` | The Tropical Sunset Arcade Hub — procedural game covers, spotlight, category filters, favorites, sky-mood & EN/RO language switch, plus link to `v1/`. |
+| `v1/` | Archive of the original classic single-file arcade — `v1/index.html` plus all 15 original single-file HTML games (incl. legacy Heroes, Jazz, Ohana Karts & Super Jumper). |
 | `heroes-of-earth/` | Modular ES-module HOMM2 strategy RPG ("Heroes of Earth") — `js/data/`, `js/engine/` (hex combat, A*, AI, campaign, castle), `js/render/` (portraits, creatures, map, town panoramas, hex battle, ceremony), `js/ui/`, `tests.html`. |
 | `jazz-jackrabbit/` | Modular ES-module platform shooter ("Jazz Jackrabbit") — `js/data/`, `js/engine/` (60Hz physics, 6 weapons, 8 enemies, 6 bosses), `js/render/` (parallax, sprites), `js/ui/`, chiptune `audio.js`, `tests.html`. |
-| `super-jumper.html` | The platformer — engine, levels, art, sound, UI. Edit levels in the `LEVELS` array (legend in the comments above it). |
-| `ohana-karts.html` | The beach kart racing game (five selectable tracks). |
-| `ohana-sumo.html` | The beach sumo duel game. |
-| `snake-battle.html` | The endless multi-snake arena battle game — no Ohana theme; steering/AI/collision logic in `update()`, the head-vs-body kill → candy-conversion rule in `handleCollisions()`. |
-| `spaceship-racers.html` | The pseudo-3D spaceship racing game. |
-| `super-batter.html` | The batting game — 12 levels tuned in `levelConfig()`, ball physics and swing/hit detection in `update()`. |
-| `super-cooking.html` | The cooking game — recipes in the `RECIPES` array, ingredients drawn in `drawIngredientIcon`. |
-| `super-rings.html` | The behind-the-ball 3D platformer — 20 levels generated by `levelConfig()` (platforms, rings, checkpoints), pseudo-3D `project()`/`projWorld()` camera, 8 procedural ball skins in the `SKINS` array. |
-| `super-roll.html` | The rolling-ball platformer — 20 levels generated by `buildLevel()` from difficulty parameters (see the `LEVEL GENERATOR` comment block). |
-| `whack-hamsterviel.html` | The whack-a-mole game. |
+| `ohana-karts/` | Modular ES-module pseudo-3D kart racer ("Ohana Karts") — `js/data/`, `js/engine/` (drift physics, coins, obstacles, slipstream, 7 items, AI), `js/render/` (OutRun road, sprites, minimaps), `js/ui/`, `tests.html`. |
+| `super-jumper/` | Modular ES-module 12-world platformer ("Super Jumper") — `js/data/`, `js/engine/` (coyote jump, friends, pistol, spacecraft, bosses), `js/render/` (12 parallax biomes, sprites, ceremony), `js/ui/`, `tests.html`. |
 | `serve.py` | Dev server with no-cache headers on port 8642. |
 | `REFERENCES.md` | Character/scene reference links and the rules for adding new content. |
 | `.claude/launch.json` | Preview-server config for Claude Code. |

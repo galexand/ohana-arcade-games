@@ -9,7 +9,7 @@ const listeners = new Set();
 
 export const TEXT = {
   en: {
-    gameTitle: 'OHANA KARTS 2',
+    gameTitle: 'OHANA KARTS',
     gamesLink: '← Games',
     badgeSub: 'Pseudo-3D • Drift Boost • 7 Power-Ups • 2 Cups',
     titleSub: 'Mario-Kart-style tropical & galactic racing! Drift for 3-tier Mini-Turbos, fire power-ups, soar off beach ramps, and earn the Grand Councilwoman Golden Medal!',
@@ -102,7 +102,7 @@ export const TEXT = {
     taunt_leroy: ['Outta my way!', 'Ha ha ha!', 'Red rules!'],
   },
   ro: {
-    gameTitle: 'OHANA KARTS 2',
+    gameTitle: 'OHANA KARTS',
     gamesLink: '← Jocuri',
     badgeSub: 'Pseudo-3D • Drift Turbo • 7 Puteri • 2 Cupe',
     titleSub: 'Cursă tropicală și galactică în stil Mario Kart! Fă drift pentru Mini-Turbo în 3 trepte, folosește puteri, sari de pe rampe și câștigă Medalia de Aur!',

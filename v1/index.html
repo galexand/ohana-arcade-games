@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Ohana Arcade (v1 Classic)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    min-height: 100%;
+    font-family: -apple-system, "Segoe UI", sans-serif;
+    background: linear-gradient(180deg, #3f9bd9 0%, #8fd0ee 55%, #ffe9c4 100%);
+    background-attachment: fixed;
+  }
+  .wrap {
+    max-width: 940px;
+    margin: 0 auto;
+    padding: max(28px, env(safe-area-inset-top)) 20px 60px;
+    text-align: center;
+  }
+  h1 {
+    font-size: clamp(34px, 9vw, 52px);
+    color: #fff;
+    text-shadow: 0 3px 0 rgba(0,0,0,0.18);
+    margin: 18px 0 6px;
+  }
+  .sub {
+    color: rgba(255,255,255,0.95);
+    font-size: 17px;
+    font-weight: 600;
+    margin-bottom: 30px;
+    text-shadow: 0 1px 0 rgba(0,0,0,0.15);
+  }
+  #games { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 14px; }
+  .tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    background: rgba(255,255,255,0.94);
+    border-radius: 22px;
+    padding: 20px 12px 16px;
+    text-decoration: none;
+    color: #23364a;
+    box-shadow: 0 6px 18px rgba(20,60,90,0.18);
+    transition: transform .12s ease;
+  }
+  .tile:active { transform: scale(0.96); }
+  .tile .icon {
+    font-size: 50px;
+    width: 90px;
+    height: 90px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(180deg, #eaf6ff, #d2ecff);
+    border-radius: 24px;
+  }
+  .tile h2 { font-size: 18px; text-wrap: balance; }
+  .tile p { font-size: 12.5px; color: #55708a; line-height: 1.3; }
+  footer {
+    margin-top: 44px;
+    color: rgba(35,54,74,0.75);
+    font-size: 13px;
+    font-style: italic;
+  }
+  .langToggle {
+    position: fixed;
+    top: max(14px, env(safe-area-inset-top));
+    right: 14px;
+    display: flex;
+    background: rgba(255,255,255,0.9);
+    border-radius: 999px;
+    padding: 4px;
+    box-shadow: 0 4px 12px rgba(20,60,90,0.22);
+    z-index: 10;
+  }
+  .langToggle button {
+    border: none;
+    background: transparent;
+    font-family: inherit;
+    font-weight: 800;
+    font-size: 14px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    color: #55708a;
+    cursor: pointer;
+  }
+  .langToggle button.active {
+    background: #2ecc71;
+    color: #fff;
+  }
+  .v2Link {
+    position: fixed;
+    top: max(14px, env(safe-area-inset-top));
+    left: 14px;
+    background: rgba(255,255,255,0.92);
+    color: #1f4e79;
+    text-decoration: none;
+    font-weight: 800;
+    font-size: 14px;
+    padding: 9px 14px;
+    border-radius: 999px;
+    box-shadow: 0 4px 12px rgba(20,60,90,0.22);
+    z-index: 10;
+  }
+</style>
+</head>
+<body>
+<a class="v2Link" id="v2Link" href="../index.html">🌺 New Arcade</a>
+<div class="langToggle" id="langToggle">
+  <button type="button" data-lang="en">🇬🇧 EN</button>
+  <button type="button" data-lang="ro">🇷🇴 RO</button>
+</div>
+<div class="wrap">
+  <h1>🌺 Ohana Arcade <small style="font-size:0.42em;opacity:0.85;vertical-align:middle;">v1 Classic</small></h1>
+  <div class="sub" id="sub"></div>
+  <div id="games"></div>
+  <footer id="footer"></footer>
+</div>
+<script>
+'use strict';
+// Add new games here — the list below is always shown in alphabetical order.
+const GAMES = [
+  {
+    title: 'Goals',
+    href: 'goals.html',
+    icon: '⚽',
+    desc: 'Beach stadium penalty shootout! Drag from the ball to aim and shoot, curve it around the defensive wall, and score past the diving keeper across 12 rising-difficulty levels!',
+    descRo: 'Șuturi la poartă pe stadionul de la plajă! Trage de la minge ca să țintești și șutezi, dă efect ca să ocolești zidul de apărători și marchează trecând de portarul care se aruncă, prin 12 niveluri tot mai grele!',
+    short: 'Beach Stadium Penalty Shootout (12 Levels)',
+    shortRo: 'Șuturi la Poartă pe Stadionul de la Plajă (12 Nivele)',
+  },
+  {
+    title: 'Heroes of Ohana & Magic',
+    href: 'heroes-of-might-and-magic.html',
+    icon: '🏰',
+    desc: 'Fantasy turn-based strategy RPG inspired by HOMM2! Explore overworld maps, capture resource mines, build your castle, recruit fantasy armies, and command troops in tactical hex battles!',
+    descRo: 'Joc de strategie turn-based fantasy inspirat de HOMM2! Explorează harta, cucerește mine de resurse, construiește-ți castelul, recrutează armate și luptă în bătălii tactice!',
+    short: 'HOMM2 inspired turn-based strategy RPG',
+    shortRo: 'Strategie turn-based fantasy (HOMM2)',
+  },
+  {
+    title: 'Jazz Jackrabbit',
+    href: 'jazz-jackrabbit.html',
+    icon: '🐰',
+    desc: 'Fast 2-player arcade platform shooter inspired by Jazz Jackrabbit! P1 uses Arrows, P2 uses WASD — dash, jump, shoot blasters, collect carrots & gems, and beat 5 action-packed levels!',
+    descRo: 'Joc de acțiune și platforme în 2 jucători inspirat de Jazz Jackrabbit! J1 folosește Săgețile, J2 folosește WASD — aleargă super-rapid, sari, trage cu laserul, adună morcovi și gemuri și treci de cele 5 niveluri!',
+    short: 'Fast 2-player platform shooter',
+    shortRo: 'Platformer și shooter în 2 jucători',
+  },
+  {
+    title: 'Super Jumper',
+    href: 'super-jumper.html',
+    icon: '🌺',
+    desc: '12-world platform adventure: Stitch (and Lilo!), friends with powers, experiment villains and a golden medal.',
+    descRo: 'Aventură de platforme cu 12 lumi: Stitch (și Lilo!), prieteni cu puteri speciale, experimente răufăcătoare și o medalie de aur.',
+    short: '12-world platform adventure',
+    shortRo: 'Aventură de platforme, 12 lumi',
+  },
+  {
+    title: 'Ohana Karts',
+    href: 'ohana-karts.html',
+    icon: '🏎️',
+    desc: 'Race Lilo or Stitch along the Hawaiian beach — dodge Gantu, Hämsterviel and Reuben to reach the finish line first!',
+    descRo: 'Cursă cu Lilo sau Stitch pe plaja din Hawaii — ferește-te de Gantu, Hämsterviel și Reuben ca să ajungi primul la linia de sosire!',
+    short: 'Race on the Hawaiian beach',
+    shortRo: 'Cursă pe plaja din Hawaii',
+  },
+  {
+    title: 'Whack Hämsterviel',
+    href: 'whack-hamsterviel.html',
+    icon: '🔨',
+    desc: 'Bonk Hämsterviel on the head as he pops out of his burrows — but do not hit Stitch, Lilo or Angel! Beat the clock.',
+    descRo: 'Pocnește-l pe Hämsterviel în cap când iese din vizuină — dar ai grijă să nu-i lovești pe Stitch, Lilo sau Angel! Bate ceasul.',
+    short: 'Bonk Hämsterviel',
+    shortRo: 'Pocnește-l pe Hämsterviel',
+  },
+  {
+    title: 'SpaceShip Racers',
+    href: 'spaceship-racers.html',
+    icon: '🚀',
+    desc: '5-level pseudo-3D space race: pilot Lilo or Stitch through curves, dodge villains, grab laser guns, and outrun Leroy!',
+    descRo: 'Cursă spațială pseudo-3D cu 5 niveluri: pilotează-i pe Lilo sau Stitch prin curbe, ferește-te de răufăcători, prinde pistoale laser și fugi de Leroy!',
+    short: 'Pseudo-3D space race',
+    shortRo: 'Cursă spațială pseudo-3D',
+  },
+  {
+    title: 'Ohana Sumo',
+    href: 'ohana-sumo.html',
+    icon: '🤼',
+    desc: 'Stitch takes on Experiment 625 in a beach sumo ring — push each other out using all four arms. Best of 3 wins!',
+    descRo: 'Stitch se luptă cu Experimentul 625 într-un ring de sumo pe plajă — împingeți-vă afară folosind toate cele patru brațe. Câștigă cine reușește primul 2 din 3!',
+    short: 'Push them out of the ring',
+    shortRo: 'Împinge-l afară din ring',
+  },
+  {
+    title: 'Super Batter',
+    href: 'super-batter.html',
+    icon: '⚾',
+    desc: 'You are Experiment 608 — time your swing and smash back the balls the machine fires at you, across 12 levels!',
+    descRo: 'Ești Experimentul 608 — sincronizează lovitura și trimite înapoi mingile lansate de aparat, prin 12 nivele!',
+    short: 'Bat back the launched balls',
+    shortRo: 'Lovește mingile lansate',
+  },
+  {
+    title: 'Super Cooking',
+    href: 'super-cooking.html',
+    icon: '🍳',
+    desc: 'Cook with Capy: mix, boil and fry real recipes — all the ingredients are ready, you do the magic!',
+    descRo: 'Gătește cu Capi: amestecă, fierbe și prăjește rețete adevărate — toate ingredientele sunt pregătite, tu faci magia!',
+    short: 'Cook with Capy',
+    shortRo: 'Gătește cu Capi',
+  },
+  {
+    title: 'Shopping with Coco',
+    href: 'shopping-with-coco.html',
+    icon: '🛒',
+    desc: 'Lidl & Kaufland Shopping Quest: navigate supermarket aisles, grab list items from shelves into your cart, and checkout at the cash register across 10 progressive levels!',
+    descRo: 'Misiune la Cumpărături Lidl & Kaufland: navighează pe culoarele supermarketului, ia produsele din listă de pe raft în coș și plătește la casă prin 10 nivele tot mai grele!',
+    short: 'Lidl & Kaufland Shopping Quest (10 Levels)',
+    shortRo: 'Misiune la Cumpărături (10 Nivele)',
+  },
+  {
+    title: 'Shopping with Coco 3D',
+    href: 'shopping-with-coco-3d.html',
+    icon: '🛒',
+    desc: 'Behind-the-cart 3D supermarket: push Coco\'s cart down the aisles, turn left and right through branching aisles, and tap shelves to grab your list items across 10 levels!',
+    descRo: 'Supermarket 3D din spatele căruciorului: împinge căruciorul lui Coco pe culoare, cotește stânga-dreapta prin raioane ramificate și atinge rafturile ca să iei produsele de pe listă, prin 10 nivele!',
+    short: 'Behind-the-cart 3D, branching aisles',
+    shortRo: '3D din spatele căruciorului, raioane ramificate',
+  },
+  {
+    title: 'Snake Battle',
+    href: 'snake-battle.html',
+    icon: '🐍',
+    desc: 'Endless multi-snake arena battle! Steer your snake, eat candy to grow, and make other snakes crash into your body — every snake you take down bursts into candy for everyone else to eat!',
+    descRo: 'Luptă nesfârșită între mai mulți șerpi într-o arenă! Condu-ți șarpele, mănâncă bomboane ca să crești și fă-i pe ceilalți șerpi să se lovească de corpul tău — fiecare șarpe doborât explodează în bomboane pentru toți ceilalți!',
+    short: 'Endless multi-snake arena battle',
+    shortRo: 'Luptă nesfârșită între șerpi',
+  },
+  {
+    title: 'Super Rings',
+    href: 'super-rings.html',
+    icon: '🎯',
+    desc: 'Roll and jump your ball across floating platforms, through rings, seen from behind the ball — 20 levels and unlockable skins!',
+    descRo: 'Rostogolește și sari cu mingea peste platforme plutitoare, prin cercuri, văzute din spatele mingii — 20 de nivele și skinuri deblocabile!',
+    short: 'Roll and jump the ball',
+    shortRo: 'Rostogolește și sari cu mingea',
+  },
+  {
+    title: 'Super Roll',
+    href: 'super-roll.html',
+    icon: '🌀',
+    desc: 'Stitch rolls as a ball — steer with your finger, jump through the flying rings and reach the goal across 20 levels!',
+    descRo: 'Stitch se face bilă — îl miști cu degetul, sari prin cercurile din aer și ajungi la final prin 20 de nivele!',
+    short: "Stitch's ball, 20 levels",
+    shortRo: 'Bila lui Stitch, 20 de nivele',
+  },
+];
+
+const TEXT = {
+  en: {
+    v2Link: '🌺 New Arcade',
+    sub: 'Pick a game and play — on iPad, iPhone or computer!',
+    play: 'PLAY',
+    footer: 'Ohana means family — family means nobody gets left behind.',
+  },
+  ro: {
+    v2Link: '🌺 Arcade Nou',
+    sub: 'Alege un joc și joacă-te — pe iPad, iPhone sau computer!',
+    play: 'JOACĂ',
+    footer: 'Ohana înseamnă familie — și familia înseamnă că nimeni nu rămâne în urmă.',
+  },
+};
+
+function getLang() {
+  try {
+    return localStorage.getItem('ohanaLang') === 'ro' ? 'ro' : 'en';
+  } catch (e) {
+    return 'en';
+  }
+}
+
+function setLang(lang) {
+  try {
+    localStorage.setItem('ohanaLang', lang);
+  } catch (e) { /* ignore */ }
+}
+
+const box = document.getElementById('games');
+const subEl = document.getElementById('sub');
+const footerEl = document.getElementById('footer');
+const sortedGames = GAMES.slice().sort((a, b) => a.title.localeCompare(b.title));
+
+function render(lang) {
+  const t = TEXT[lang];
+  subEl.textContent = t.sub;
+  footerEl.textContent = t.footer;
+  document.getElementById('v2Link').textContent = t.v2Link;
+  box.innerHTML = '';
+  sortedGames.forEach(g => {
+    const a = document.createElement('a');
+    a.className = 'tile';
+    a.href = g.href;
+    a.innerHTML = '<div class="icon"></div><h2></h2><p></p>';
+    a.querySelector('.icon').textContent = g.icon;
+    a.querySelector('h2').textContent = g.title;
+    a.querySelector('p').textContent = lang === 'ro' ? g.shortRo : g.short;
+    box.appendChild(a);
+  });
+  document.querySelectorAll('#langToggle button').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.lang === lang);
+  });
+}
+
+document.getElementById('langToggle').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-lang]');
+  if (!btn) return;
+  const lang = btn.dataset.lang;
+  setLang(lang);
+  render(lang);
+});
+
+render(getLang());
+</script>
+</body>
+</html>
