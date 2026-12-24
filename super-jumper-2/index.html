@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Super Jumper 2</title>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="top-bar">
+    <a id="homeLink" href="../index.html">← Games</a>
+    <div class="bar-title" id="barTitle">SUPER JUMPER 2</div>
+    <div class="bar-right">
+      <button type="button" class="icon-btn" id="musicBtn" title="Music" aria-label="Music">🎵</button>
+      <button type="button" class="icon-btn" id="sfxBtn" title="SFX" aria-label="SFX">🔊</button>
+      <button type="button" class="icon-btn hidden" id="pauseBtn" title="Pause" aria-label="Pause">⏸</button>
+      <div class="lang-toggle" id="langToggle" role="group" aria-label="Language">
+        <button type="button" data-lang="en">🇬🇧 EN</button>
+        <button type="button" data-lang="ro">🇷🇴 RO</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="gameRoot">
+    <canvas id="gameCanvas"></canvas>
+    <div id="hudLayer" class="hud-layer hidden"></div>
+    <div id="bossBar" class="boss-bar hidden"></div>
+    <div id="touchLayer" class="touch-layer hidden"></div>
+    <div id="screenOverlay" class="screen-overlay"></div>
+    <div id="modalOverlay" class="modal-overlay hidden"></div>
+  </main>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

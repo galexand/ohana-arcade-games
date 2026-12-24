@@ -1103,6 +1103,23 @@ const GAMES = [
     shortRo: 'Aventură de platforme, 12 lumi',
   },
   {
+    id: 'super-jumper-2',
+    category: 'adventure',
+    accent: '#0ea5e9',
+    badge: 'NEW · 2P CO-OP',
+    badgeRo: 'NOU · 2J CO-OP',
+    featured: true,
+    chips: ['12 Biomes', '3 Bosses', 'Rideable Ship'],
+    chipsRo: ['12 Lumi', '3 Boși', 'Navă Zburătoare'],
+    title: 'Super Jumper 2',
+    href: 'super-jumper-2/index.html',
+    icon: '🛸',
+    desc: 'Re-imagined modular edition! Play Stitch, Lilo, or 2P Co-Op across 12 parallax worlds with 6 Ohana friend powers (incl. Coin Magnet & Shield), Plasma Pistol, Rideable Galactic Spacecraft, 3 Act Bosses & Golden Medal Ceremony!',
+    descRo: 'Ediție modulară re-imaginată! Joacă cu Stitch, Lilo sau Co-Op 2J prin 12 lumi cu paralaxă, 6 puteri de la prieteni (inclusiv Magnet și Scut), Pistol Plasma, Navă Spațială Zburătoare, 3 Boși și Ceremonia Medaliei de Aur!',
+    short: 'New! 12 worlds, 3 bosses & 2P Co-Op',
+    shortRo: 'Nou! 12 lumi, 3 boși & 2J Co-Op',
+  },
+  {
     id: 'ohana-karts',
     category: 'action',
     accent: '#f97316',
@@ -1642,6 +1659,34 @@ function drawGameCover(ctx, id, w, h) {
         ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(-4, -4, 5, 5);
         ctx.restore();
       });
+      break;
+    }
+
+    case 'super-jumper-2': {
+      // Upgraded sunset-spacecraft Super Jumper 2 cover art!
+      const sky = ctx.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, '#1e1b4b'); sky.addColorStop(0.5, '#0284c7'); sky.addColorStop(1, '#38bdf8');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+      // Floating glowing islands
+      ctx.fillStyle = '#22c55e'; ctx.fillRect(w * 0.06, h * 0.72, w * 0.28, 12);
+      ctx.fillStyle = '#92400e'; ctx.fillRect(w * 0.08, h * 0.72 + 12, w * 0.24, 34);
+      ctx.fillStyle = '#facc15'; rRect(ctx, w * 0.62, h * 0.56, 30, 30, 4); ctx.fill();
+      ctx.fillStyle = '#1e1b4b'; ctx.font = '900 20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('?', w * 0.62 + 15, h * 0.56 + 15);
+      // Flying red saucer spacecraft with Stitch!
+      ctx.save(); ctx.translate(w * 0.44, h * 0.42); ctx.rotate(-0.1);
+      ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.ellipse(-42, 4, 24, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.ellipse(0, 8, 44, 15, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fde047'; ctx.fillRect(-26, 4, 52, 6);
+      ctx.fillStyle = 'rgba(186,230,253,0.65)'; ctx.beginPath(); ctx.arc(0, -2, 24, Math.PI, 0); ctx.fill();
+      // Stitch ears peeking inside dome
+      ctx.fillStyle = '#2563eb';
+      ctx.beginPath(); ctx.ellipse(-7, -14, 4, 11, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(7, -14, 4, 11, 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -6, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      drawStar(ctx, w * 0.80, h * 0.25, 8, 18, 10, '#facc15');
+      drawStar(ctx, w * 0.80, h * 0.25, 8, 10, 5, '#fff7cc');
       break;
     }
 
