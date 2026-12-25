@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Ohana Sumo • Beach & Caldera Brawler</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="gameCanvas" aria-label="Ohana Sumo arena canvas"></canvas>
+
+  <!-- Top HUD -->
+  <header id="hudTop" class="hud-top" hidden>
+    <div id="p1Badge" class="fighter-pill"></div>
+    <div class="hud-center">
+      <a class="hud-btn hud-home" href="../index.html" title="Ohana Arcade">🏠</a>
+      <div class="hud-center-meta">
+        <div id="hudRound" class="hud-round">Round 1</div>
+        <div id="hudTimer" class="hud-timer">40s</div>
+      </div>
+      <button type="button" id="btnMute" class="hud-btn" aria-label="Toggle sound">🔊</button>
+      <button type="button" id="btnPause" class="hud-btn" aria-label="Pause">⏸</button>
+    </div>
+    <div id="p2Badge" class="fighter-pill right"></div>
+  </header>
+
+  <div id="hudControls" class="hud-controls" hidden></div>
+
+  <!-- Touch Controls (strictly hidden on desktop/menus) -->
+  <div id="touchJoystick" class="touch-joystick" hidden>
+    <div id="joyKnob" class="joy-knob"></div>
+  </div>
+  <div id="touchActions" class="touch-actions" hidden>
+    <button type="button" id="btnTouchDodge" class="touch-btn dodge">💨 Dodge</button>
+    <button type="button" id="btnTouchPush" class="touch-btn push">⚡ Push / Hold</button>
+  </div>
+
+  <!-- Title Overlay (live exhibition match plays behind!) -->
+  <section id="titleOverlay" class="title-overlay">
+    <div class="title-card">
+      <div class="title-top-row">
+        <a id="hubLink" class="hub-link" href="../index.html">← Ohana Arcade</a>
+        <div class="lang-switch">
+          <button type="button" id="btnLangEn" class="lang-btn active">EN</button>
+          <button type="button" id="btnLangRo" class="lang-btn">RO</button>
+        </div>
+      </div>
+
+      <h1 id="titleMain" class="title-main">Ohana Sumo</h1>
+      <p id="titleSub" class="title-sub">Beach &amp; Caldera Dohyō Brawler</p>
+
+      <div id="modeTabs" class="mode-tabs"></div>
+
+      <div class="picker-block">
+        <div id="fighterLabel" class="picker-label">Choose Fighter</div>
+        <div id="fighterGrid" class="fighter-grid"></div>
+      </div>
+
+      <div id="arenaBlock" class="picker-block">
+        <div id="arenaLabel" class="picker-label">Choose Arena</div>
+        <div id="arenaGrid" class="arena-grid"></div>
+      </div>
+
+      <div id="diffBlock" class="picker-block">
+        <div id="diffLabel" class="picker-label">AI Level</div>
+        <div id="diffGrid" class="diff-grid"></div>
+      </div>
+
+      <button type="button" id="btnFight" class="btn-primary btn-fight">🌺 HAJIME! Fight</button>
+      <p id="titleControls" class="controls-tip"></p>
+    </div>
+  </section>
+
+  <!-- Pause Modal -->
+  <section id="pauseModal" class="modal-backdrop" hidden>
+    <div class="dialog-card">
+      <h2 id="pauseTitle">Paused</h2>
+      <p id="pauseSub" class="dialog-sub"></p>
+      <div class="dialog-actions">
+        <button type="button" id="btnResume" class="btn-primary">▶ Resume</button>
+        <button type="button" id="btnRestartPause" class="btn-secondary">🔄 Rematch</button>
+        <button type="button" id="btnMenuPause" class="btn-ghost">🏠 Main Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Match End Modal -->
+  <section id="endModal" class="modal-backdrop" hidden>
+    <div class="dialog-card">
+      <h2 id="endTitle">🏆 Winner!</h2>
+      <p id="endScore" class="end-score">Final Score: 2 – 0</p>
+      <div class="dialog-actions">
+        <button type="button" id="btnNextBout" class="btn-primary" hidden>Next Bout →</button>
+        <button type="button" id="btnRematch" class="btn-secondary">🔄 Rematch</button>
+        <button type="button" id="btnEndMenu" class="btn-ghost">🏠 Main Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
