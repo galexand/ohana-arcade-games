@@ -1,0 +1,241 @@
+export const DICT = {
+  en: {
+    gameTitle: 'Shopping with Coco',
+    subtitle: '2.5D Isometric Hypermarket Adventure',
+    tagline: 'Lidl & Kaufland Quest • A* Tap-to-Walk • 10 Evolving Stores',
+    play: 'Play',
+    continueLevel: 'Play Level {n}',
+    chooseLevel: 'Choose Store',
+    chooseShopper: 'Choose Shopper',
+    leaderboard: 'Leaderboard',
+    backToHub: 'Ohana Arcade',
+    mute: 'Mute audio',
+    unmute: 'Unmute audio',
+    pause: 'Pause',
+    resume: 'Resume',
+    restart: 'Restart Level',
+    mainMenu: 'Main Menu',
+    nextLevel: 'Next Store',
+    tryAgain: 'Try Again',
+    close: 'Close',
+    cancel: 'Cancel',
+    done: 'Done',
+    submit: 'Save Score',
+    saved: 'Saved!',
+    emptyLeaderboard: 'No scores yet. Finish a shopping trip to set a record!',
+    rank: '#',
+    playerName: 'Shopper',
+    score: 'Score',
+    levelShort: 'L{n}',
+    lvlBadge: 'Level {n}',
+    unlimitedTime: '∞',
+    timeLeft: 'Time',
+    itemsProgress: '{have}/{total}',
+    shoppingList: 'Shopping List',
+    listCollapsed: 'List',
+    cat_bakery: 'Bakery',
+    cat_produce: 'Produce',
+    cat_dairy: 'Dairy',
+    cat_meat: 'Butchery',
+    cat_snacks: 'Snacks',
+    cat_household: 'Household',
+    cat_promo: 'Flash Deals',
+    shelfHint: 'Tap / [Space] Browse {name}',
+    checkoutHint: 'Tap / [Space] Checkout ({have}/{total})',
+    checkoutLockedHint: 'Need {missing} more item(s)',
+    sprintBtn: 'Sprint',
+    actionBtn: 'Action',
+    shelfTitle: '{icon} {name}',
+    inCartBadge: 'In Cart',
+    neededBadge: 'On List',
+    promoBadge: '-50% PROMO',
+    addBtn: '+ Add',
+    removeBtn: '↩ Return',
+    returnExtrasBtn: 'Return {n} Extra Item(s)',
+    shelfControlsTip: 'Tap an item or press 1–9',
+    addedToast: 'Added {icon} {name}',
+    addedExtraToast: 'Extra item: {icon} {name} (not on list)',
+    duplicateToast: '{name} is already in your cart!',
+    returnedToast: 'Returned {icon} {name}',
+    returnedExtrasToast: 'Returned {n} extra item(s)',
+    promoToast: 'FLASH DEAL! {icon} {name} +{pts} {timeBonus}',
+    promoTimePart: '& +{s}s',
+    promoLabel: 'FLASH SALE -50%',
+    streakCallout: 'STREAK ×{n}!',
+    slipCallout: 'WHOA! SLIPPERY!',
+    bumpCallout: 'Excuse me!',
+    missingCheckoutToast: 'Grab {n} more item(s) before checkout!',
+    returnExtraCheckoutToast: 'Return extra items or grab the missing ones!',
+    checkoutScanning: 'Scanning Items...',
+    checkoutTotalLabel: 'Receipt Total',
+    pausedTitle: 'Paused',
+    pausedSub: 'Take a breather between aisles.',
+    controlsLine: 'WASD / Arrows move • Shift sprint • Space browse • Click floor or shelf to walk',
+    winTitle: 'Receipt Paid!',
+    winSub: '{store} • Level {n} Complete',
+    timeBonusLabel: 'Time Bonus',
+    promoBonusLabel: 'Promo Bonus',
+    streakBonusLabel: 'Streak Bonus',
+    itemsScoreLabel: 'Items Score',
+    totalScoreLabel: 'Total Score',
+    receiptLabel: 'Receipt (LEI)',
+    bestScoreLabel: 'Best',
+    allCompleteMsg: 'You conquered all 10 Lidl & Kaufland stores!',
+    gameOverTitle: 'Store Closed!',
+    gameOverSub: 'Time ran out at {store} (Level {n}).',
+    enterNamePlaceholder: 'Your name (e.g. Coco)',
+    saveScorePrompt: 'Save your total score to the leaderboard:',
+    staminaLabel: 'Push',
+    radarCheckout: 'PAY',
+    tapToWalkHint: 'Tap a shelf or floor to walk',
+    shopper_bunicul_name: 'Grandpa',
+    shopper_bunicul_desc: 'Classic cart master with gold glasses',
+    shopper_coco_name: 'Coco',
+    shopper_coco_desc: 'Fast, cheerful bargain hunter',
+    shopper_stitch_name: 'Stitch',
+    shopper_stitch_desc: 'Turbo ear-wiggling aisle rocket',
+    lockedLevel: 'Locked',
+    starsEarned: '{n}/3 Stars',
+  },
+  ro: {
+    gameTitle: 'Shopping with Coco',
+    subtitle: 'Aventură Izometrică 2.5D în Hipermarket',
+    tagline: 'Misiune Lidl & Kaufland • Navigare A* • 10 Magazine Evolutive',
+    play: 'Joacă',
+    continueLevel: 'Joacă Nivelul {n}',
+    chooseLevel: 'Alege Magazinul',
+    chooseShopper: 'Alege Personajul',
+    leaderboard: 'Clasament',
+    backToHub: 'Ohana Arcade',
+    mute: 'Oprește sunetul',
+    unmute: 'Pornește sunetul',
+    pause: 'Pauză',
+    resume: 'Continuă',
+    restart: 'Reia Nivelul',
+    mainMenu: 'Meniu Principal',
+    nextLevel: 'Următorul Magazin',
+    tryAgain: 'Încearcă Din Nou',
+    close: 'Închide',
+    cancel: 'Anulează',
+    done: 'Gata',
+    submit: 'Salvează Scorul',
+    saved: 'Salvat!',
+    emptyLeaderboard: 'Niciun scor încă. Termină o rundă pentru a intra în top!',
+    rank: '#',
+    playerName: 'Cumpărător',
+    score: 'Scor',
+    levelShort: 'N{n}',
+    lvlBadge: 'Nivel {n}',
+    unlimitedTime: '∞',
+    timeLeft: 'Timp',
+    itemsProgress: '{have}/{total}',
+    shoppingList: 'Lista de Cumpărături',
+    listCollapsed: 'Listă',
+    cat_bakery: 'Brutărie',
+    cat_produce: 'Fructe & Legume',
+    cat_dairy: 'Lactate',
+    cat_meat: 'Măcelărie',
+    cat_snacks: 'Gustări',
+    cat_household: 'Menaj',
+    cat_promo: 'Oferte Flash',
+    shelfHint: 'Atinge / [Space] Raion {name}',
+    checkoutHint: 'Atinge / [Space] Casă ({have}/{total})',
+    checkoutLockedHint: 'Mai lipsesc {missing} produs(e)',
+    sprintBtn: 'Sprint',
+    actionBtn: 'Acțiune',
+    shelfTitle: '{icon} {name}',
+    inCartBadge: 'În Coș',
+    neededBadge: 'Pe Listă',
+    promoBadge: '-50% PROMO',
+    addBtn: '+ Adaugă',
+    removeBtn: '↩ Pune înapoi',
+    returnExtrasBtn: 'Returnează {n} extra',
+    shelfControlsTip: 'Atinge produsul sau apasă 1–9',
+    addedToast: 'Adăugat {icon} {name}',
+    addedExtraToast: 'Produs extra: {icon} {name} (nu e pe listă)',
+    duplicateToast: '{name} este deja în coș!',
+    returnedToast: 'Returnat {icon} {name}',
+    returnedExtrasToast: 'Returnat {n} produs(e) extra',
+    promoToast: 'OFERTĂ FLASH! {icon} {name} +{pts} {timeBonus}',
+    promoTimePart: 'și +{s}s',
+    promoLabel: 'OFERTĂ -50%',
+    streakCallout: 'SERIE ×{n}!',
+    slipCallout: 'HOPAA! ALUNECOS!',
+    bumpCallout: 'Scuze!',
+    missingCheckoutToast: 'Mai ia {n} produs(e) înainte de casă!',
+    returnExtraCheckoutToast: 'Pune produsele extra înapoi sau ia-le pe cele lipsă!',
+    checkoutScanning: 'Se scanează...',
+    checkoutTotalLabel: 'Total Bon Fiscal',
+    pausedTitle: 'Pauză',
+    pausedSub: 'Ia o gură de aer printre rafturi.',
+    controlsLine: 'WASD / Săgeți mișcare • Shift sprint • Space raft • Click pe podea sau raft',
+    winTitle: 'Bon Plătit!',
+    winSub: '{store} • Nivelul {n} Terminat',
+    timeBonusLabel: 'Bonus Timp',
+    promoBonusLabel: 'Bonus Promo',
+    streakBonusLabel: 'Bonus Serie',
+    itemsScoreLabel: 'Scor Produse',
+    totalScoreLabel: 'Scor Total',
+    receiptLabel: 'Bon (LEI)',
+    bestScoreLabel: 'Record',
+    allCompleteMsg: 'Ai cucerit toate cele 10 magazine Lidl & Kaufland!',
+    gameOverTitle: 'Magazin Închis!',
+    gameOverSub: 'Timpul a expirat la {store} (Nivel {n}).',
+    enterNamePlaceholder: 'Numele tău (ex. Coco)',
+    saveScorePrompt: 'Salvează scorul total în clasament:',
+    staminaLabel: 'Energie',
+    radarCheckout: 'CASĂ',
+    tapToWalkHint: 'Atinge un raft sau podeaua',
+    shopper_bunicul_name: 'Bunicul',
+    shopper_bunicul_desc: 'Maestrul căruciorului cu ochelari de aur',
+    shopper_coco_name: 'Coco',
+    shopper_coco_desc: 'Vânător rapid de oferte',
+    shopper_stitch_name: 'Stitch',
+    shopper_stitch_desc: 'Rachetă turbo printre culoare',
+    lockedLevel: 'Blocat',
+    starsEarned: '{n}/3 Stele',
+  },
+};
+
+let currentLang = 'en';
+try {
+  const saved = localStorage.getItem('ohanaLang');
+  if (saved === 'ro' || saved === 'en') currentLang = saved;
+} catch {
+  // Ignore storage access errors in restricted environments
+}
+
+export function getLang() {
+  return currentLang;
+}
+
+export function setLang(lang) {
+  currentLang = lang === 'ro' ? 'ro' : 'en';
+  try {
+    localStorage.setItem('ohanaLang', currentLang);
+  } catch {
+    // Ignore storage access errors
+  }
+  return currentLang;
+}
+
+export function t(key, vars = null) {
+  const pack = DICT[currentLang] || DICT.en;
+  let str = pack[key] ?? DICT.en[key] ?? key;
+  if (vars) {
+    for (const [k, v] of Object.entries(vars)) {
+      str = str.replaceAll(`{${k}}`, String(v));
+    }
+  }
+  return str;
+}
+
+export function localizedProductName(product) {
+  if (!product) return '';
+  return currentLang === 'ro' ? product.nameRo : product.name;
+}
+
+export function localizedStoreName(levelDef) {
+  if (!levelDef) return '';
+  return currentLang === 'ro' ? levelDef.storeNameRo : levelDef.storeName;
+}
