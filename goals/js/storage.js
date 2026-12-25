@@ -50,29 +50,45 @@ export function saveScore(name, score) {
   return trimmed;
 }
 export function getMeta() {
+  const fallback = { endlessBest: 0, muted: false, musicMuted: false, heroId: 'stitch', cupsWon: 0, fastestKmh: 0 };
   const raw = safeGet(META_KEY);
-  if (!raw) return { endlessBest: 0, muted: false };
+  if (!raw) return fallback;
   try {
     const p = JSON.parse(raw);
     return {
       endlessBest: Math.max(0, Math.round(Number(p?.endlessBest) || 0)),
       muted: Boolean(p?.muted),
+      musicMuted: Boolean(p?.musicMuted),
+      heroId: typeof p?.heroId === 'string' ? p.heroId : 'stitch',
+      cupsWon: Math.max(0, Math.round(Number(p?.cupsWon) || 0)),
+      fastestKmh: Math.max(0, Math.round(Number(p?.fastestKmh) || 0)),
     };
   } catch {
-    return { endlessBest: 0, muted: false };
+    return fallback;
   }
+}
+export function updateMeta(patch) {
+  const m = { ...getMeta(), ...patch };
+  safeSet(META_KEY, JSON.stringify(m));
+  return m;
 }
 export function saveEndlessBest(score) {
   const m = getMeta();
   if (score > m.endlessBest) {
-    m.endlessBest = Math.round(score);
-    safeSet(META_KEY, JSON.stringify(m));
+    return updateMeta({ endlessBest: Math.round(score) });
   }
   return m;
 }
 export function setMuted(muted) {
+  return updateMeta({ muted: Boolean(muted) });
+}
+export function setMusicMuted(musicMuted) {
+  return updateMeta({ musicMuted: Boolean(musicMuted) });
+}
+export function setHeroPref(heroId) {
+  return updateMeta({ heroId: String(heroId || 'stitch') });
+}
+export function recordCupWin() {
   const m = getMeta();
-  m.muted = Boolean(muted);
-  safeSet(META_KEY, JSON.stringify(m));
-  return m;
+  return updateMeta({ cupsWon: (m.cupsWon || 0) + 1 });
 }

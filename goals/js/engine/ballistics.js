@@ -5,6 +5,7 @@ export const NET_BACK_Z = 12.6;
 export const WALL_Z = 6.2;
 export const KEEPER_Z = 10.6;
 export const BALL_R = 0.22;
+export const POST_R = 0.08;
 export const GRAVITY = 9.81;
 export const MAGNUS_K = 0.42;
 
@@ -23,142 +24,255 @@ export function project3D(x, y, z, viewW, viewH) {
   };
 }
 
-export function computeLaunchVelocity(aimX, power, curveAmt = 0, curveSign = 1) {
+export function computeLaunchVelocity(aimX, power, curveAmt = 0, curveSign = 1, opts = {}) {
   const p = Math.max(0, Math.min(1, power));
-  const vz = 14.5 + p * 8.5;
+  const kickX = opts.kickX || 0;
+  const speedMult = (opts.speedMult || 1) * (opts.superKind === 'meteor_cannon' ? 1.24 : 1);
+  const spinMult = (opts.spinMult || 1) * (opts.superKind === 'plasma_curve' ? 1.45 : 1);
+
+  const isWormBurner = p >= 0.10 && p <= 0.20 && !opts.superKind;
+  const vz = (isWormBurner ? 16.5 : (14.5 + p * 8.5)) * speedMult;
   const flightT = GOAL_Z / vz;
   const targetX = aimX * GOAL_HALF_W;
 
   let targetY;
-  if (p < 0.14) targetY = -0.15 + p * 1.8;
-  else if (p > 0.96) targetY = 3.15 + (p - 0.96) * 14;
-  else targetY = 0.38 + ((p - 0.14) / 0.82) * 1.94;
+  if (p < 0.10) targetY = -0.15 + p * 1.8;
+  else if (p > 0.96 && opts.superKind !== 'rainbow_dip') targetY = 3.15 + (p - 0.96) * 14;
+  else targetY = 0.38 + ((Math.min(0.95, p) - 0.14) / 0.82) * 1.94;
 
-  const vy = (targetY - BALL_R + 0.5 * GRAVITY * flightT * flightT) / flightT;
-  const omega = Math.max(0, Math.min(1, curveAmt)) * (curveSign >= 0 ? 1 : -1) * 1.15;
-  // Counter-aim slightly so a curved shot bends dramatically AROUND the wall while still shifting laterally
+  let vy = isWormBurner ? 1.85 : (targetY - BALL_R + 0.5 * GRAVITY * flightT * flightT) / flightT;
+  if (opts.superKind === 'rainbow_dip') {
+    vy += 1.65; // high arc that dips sharply past the wall under the crossbar!
+  }
+
+  const effCurve = opts.superKind === 'plasma_curve' ? Math.max(0.75, curveAmt) : curveAmt;
+  const omega = Math.max(0, Math.min(1.4, effCurve)) * (curveSign >= 0 ? 1 : -1) * 1.15 * spinMult;
+  // Counter-aim from kickX so curved shots bow around the wall and bend back toward targetX
   const curveShift = 0.5 * omega * vz * MAGNUS_K * flightT * flightT;
-  const vx = (targetX - curveShift * 0.5) / flightT;
+  const vx = (targetX - kickX - curveShift * 0.5) / flightT;
+  const mps = Math.hypot(vx, vy, vz);
+  const kmh = Math.round(mps * 4.5);
 
-  return { vx, vy, vz, omega, flightT };
+  return { vx, vy, vz, omega, flightT, mps, kmh };
 }
 
-export function predictArc(aimX, power, curveAmt = 0, curveSign = 1, windX = 0, steps = 16) {
-  const lv = computeLaunchVelocity(aimX, power, curveAmt, curveSign);
-  const pts = [{ x: 0, y: BALL_R, z: 0 }];
-  let x = 0, y = BALL_R, z = 0;
-  let vx = lv.vx, vy = lv.vy, vz = lv.vz;
-  const dt = 0.032;
+export function predictArc(aimX, power, curveAmt = 0, curveSign = 1, windX = 0, steps = 20, opts = {}) {
+  const kickX = opts.kickX || 0;
+  const lv = computeLaunchVelocity(aimX, power, curveAmt, curveSign, opts);
+  const simBall = {
+    x: kickX, y: BALL_R, z: 0,
+    vx: lv.vx, vy: lv.vy, vz: lv.vz, omega: lv.omega,
+    rot: 0, active: true, scored: false, rebounded: false, hitPost: false,
+    flightAge: 0, wallJumpH: 0,
+    rainbowDip: opts.superKind === 'rainbow_dip',
+    knuckle: opts.superKind === 'knuckle_mirage',
+  };
+  const pts = [{ x: kickX, y: BALL_R, z: 0 }];
+  const totalT = Math.min(0.95, (GOAL_Z / Math.max(8, lv.vz)) * 1.04);
+  const stepDt = totalT / Math.max(8, steps);
+  const ctx = { windX, wallCount: 0, wallHalfW: 0, wallHeight: 1.48, keeperX: 999, keeperY: 999, previewOnly: true };
+
   for (let i = 0; i < steps; i++) {
-    vx += (lv.omega * vz * MAGNUS_K + windX * 0.45) * dt;
-    vy -= GRAVITY * dt;
-    x += vx * dt;
-    y = Math.max(BALL_R, y + vy * dt);
-    z += vz * dt;
-    pts.push({ x, y, z });
-    if (z >= GOAL_Z) break;
+    simBall.flightAge += stepDt;
+    const ev = stepBallPhysics(simBall, ctx, stepDt);
+    pts.push({ x: simBall.x, y: simBall.y, z: simBall.z });
+    if (ev === 'short' || simBall.z >= GOAL_Z || !simBall.active) break;
   }
   return pts;
 }
 
 /**
- * Integrates one physics step for the soccer ball and returns an event if a key
- * collision/outcome occurs: null | 'wall' | 'save' | 'post' | 'goal' | 'miss' | 'short'.
+ * 8x sub-stepped 3D soccer ballistics with frame-rate-independent turf drag,
+ * discrete jumping wall window (low worm-burners slip underneath!), 2D diving
+ * keeper reach, cylinder post/crossbar normals, and 3D net containment.
  */
 export function stepBallPhysics(ball, ctxState, dt) {
   if (!ball.active) return null;
 
-  const prevZ = ball.z;
-  ball.vx += (ball.omega * ball.vz * MAGNUS_K + (ctxState.windX || 0) * 0.45) * dt;
-  ball.vy -= GRAVITY * dt;
-  ball.x += ball.vx * dt;
-  ball.y += ball.vy * dt;
-  ball.z += ball.vz * dt;
-  ball.rot += dt * Math.max(6, Math.hypot(ball.vx, ball.vy, ball.vz) * 0.9);
+  const SUB = 8;
+  const subDt = dt / SUB;
+  let eventOut = null;
 
-  // Turf bounce
-  if (ball.y < BALL_R) {
-    ball.y = BALL_R;
-    if (ball.vy < -1.5) ball.vy = -ball.vy * 0.48;
-    else ball.vy = 0;
-    ball.vx *= 0.92;
-    ball.vz *= 0.92;
-    if (ball.z < 5.5 && ball.vz < 8) {
-      ball.active = false;
-      return 'short';
+  for (let s = 0; s < SUB; s++) {
+    if (!ball.active) break;
+    const prevX = ball.x;
+    const prevY = ball.y;
+    const prevZ = ball.z;
+
+    let ax = ball.omega * ball.vz * MAGNUS_K + (ctxState.windX || 0) * 0.45;
+    if (ball.knuckle) {
+      ax += Math.sin((ball.flightAge + s * subDt) * 17) * 8.5;
     }
-  }
-
-  // Defensive wall collision at WALL_Z
-  if (ctxState.wallCount > 0 && !ball.rebounded && prevZ < WALL_Z && ball.z >= WALL_Z) {
-    const t = (WALL_Z - prevZ) / Math.max(0.001, ball.z - prevZ);
-    const wx = ball.x - ball.vx * dt * (1 - t);
-    const wy = ball.y - ball.vy * dt * (1 - t);
-    if (Math.abs(wx) <= ctxState.wallHalfW + BALL_R * 0.5 && wy <= ctxState.wallHeight + ball.wallJumpH) {
-      ball.z = WALL_Z - BALL_R;
-      ball.vz = -Math.abs(ball.vz) * 0.38;
-      ball.vx += (wx >= 0 ? 1 : -1) * 2.2;
-      ball.vy = Math.max(2.0, ball.vy * 0.5);
-      ball.rebounded = true;
-      return 'wall';
+    let ay = -GRAVITY;
+    if (ball.rainbowDip && ball.z > WALL_Z * 0.82) {
+      ay -= 5.8;
     }
-  }
 
-  // Goalkeeper save check at KEEPER_Z
-  if (!ball.rebounded && prevZ < KEEPER_Z && ball.z >= KEEPER_Z) {
-    const dx = ball.x - ctxState.keeperX;
-    const dy = ball.y - ctxState.keeperY;
-    if (Math.abs(dx) <= 0.72 && dy >= -0.85 && dy <= 0.85) {
-      ball.z = KEEPER_Z - BALL_R;
-      ball.vz = -Math.abs(ball.vz) * 0.42;
-      ball.vx += (dx >= 0 ? 1 : -1) * 3.5;
-      ball.vy = 2.8;
-      ball.rebounded = true;
-      return 'save';
-    }
-  }
+    ball.vx += ax * subDt;
+    ball.vy += ay * subDt;
+    // Gentle realistic spin decay
+    ball.omega *= Math.pow(0.992, subDt * 60);
 
-  // Goal plane at GOAL_Z (posts, crossbar, goal, or miss)
-  if (!ball.scored && !ball.rebounded && prevZ < GOAL_Z && ball.z >= GOAL_Z) {
-    const absX = Math.abs(ball.x);
-    const hitLeftRightPost = Math.abs(absX - GOAL_HALF_W) <= 0.24 && ball.y <= GOAL_H + 0.16;
-    const hitCrossbar = absX <= GOAL_HALF_W + 0.2 && Math.abs(ball.y - GOAL_H) <= 0.22;
+    ball.x += ball.vx * subDt;
+    ball.y += ball.vy * subDt;
+    ball.z += ball.vz * subDt;
+    ball.rot += subDt * Math.max(6, Math.hypot(ball.vx, ball.vy, ball.vz) * 0.9);
 
-    if (hitLeftRightPost || hitCrossbar) {
-      ball.hitPost = true;
-      // 40% inward ricochet chance on edge post hits for exciting "POST & IN!"
-      if (hitLeftRightPost && absX < GOAL_HALF_W + 0.05) {
-        ball.vx *= -0.55;
-        ball.vz *= 0.65;
-        ball.scored = true;
-        return 'postIn';
+    // Frame-rate-independent turf bounce & rolling drag (60Hz === 120Hz!)
+    if (ball.y < BALL_R) {
+      ball.y = BALL_R;
+      if (ball.vy < -1.5) {
+        ball.vy = -ball.vy * 0.48;
+        ball.bouncedTurf = true;
+      } else {
+        ball.vy = 0;
       }
-      ball.vz = -Math.abs(ball.vz) * 0.45;
-      ball.vy = hitCrossbar ? Math.max(1.5, ball.vy * 0.6) : ball.vy;
-      ball.rebounded = true;
-      return 'post';
+      const turfDrag = Math.pow(0.92, subDt * 60);
+      ball.vx *= turfDrag;
+      ball.vz *= turfDrag;
+      if (ball.z < 5.5 && ball.vz < 8) {
+        ball.active = false;
+        return eventOut || 'short';
+      }
     }
 
-    if (absX < GOAL_HALF_W && ball.y >= 0 && ball.y < GOAL_H) {
-      ball.scored = true;
-      return 'goal';
+    if (ctxState.previewOnly) continue;
+
+    // Defensive wall collision at WALL_Z (jumping wall leaves gap underneath for worm-burners!)
+    if (ctxState.wallCount > 0 && !ball.rebounded && prevZ < WALL_Z && ball.z >= WALL_Z) {
+      const f = (WALL_Z - prevZ) / Math.max(0.0001, ball.z - prevZ);
+      const wx = prevX + (ball.x - prevX) * f;
+      const wy = prevY + (ball.y - prevY) * f;
+      const jumpH = ball.wallJumpH || 0;
+      const wallCx = ctxState.wallCenterX || 0;
+      const underWall = jumpH > 0.24 && wy < jumpH + 0.08;
+      if (!underWall && Math.abs(wx - wallCx) <= ctxState.wallHalfW + BALL_R * 0.5 && wy <= ctxState.wallHeight + jumpH) {
+        ball.x = wx;
+        ball.y = wy;
+        ball.z = WALL_Z - BALL_R;
+        ball.vz = -Math.abs(ball.vz) * 0.38;
+        ball.vx += (wx >= wallCx ? 1 : -1) * 2.2;
+        ball.vy = Math.max(2.0, ball.vy * 0.5);
+        ball.omega *= 0.35;
+        ball.rebounded = true;
+        eventOut = eventOut || 'wall';
+        continue;
+      }
     }
 
-    ball.active = false;
-    return ball.y >= GOAL_H ? 'over' : 'wide';
+    // 2D (X, Y) Diving Goalkeeper collision at KEEPER_Z (interpolated crossing!)
+    if (!ball.rebounded && prevZ < KEEPER_Z && ball.z >= KEEPER_Z) {
+      const f = (KEEPER_Z - prevZ) / Math.max(0.0001, ball.z - prevZ);
+      const kx = prevX + (ball.x - prevX) * f;
+      const ky = prevY + (ball.y - prevY) * f;
+      const dx = kx - ctxState.keeperX;
+      const dy = ky - ctxState.keeperY;
+      const reachX = 0.72 + (ctxState.keeperReachBonus || 0);
+      const reachY = 0.85;
+      if (Math.abs(dx) <= reachX && Math.abs(dy) <= reachY) {
+        const edgeRatio = Math.max(Math.abs(dx) / reachX, Math.abs(dy) / reachY);
+        // Reuben's 625 Meteor Cannon powers through outer fingertip grazes!
+        if (ball.pierceFingertip && edgeRatio > 0.82) {
+          ball.vx *= 0.85;
+          ball.vz *= 0.88;
+        } else {
+          ball.x = kx;
+          ball.y = ky;
+          ball.z = KEEPER_Z - BALL_R;
+          ball.vz = -Math.abs(ball.vz) * 0.42;
+          ball.vx += (dx >= 0 ? 1 : -1) * 3.5;
+          ball.vy = 2.8;
+          ball.omega *= 0.3;
+          ball.rebounded = true;
+          eventOut = eventOut || 'save';
+          continue;
+        }
+      }
+    }
+
+    // Goal plane at GOAL_Z (true cylinder post/crossbar normals — zero outward ghost goals!)
+    if (!ball.scored && !ball.rebounded && prevZ < GOAL_Z && ball.z >= GOAL_Z) {
+      const f = (GOAL_Z - prevZ) / Math.max(0.0001, ball.z - prevZ);
+      const gx = prevX + (ball.x - prevX) * f;
+      const gy = prevY + (ball.y - prevY) * f;
+      const absX = Math.abs(gx);
+      const postDist = Math.abs(absX - GOAL_HALF_W);
+      const hitLeftRightPost = postDist <= (BALL_R + 0.02) && gy <= GOAL_H + 0.16;
+      const hitCrossbar = absX <= GOAL_HALF_W + 0.18 && Math.abs(gy - GOAL_H) <= 0.22;
+
+      if (hitLeftRightPost || hitCrossbar) {
+        ball.x = gx;
+        ball.y = gy;
+        ball.hitPost = true;
+        // True inner-face post graze: ONLY deflects inward into goal when center is inside GOAL_HALF_W!
+        if (hitLeftRightPost && !hitCrossbar && absX < GOAL_HALF_W - 0.015) {
+          const inwardSign = -Math.sign(gx || 1);
+          ball.vx = inwardSign * Math.max(1.8, Math.abs(ball.vx) * 0.55);
+          ball.vz = Math.max(4.5, ball.vz * 0.68);
+          ball.omega *= 0.4;
+          ball.scored = true;
+          eventOut = eventOut || 'postIn';
+          continue;
+        }
+        // Outer post face or crossbar bounces OUTWARD cleanly!
+        ball.z = GOAL_Z - BALL_R * 0.5;
+        ball.vz = -Math.abs(ball.vz) * 0.45;
+        if (hitLeftRightPost) {
+          ball.vx = Math.sign(gx || 1) * Math.max(2.2, Math.abs(ball.vx) * 0.6);
+        }
+        if (hitCrossbar) {
+          ball.vy = gy >= GOAL_H ? Math.max(2.0, Math.abs(ball.vy) * 0.55) : -Math.abs(ball.vy) * 0.35;
+        }
+        ball.rebounded = true;
+        eventOut = eventOut || 'post';
+        continue;
+      }
+
+      if (absX < GOAL_HALF_W && gy >= 0 && gy < GOAL_H) {
+        ball.x = gx;
+        ball.y = gy;
+        ball.scored = true;
+        eventOut = eventOut || 'goal';
+        continue;
+      }
+
+      ball.active = false;
+      return eventOut || (gy >= GOAL_H ? 'over' : 'wide');
+    }
+
+    // 3D Net containment (back, left, right, roof) — ball drops naturally to turf instead of freezing mid-air!
+    if (ball.scored) {
+      if (ball.x < -GOAL_HALF_W + BALL_R) {
+        ball.x = -GOAL_HALF_W + BALL_R;
+        ball.vx = Math.abs(ball.vx) * 0.25;
+      } else if (ball.x > GOAL_HALF_W - BALL_R) {
+        ball.x = GOAL_HALF_W - BALL_R;
+        ball.vx = -Math.abs(ball.vx) * 0.25;
+      }
+      if (ball.y > GOAL_H - BALL_R) {
+        ball.y = GOAL_H - BALL_R;
+        ball.vy = -Math.abs(ball.vy) * 0.25;
+      }
+      if (ball.z >= NET_BACK_Z) {
+        ball.z = NET_BACK_Z;
+        ball.vz = -Math.abs(ball.vz) * 0.16;
+        ball.vx *= 0.35;
+        ball.vy *= 0.45;
+        ball.omega *= 0.2;
+      }
+      if (ball.z >= GOAL_Z + 0.2 && ball.y <= BALL_R + 0.02 && Math.hypot(ball.vx, ball.vz) < 1.2) {
+        ball.active = false;
+      }
+      if (ball.flightAge > 1.45) {
+        ball.active = false;
+      }
+    }
+
+    // Stop after rebound settles
+    if (ball.rebounded && (ball.z < -2 || ball.flightAge > 2.2)) {
+      ball.active = false;
+    }
   }
 
-  // Net back capture
-  if (ball.scored && ball.z >= NET_BACK_Z) {
-    ball.z = NET_BACK_Z;
-    ball.vz *= -0.18;
-    ball.vx *= 0.35;
-    ball.active = false;
-  }
-
-  // Stop after rebound settles
-  if (ball.rebounded && (ball.z < -2 || ball.flightAge > 2.2)) {
-    ball.active = false;
-  }
-  return null;
+  return eventOut;
 }
