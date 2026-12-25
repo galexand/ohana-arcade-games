@@ -72,24 +72,48 @@ export function computeAiInput(world, racer, dt) {
 
   const dx = targetX - racer.x;
   const steer = Math.max(-1, Math.min(1, dx * 2.2));
-  const sharpTurn = Math.abs(seg.curve) > 2.5 || Math.abs(lookAhead.curve) > 3.0;
+  const sharpTurn = Math.abs(seg.curve) > 2.1 || Math.abs(lookAhead.curve) > 2.6;
 
+  // Committed AI Drift: hold drift cleanly to charge Tier 1–2 Mini-Turbos instead of bunny-hopping!
+  let wantsDrift = false;
+  if ((racer.aiDriftCommitT || 0) > 0) {
+    racer.aiDriftCommitT = Math.max(0, racer.aiDriftCommitT - dt);
+    wantsDrift = !racer.offRoad && racer.speed > 2600 && (racer.driftTime < 1.25 || sharpTurn);
+  } else if (sharpTurn && Math.abs(steer) > 0.25 && racer.speed > 2600 && !racer.offRoad) {
+    racer.aiDriftCommitT = 0.85;
+    wantsDrift = true;
+  }
+
+  // Tactical item usage (no mid-hairpin turbo waste, aligned coconut shots, save shield for threats!)
   let useItem = false;
   if (racer.item) {
-    racer.aiItemDelay -= dt;
-    if (racer.aiItemDelay <= 0) {
-      useItem = true;
-      racer.aiItemDelay = 1.4 + Math.random() * 2.1;
+    if (racer.item === 'shield') {
+      if (racer.incomingWarn) useItem = true;
+    } else if (racer.item === 'turbo') {
+      if (!sharpTurn && !racer.offRoad && racer.boostT <= 0.1) useItem = true;
+    } else if (racer.item === 'coconut') {
+      const alignedAhead = world.racers.some(o => {
+        if (o.id === racer.id || o.finished) return false;
+        const dz = wrappedDist(track, racer.z, o.z);
+        return dz > 200 && dz < 2800 && Math.abs(o.x - racer.x) < 0.34;
+      });
+      if (alignedAhead) useItem = true;
+    } else {
+      racer.aiItemDelay -= dt;
+      if (racer.aiItemDelay <= 0) {
+        useItem = true;
+        racer.aiItemDelay = 1.4 + Math.random() * 2.0;
+      }
     }
   } else {
-    racer.aiItemDelay = 1.0 + Math.random() * 1.7;
+    racer.aiItemDelay = 1.0 + Math.random() * 1.5;
   }
 
   return {
     gas: true,
     brake: false,
-    steer,
-    drift: sharpTurn && Math.abs(steer) > 0.35 && racer.speed > 2700,
+    steer: wantsDrift && racer.driftActive ? Math.max(-1, Math.min(1, racer.driftDir * 0.55 + dx * 1.2)) : steer,
+    drift: wantsDrift,
     useItem,
   };
 }

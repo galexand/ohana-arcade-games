@@ -15,23 +15,76 @@ try {
   musicMuted = localStorage.getItem('ohanaKarts2MusicMuted') === '1';
 } catch (e) {}
 
-const MELODIES = {
+const rep = (a, b) => [...a, ...b];
+
+export const MELODIES = {
   aloha: {
     bpm: 138,
-    lead: [523, 659, 784, 659, 880, 784, 659, 587, 523, 587, 659, 784, 698, 659, 587, 0],
-    bass: [131, 0, 196, 0, 175, 0, 196, 0, 165, 0, 196, 0, 147, 0, 196, 0],
+    lead: rep(
+      [523, 659, 784, 659, 880, 784, 659, 587, 523, 587, 659, 784, 698, 659, 587, 0],
+      [659, 784, 1047, 784, 880, 784, 659, 523, 587, 659, 784, 880, 784, 659, 523, 0]
+    ),
+    harmony: rep(
+      [392, 0, 523, 0, 523, 0, 494, 0, 392, 0, 440, 0, 440, 0, 392, 0],
+      [523, 0, 659, 0, 587, 0, 523, 0, 440, 0, 523, 0, 494, 0, 392, 0]
+    ),
+    bass: rep(
+      [131, 0, 196, 0, 175, 0, 196, 0, 165, 0, 196, 0, 147, 0, 196, 0],
+      [131, 0, 196, 262, 175, 0, 196, 0, 165, 0, 220, 0, 196, 0, 131, 0]
+    ),
+    drums: 'K.H.S.H.K.H.S.H.K.H.S.H.K.K.S.HS',
   },
   galactic: {
     bpm: 148,
-    lead: [440, 523, 659, 880, 784, 659, 587, 659, 523, 659, 784, 1047, 988, 784, 659, 0],
-    bass: [110, 110, 165, 0, 147, 147, 196, 0, 131, 131, 196, 0, 123, 123, 165, 0],
+    lead: rep(
+      [440, 523, 659, 880, 784, 659, 587, 659, 523, 659, 784, 1047, 988, 784, 659, 0],
+      [659, 784, 880, 1047, 988, 880, 784, 659, 587, 659, 784, 880, 784, 659, 440, 0]
+    ),
+    harmony: rep(
+      [330, 0, 440, 0, 523, 0, 440, 0, 392, 0, 523, 0, 494, 0, 440, 0],
+      [440, 0, 523, 0, 659, 0, 523, 0, 440, 0, 523, 0, 494, 0, 330, 0]
+    ),
+    bass: rep(
+      [110, 110, 165, 0, 147, 147, 196, 0, 131, 131, 196, 0, 123, 123, 165, 0],
+      [110, 165, 220, 0, 147, 196, 220, 0, 131, 196, 262, 0, 165, 147, 123, 0]
+    ),
+    drums: 'K.H.S.HHK.H.S.H.K.K.S.HHK.H.S.KS',
+  },
+  rainbow: {
+    bpm: 162,
+    lead: rep(
+      [523, 659, 784, 1047, 1175, 1047, 784, 659, 587, 740, 880, 1175, 1319, 1175, 880, 740],
+      [659, 880, 1047, 1319, 1175, 1047, 880, 659, 784, 988, 1175, 1568, 1319, 1175, 988, 0]
+    ),
+    harmony: rep(
+      [392, 523, 659, 784, 659, 523, 659, 784, 440, 587, 740, 880, 740, 587, 740, 880],
+      [523, 659, 880, 1047, 880, 659, 880, 1047, 587, 784, 988, 1175, 988, 784, 587, 0]
+    ),
+    bass: rep(
+      [131, 262, 131, 262, 165, 330, 165, 330, 147, 294, 147, 294, 196, 392, 196, 392],
+      [175, 349, 175, 349, 165, 330, 165, 330, 147, 294, 147, 294, 196, 247, 294, 0]
+    ),
+    drums: 'KKH.S.HSKKH.S.HSKKH.S.HSK.K.S.SS',
   },
   star: {
     bpm: 186,
-    lead: [784, 784, 988, 784, 1047, 988, 880, 784, 659, 784, 880, 1047, 1175, 1047, 988, 880],
-    bass: [196, 262, 196, 262, 220, 294, 220, 294, 196, 262, 196, 262, 247, 330, 247, 330],
+    lead: rep(
+      [784, 784, 988, 784, 1047, 988, 880, 784, 659, 784, 880, 1047, 1175, 1047, 988, 880],
+      [784, 988, 1175, 988, 1319, 1175, 1047, 988, 880, 1047, 1175, 1319, 1568, 1319, 1175, 1047]
+    ),
+    harmony: rep(
+      [523, 523, 659, 523, 784, 659, 587, 523, 440, 523, 587, 659, 784, 659, 587, 523],
+      [523, 659, 784, 659, 880, 784, 659, 587, 587, 659, 784, 880, 1047, 880, 784, 659]
+    ),
+    bass: rep(
+      [196, 262, 196, 262, 220, 294, 220, 294, 196, 262, 196, 262, 247, 330, 247, 330],
+      [196, 262, 196, 262, 220, 294, 220, 294, 247, 330, 247, 330, 262, 392, 262, 392]
+    ),
+    drums: 'KKH.S.HSKKH.S.HSKKH.S.HSKKH.S.SS',
   },
 };
+
+export function getMusicTheme() { return musicTheme; }
 
 export function unlockAudio() {
   if (!ctx) {
@@ -117,38 +170,68 @@ export function startMusic(theme = 'aloha', tempoMult = 1) {
   stopMusic();
   if (musicMuted || !ctx) return;
 
-  const scheduleTick = () => {
-    if (musicMuted || !ctx || ctx.state !== 'running') return;
-    const song = MELODIES[musicTheme] || MELODIES.aloha;
-    const leadF = song.lead[musicStep % song.lead.length];
-    const bassF = song.bass[musicStep % song.bass.length];
-    const now = ctx.currentTime;
-    const stepSec = (60 / (song.bpm * musicTempoMult)) / 2;
+  const beginLoop = () => {
+    if (musicMuted || !ctx || musicTimer) return;
+    const scheduleTick = () => {
+      if (musicMuted || !ctx || ctx.state !== 'running') {
+        musicTimer = null;
+        return;
+      }
+      const song = MELODIES[musicTheme] || MELODIES.aloha;
+      const idx = musicStep % song.lead.length;
+      const leadF = song.lead[idx];
+      const harmF = song.harmony?.[idx] || 0;
+      const bassF = song.bass[idx];
+      const d = song.drums?.[idx] || '.';
+      const now = ctx.currentTime;
+      const stepSec = (60 / (song.bpm * musicTempoMult)) / 2;
 
-    if (leadF > 0) {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = musicTheme === 'star' ? 'square' : 'triangle';
-      o.frequency.setValueAtTime(leadF, now);
-      g.gain.setValueAtTime(0.028, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + stepSec * 0.85);
-      o.connect(g); g.connect(ctx.destination);
-      o.start(now); o.stop(now + stepSec);
-    }
-    if (bassF > 0) {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = 'square';
-      o.frequency.setValueAtTime(bassF, now);
-      g.gain.setValueAtTime(0.015, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + stepSec * 0.78);
-      o.connect(g); g.connect(ctx.destination);
-      o.start(now); o.stop(now + stepSec);
-    }
-    musicStep = (musicStep + 1) % 16;
-    musicTimer = setTimeout(scheduleTick, Math.max(70, stepSec * 1000));
+      if (leadF > 0) {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = musicTheme === 'star' || musicTheme === 'rainbow' ? 'square' : 'triangle';
+        o.frequency.setValueAtTime(leadF, now);
+        g.gain.setValueAtTime(0.024, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + stepSec * 0.85);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(now); o.stop(now + stepSec);
+      }
+      if (harmF > 0) {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(harmF, now);
+        g.gain.setValueAtTime(0.012, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + stepSec * 0.82);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(now); o.stop(now + stepSec);
+      }
+      if (bassF > 0) {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'square';
+        o.frequency.setValueAtTime(bassF, now);
+        g.gain.setValueAtTime(0.014, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + stepSec * 0.78);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(now); o.stop(now + stepSec);
+      }
+      if (d === 'K') {
+        tone(125, 0.08, 'sine', 0.032, 42);
+      } else if (d === 'S' || d === 'H') {
+        tone(d === 'S' ? 240 : 980, d === 'S' ? 0.05 : 0.025, 'triangle', d === 'S' ? 0.018 : 0.009, d === 'S' ? 110 : 620);
+      }
+      musicStep = (musicStep + 1) % song.lead.length;
+      musicTimer = setTimeout(scheduleTick, Math.max(65, stepSec * 1000));
+    };
+    scheduleTick();
   };
-  scheduleTick();
+
+  if (ctx.state === 'running') {
+    beginLoop();
+  } else {
+    ctx.resume().then(beginLoop).catch(() => {});
+  }
 }
 
 export function stopMusic() {

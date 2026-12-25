@@ -9,12 +9,23 @@ import {
 
 const ROAD_WIDTH = 2000;
 const DRAW_DISTANCE = 110;
-const CAMERA_HEIGHT = 1080;
-const CAMERA_BACK = 560;
+const CAMERA_HEIGHT = 820;
+const CAMERA_BACK = 800; // Calibrated so wz = 800 projects right at focusY (~0.895 * h)!
+const LATERAL_SCALE = 0.94; // Matches physics curb boundary |x| = 1.05 visually!
 
-function drawBackdrop(ctx, track, vp, camHeadingShift, timeMs) {
+export function projectWorldPoint(vp, wx, wy, wz, camY, cameraDepth = 0.85, pitchShift = 0, shakeX = 0, shakeY = 0) {
+  const scale = cameraDepth / Math.max(45, wz);
+  return {
+    x: vp.x + vp.w * 0.5 + shakeX + scale * wx * vp.w * 0.5,
+    y: vp.y + vp.h * 0.46 + pitchShift + shakeY - scale * (wy - camY) * vp.h * 0.5,
+    w: scale * ROAD_WIDTH * vp.w * 0.5,
+    scale,
+  };
+}
+
+function drawBackdrop(ctx, track, vp, camHeadingShift, pitchShift, timeMs) {
   const { x, y, w, h } = vp;
-  const horizonY = y + h * 0.46;
+  const horizonY = Math.max(y + 18, Math.min(y + h * 0.7, y + h * 0.46 + pitchShift));
 
   // Sky gradient
   const sg = ctx.createLinearGradient(0, y, 0, horizonY);
@@ -55,12 +66,15 @@ function drawBackdrop(ctx, track, vp, camHeadingShift, timeMs) {
       ctx.strokeRect(wx, y + h * 0.14, w * 0.14, h * 0.18);
     }
   } else {
-    // Stars + ringed alien planet for Planet / Space / Rainbow
-    for (let i = 0; i < 36; i++) {
-      const sx = x + (((i * 97 + shift * 0.4) % w) + w) % w;
-      const sy = y + ((i * 53) % Math.max(10, Math.floor(horizonY - y)));
-      ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.55 * Math.abs(Math.sin(timeMs * 0.002 + i))})`;
-      ctx.fillRect(sx, sy, 2.2, 2.2);
+    // Stars + ringed alien planet for Planet / Space / Rainbow (hash-scattered to avoid diagonal lines)
+    for (let i = 0; i < 42; i++) {
+      const rx = Math.abs(Math.sin(i * 127.1 + 311.7) * 43758.5453) % 1;
+      const ry = Math.abs(Math.sin(i * 269.5 + 183.3) * 43758.5453) % 1;
+      const sx = x + (((rx * w + shift * 0.4) % w) + w) % w;
+      const sy = y + ry * Math.max(10, horizonY - y - 4);
+      const sz = i % 5 === 0 ? 2.8 : 1.8;
+      ctx.fillStyle = `rgba(255,255,255,${0.32 + 0.58 * Math.abs(Math.sin(timeMs * 0.002 + i * 1.7))})`;
+      ctx.fillRect(sx, sy, sz, sz);
     }
     const px = x + w * 0.72 - ((shift * 0.18) % (w * 0.5));
     const py = y + h * 0.22;
@@ -121,11 +135,12 @@ export function renderRaceViewport(ctx, world, focusRacer, vp, timeMs) {
   const nextBaseSeg = segs[(baseIdx + 1) % n];
   const basePercent = (camZ % segLen) / segLen;
   const interpBaseY = baseSeg.y + (nextBaseSeg.y - baseSeg.y) * basePercent;
-  const camY = interpBaseY + CAMERA_HEIGHT + (focusRacer.y || 0) * 0.48;
-  const camX = focusRacer.x * ROAD_WIDTH * 0.72;
+  const camY = interpBaseY + CAMERA_HEIGHT + (focusRacer.y || 0) * 0.42;
+  const camX = focusRacer.x * ROAD_WIDTH * LATERAL_SCALE;
+  const slopePitch = Math.max(-42, Math.min(42, ((nextBaseSeg.y - baseSeg.y) / segLen) * vp.h * 0.32));
 
-  // Background parallax shifted gently by road curvature
-  drawBackdrop(ctx, track, vp, (focusRacer.z / track.totalLength) * 8 + baseSeg.curve * 0.2, timeMs);
+  // Background parallax shifted gently by road curvature & hill pitch
+  drawBackdrop(ctx, track, vp, (focusRacer.z / track.totalLength) * 8 + baseSeg.curve * 0.2, slopePitch, timeMs);
 
   // Project segments front-to-back
   const projected = [];
@@ -133,15 +148,8 @@ export function renderRaceViewport(ctx, world, focusRacer, vp, timeMs) {
   let curveOffset = 0;
   let dCurve = -(baseSeg.curve * basePercent);
 
-  const projectPoint = (wx, wy, wz) => {
-    const scale = cameraDepth / Math.max(10, wz);
-    return {
-      x: vp.x + vp.w * 0.5 + shakeX + scale * wx * vp.w * 0.5,
-      y: vp.y + vp.h * 0.46 + shakeY - scale * (wy - camY) * vp.h * 0.5,
-      w: scale * ROAD_WIDTH * vp.w * 0.5,
-      scale,
-    };
-  };
+  const projectPoint = (wx, wy, wz) =>
+    projectWorldPoint(vp, wx, wy, wz, camY, cameraDepth, slopePitch, shakeX, shakeY);
 
   for (let i = 0; i < DRAW_DISTANCE; i++) {
     const segIdx = (baseIdx + i) % n;
@@ -152,9 +160,9 @@ export function renderRaceViewport(ctx, world, focusRacer, vp, timeMs) {
     curveOffset += dCurve;
     dCurve += seg.curve * 1.15;
 
-    if (zFar <= cameraDepth * 10) continue;
+    if (zFar <= 60 || zNear < 45) continue;
 
-    const p1 = projectPoint(-camX + curveOffset * 18, seg.y, Math.max(20, zNear));
+    const p1 = projectPoint(-camX + curveOffset * 18, seg.y, zNear);
     const p2 = projectPoint(-camX + (curveOffset + dCurve) * 18, segs[(segIdx + 1) % n].y, zFar);
 
     if (p2.y >= p1.y) continue;
@@ -249,7 +257,7 @@ export function renderRaceViewport(ctx, world, focusRacer, vp, timeMs) {
       const iy = p1.y + (p2.y - p1.y) * f;
       const iw = p1.w + (p2.w - p1.w) * f;
       const is = (p1.scale + (p2.scale - p1.scale) * f) * spBaseScale;
-      return { sx: ix + entX * iw * 0.72, sy: iy, sc: is };
+      return { sx: ix + entX * iw * LATERAL_SCALE, sy: iy, sc: is };
     };
 
     // Draw props belonging to this segment
@@ -269,7 +277,7 @@ export function renderRaceViewport(ctx, world, focusRacer, vp, timeMs) {
     if (Array.isArray(world.coins)) {
       for (const coin of world.coins) {
         if (coin.segIndex === segIdx && coin.cooldown <= 0) {
-          const cx = p1.x + coin.x * p1.w * 0.72;
+          const cx = p1.x + coin.x * p1.w * LATERAL_SCALE;
           drawCoin(ctx, cx, p1.y, spScale * 1.2, timeMs);
         }
       }
@@ -279,7 +287,7 @@ export function renderRaceViewport(ctx, world, focusRacer, vp, timeMs) {
     if (Array.isArray(world.obstacles)) {
       for (const obs of world.obstacles) {
         if (obs.segIndex === segIdx) {
-          const ox = p1.x + obs.x * p1.w * 0.72;
+          const ox = p1.x + obs.x * p1.w * LATERAL_SCALE;
           drawTrackObstacle(ctx, obs.type, ox, p1.y, spScale * 1.15, timeMs);
         }
       }
@@ -288,7 +296,7 @@ export function renderRaceViewport(ctx, world, focusRacer, vp, timeMs) {
     // Draw item boxes on this segment
     for (const box of world.itemBoxes) {
       if (box.segIndex === segIdx && box.cooldown <= 0) {
-        const bx = p1.x + box.x * p1.w * 0.72;
+        const bx = p1.x + box.x * p1.w * LATERAL_SCALE;
         drawItemBox(ctx, bx, p1.y, spScale * 1.15, timeMs);
       }
     }
@@ -355,7 +363,20 @@ export function renderRaceViewport(ctx, world, focusRacer, vp, timeMs) {
     ctx.restore();
   }
 
+  if ((focusRacer.rescueT || 0) > 0) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+    ctx.fillRect(focusX - 38 * focusScale, vp.y, 76 * focusScale, focusY - vp.y);
+    ctx.restore();
+  }
+  ctx.save();
+  if ((focusRacer.stuntSpinT || 0) > 0) {
+    ctx.translate(focusX, focusY - 30 * focusScale);
+    ctx.rotate((1 - focusRacer.stuntSpinT / 0.55) * Math.PI * 2);
+    ctx.translate(-focusX, -(focusY - 30 * focusScale));
+  }
   drawRacerKart(ctx, focusRacer, focusX, focusY, focusScale, timeMs, true);
+  ctx.restore();
 
   // Speed lines vignette during Turbo / Star Rush
   if (isBoosting) {
