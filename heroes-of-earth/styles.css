@@ -173,6 +173,8 @@ html, body {
   border-bottom: 1px solid var(--panel-border-dim);
   backdrop-filter: blur(6px);
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
   scrollbar-width: none;
 }
 .resource-bar::-webkit-scrollbar { display: none; }
@@ -285,6 +287,7 @@ html, body {
 }
 
 .active-hero-card {
+  order: 1;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -341,12 +344,45 @@ html, body {
   transition: width 0.2s ease;
 }
 
+.bottom-primary-row {
+  display: contents;
+}
+
+.primary-actions {
+  order: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .action-group {
+  order: 2;
   display: flex;
   align-items: center;
   gap: 6px;
   margin-left: auto;
   flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  scrollbar-width: none;
+}
+.action-group::-webkit-scrollbar { display: none; }
+
+.btn-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
 }
 
 .hud-btn {
@@ -1412,11 +1448,17 @@ html, body {
   .trade-columns { grid-template-columns: 1fr; }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 900px) {
+  .resource-bar {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 680px) {
   :root {
     --bar-h: 44px;
     --res-h: 36px;
-    --bottom-h: 68px;
+    --bottom-h: 102px;
   }
   .bar-title { display: none; }
   #homeLink { font-size: 12px; padding: 6px 10px; min-height: 32px; }
@@ -1430,14 +1472,51 @@ html, body {
   .res-chip { padding: 3px 7px; font-size: 12px; }
   .res-player-badge { display: none; }
   #minimapCanvas { width: 120px; height: 120px; }
-  .active-hero-card { min-width: 112px; max-width: 145px; padding: 3px 6px 3px 4px; }
+  .bottom-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 6px calc(8px + var(--safe-right)) calc(6px + var(--safe-bottom)) calc(8px + var(--safe-left));
+  }
+  .bottom-primary-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+  }
+  .active-hero-card {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    padding: 3px 7px 3px 4px;
+  }
   .active-hero-card canvas { width: 38px; height: 38px; }
   .hero-name { font-size: 12px; }
-  .hud-btn { min-width: 40px; min-height: 42px; padding: 0 9px; font-size: 12px; }
+  .hero-subline { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .primary-actions {
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .action-group {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-start;
+    gap: 5px;
+  }
+  .action-group .hud-btn {
+    flex: 1 0 42px;
+    min-width: 40px;
+    min-height: 38px;
+    padding: 0 6px;
+    font-size: 14px;
+  }
+  .hud-btn { min-width: 40px; min-height: 40px; padding: 0 9px; font-size: 12px; }
   .hud-btn .btn-label { display: none; }
   .hud-btn.btn-end-turn .btn-label,
   .hud-btn.btn-move .btn-label { display: inline; }
-  .hud-btn.btn-end-turn { padding: 0 11px; font-size: 12px; }
+  .hud-btn.btn-end-turn { padding: 0 11px; font-size: 12px; min-height: 40px; }
+  .hud-btn.btn-move { padding: 0 10px; font-size: 12px; min-height: 40px; }
   .army-grid { grid-template-columns: repeat(3, 1fr); }
   .stat-grid { grid-template-columns: repeat(2, 1fr); }
   .garrison-strip { grid-template-columns: repeat(3, 1fr); }
@@ -1454,7 +1533,16 @@ html, body {
   #homeLink { min-height: 28px; padding: 4px 10px; font-size: 11.5px; }
   .langToggle button { padding: 3px 8px; font-size: 11px; }
   .icon-pill { width: 30px; height: 28px; font-size: 13px; }
+  .bottom-bar {
+    flex-direction: row;
+    align-items: center;
+    padding: 6px calc(10px + var(--safe-right)) calc(6px + var(--safe-bottom)) calc(10px + var(--safe-left));
+  }
+  .bottom-primary-row { display: contents; }
+  .active-hero-card { flex: 0 1 auto; min-width: 112px; max-width: 185px; }
   .active-hero-card canvas { width: 34px; height: 34px; }
+  .action-group { width: auto; margin-left: auto; }
+  .action-group .hud-btn { flex: 0 0 auto; min-height: 38px; padding: 0 9px; }
   .hud-btn { min-height: 38px; padding: 0 10px; font-size: 11.5px; }
   #minimapCanvas { width: 108px; height: 108px; }
   .modal-card { max-height: calc(100dvh - 46px); }

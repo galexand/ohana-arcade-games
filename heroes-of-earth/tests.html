@@ -45,7 +45,7 @@ import { SKILLS } from './js/data/skills.js';
 import { ARTIFACTS } from './js/data/artifacts.js';
 import { BUILDINGS } from './js/data/buildings.js';
 import { SCENARIOS, TERRAINS, generateScenarioMap } from './js/data/maps.js';
-import { TEXT } from './js/i18n.js';
+import { TEXT, getLang, setLang } from './js/i18n.js';
 import {
   createSkirmishGame,
   getPlayerDailyIncome,
@@ -119,6 +119,7 @@ import {
 } from './js/engine/campaign.js';
 import { renderCeremonyCanvas } from './js/render/ceremony.js';
 import { getCombatResultSummary } from './js/ui/combatModal.js';
+import { renderHud } from './js/ui/hud.js';
 
 const results = [];
 let passed = 0;
@@ -751,6 +752,61 @@ assert('Campaign', 'Mission 4 unites Lilo and Stitch (2 allied heroes)',
   assert('Combat UI', 'Human attacks and loses -> Defeat message naming lost human hero',
     s4.outcome === 'defeat' && s4.showXp === false && s4.subtitle.includes(TEXT.en[`hero_${humanHero.defId}`]),
     `title=${s4.title} sub=${s4.subtitle}`);
+}
+
+// iPhone 375px portrait bottom HUD layout test (Romanian worst-case: Move + End Turn + Dig + 2 castles)
+{
+  const prevLang = getLang();
+  setLang('ro');
+  const mState = createSkirmishGame({ scenarioId: 'battle_for_earth', seed: 77 });
+  const mHero = mState.heroes[0];
+  mHero.pendingPath = [{ x: mHero.x + 1, y: mHero.y, turnIndex: 0 }];
+  mState.map.castles[0].owner = 0;
+  mState.map.castles[1].owner = 0;
+  mState.map.totalObelisks = 4;
+
+  const tmpRes = document.createElement('div');
+  const tmpBottom = document.createElement('div');
+  tmpBottom.className = 'bottom-bar';
+  tmpBottom.style.cssText = 'position:fixed;left:0;right:auto;width:375px;bottom:0;display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:6px 8px;';
+  const tmpMap = document.createElement('div');
+  document.body.appendChild(tmpRes);
+  document.body.appendChild(tmpBottom);
+  document.body.appendChild(tmpMap);
+
+  renderHud(mState, { resourceBar: tmpRes, bottomBar: tmpBottom, minimapContainer: tmpMap }, {});
+  // Simulate mobile portrait rules explicitly since headless Chrome min width is >=500px
+  const primRow = tmpBottom.querySelector('.bottom-primary-row');
+  const heroCard = tmpBottom.querySelector('.active-hero-card');
+  const actGrp = tmpBottom.querySelector('.action-group');
+  if (primRow) primRow.style.cssText = 'display:flex;align-items:center;gap:6px;width:100%;min-width:0;';
+  if (heroCard) heroCard.style.cssText = 'flex:1;min-width:0;max-width:none;padding:3px 7px 3px 4px;';
+  if (actGrp) actGrp.style.cssText = 'margin-left:0;width:100%;justify-content:flex-start;gap:5px;display:flex;overflow-x:auto;';
+  tmpBottom.querySelectorAll('.action-group .hud-btn').forEach(b => {
+    b.style.cssText = 'flex:1 0 42px;min-width:40px;min-height:38px;padding:0 6px;';
+    const lbl = b.querySelector('.btn-label');
+    if (lbl) lbl.style.display = 'none';
+  });
+  tmpBottom.querySelectorAll('.primary-actions .hud-btn').forEach(b => {
+    b.style.cssText = 'padding:0 10px;font-size:12px;min-height:40px;';
+  });
+
+  const barRect = tmpBottom.getBoundingClientRect();
+  const endBtn = tmpBottom.querySelector('#hudEndTurnBtn');
+  const endRect = endBtn.getBoundingClientRect();
+  const utilIds = ['#hudCycleHeroBtn', '#hudCastleBtn', '#hudHeroSheetBtn', '#hudDigBtn', '#hudSaveBtn', '#hudMapToggleBtn'];
+  const allUtilFit = utilIds.every(sel => {
+    const el = tmpBottom.querySelector(sel);
+    return el && el.getBoundingClientRect().right <= barRect.right + 1;
+  });
+  assert('Mobile HUD', '375px iPhone portrait fits End Turn (RO) + Move + all 6 utility buttons',
+    endRect.right <= barRect.right + 1 && allUtilFit && tmpBottom.querySelector('.btn-badge')?.textContent === '2',
+    `endRight=${Math.round(endRect.right)} barRight=${Math.round(barRect.right)} allUtilFit=${allUtilFit}`);
+
+  tmpRes.remove();
+  tmpBottom.remove();
+  tmpMap.remove();
+  setLang(prevLang);
 }
 
 // Victory Ceremony Visual Preview

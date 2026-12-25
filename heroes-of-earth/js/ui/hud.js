@@ -43,30 +43,38 @@ export function renderHud(state, els, callbacks) {
 
   els.bottomBar.classList.remove('hidden');
   els.bottomBar.innerHTML = `
-    <div class="active-hero-card" id="hudHeroCard" title="${t('heroSheet')}">
-      <canvas width="64" height="64" id="hudHeroPortrait"></canvas>
-      <div class="hero-meta">
-        <div class="hero-name">${hero ? t(`hero_${hero.defId}`) : t('fac_' + player.factionId)}</div>
-        <div class="hero-subline">
-          ${hero ? `${t('levelLabel', { n: hero.level })} · ${hero.movePoints}/${maxMove}` : ''}
+    <div class="bottom-primary-row">
+      <div class="active-hero-card" id="hudHeroCard" title="${t('heroSheet')}">
+        <canvas width="64" height="64" id="hudHeroPortrait"></canvas>
+        <div class="hero-meta">
+          <div class="hero-name">${hero ? t(`hero_${hero.defId}`) : t('fac_' + player.factionId)}</div>
+          <div class="hero-subline">
+            ${hero ? `${t('levelLabel', { n: hero.level })} · ${hero.movePoints}/${maxMove}` : ''}
+          </div>
+          <div class="move-bar-track">
+            <div class="move-bar-fill" style="width:${movePct}%"></div>
+          </div>
         </div>
-        <div class="move-bar-track">
-          <div class="move-bar-fill" style="width:${movePct}%"></div>
-        </div>
+      </div>
+
+      <div class="primary-actions">
+        ${hasPath ? `
+          <button type="button" class="hud-btn btn-move" id="hudMoveBtn">
+            <span>▶</span><span class="btn-label">${t('moveBtn')}</span>
+          </button>
+        ` : ''}
+        <button type="button" class="hud-btn btn-end-turn" id="hudEndTurnBtn">
+          <span>⏳</span><span class="btn-label">${t('endTurn')}</span>
+        </button>
       </div>
     </div>
 
     <div class="action-group">
-      ${hasPath ? `
-        <button type="button" class="hud-btn btn-move" id="hudMoveBtn">
-          <span>▶</span><span class="btn-label">${t('moveBtn')}</span>
-        </button>
-      ` : ''}
       <button type="button" class="hud-btn" id="hudCycleHeroBtn" title="${t('cycleHero')}" ${heroCount === 0 ? 'disabled' : ''}>
         <span>🧭</span><span class="btn-label">${t('cycleHero')}</span>
       </button>
       <button type="button" class="hud-btn btn-accent" id="hudCastleBtn" title="${t('castleBtn')}" ${castleCount === 0 ? 'disabled' : ''}>
-        <span>🏰</span><span class="btn-label">${t('castleBtn')}${castleCount > 1 ? ` (${castleCount})` : ''}</span>
+        <span>🏰</span><span class="btn-label">${t('castleBtn')}</span>${castleCount > 1 ? `<span class="btn-badge">${castleCount}</span>` : ''}
       </button>
       <button type="button" class="hud-btn" id="hudHeroSheetBtn" title="${t('heroSheet')}" ${!hero ? 'disabled' : ''}>
         <span>🛡️</span><span class="btn-label">${t('heroSheet')}</span>
@@ -81,9 +89,6 @@ export function renderHud(state, els, callbacks) {
       </button>
       <button type="button" class="hud-btn" id="hudMapToggleBtn" title="${t('minimap')}">
         <span>🗺️</span><span class="btn-label">${t('minimap')}</span>
-      </button>
-      <button type="button" class="hud-btn btn-end-turn" id="hudEndTurnBtn">
-        <span>⏳</span><span class="btn-label">${t('endTurn')}</span>
       </button>
     </div>
   `;
