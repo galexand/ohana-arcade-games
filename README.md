@@ -26,7 +26,7 @@ drop a new `.html` file in the folder and add one entry to the `GAMES` array in 
 | **Super Roll** | `super-roll/index.html` | Ground-up modular momentum rolling-ball platformer: 4 hero skins, 20 worlds with downhill slopes, Bounce Springs, Turbo Pads, Moving & Crumble platforms, Double-Jump, Spin-Dash & Golden Ring combos |
 | **Shopping with Coco** | `shopping-with-coco/index.html` | Ground-up modular 2.5D isometric hypermarket: play Bunicul, Coco, or Stitch across 10 evolving Lidl & Kaufland stores with A* tap-to-walk, cart inertia & sprint, NPC shoppers, wet-floor spills, Golden Flash Sales & animated conveyor checkout |
 | **Shopping with Coco 3D** | `shopping-with-coco-3d/index.html` | Ground-up modular behind-the-cart 3D hypermarket quest: play Bunicul, Coco, or Stitch across 10 branching Lidl & Kaufland levels with Golden Promo deals, streaks, barcode laser checkout & 3-star progress |
-| **Whack Hämsterviel** | `v1/whack-hamsterviel.html` | Whack-a-mole: bonk Hämsterviel with your finger, spare the friends, beat the clock |
+| **Whack Hämsterviel** | `whack-hamsterviel/index.html` | Ground-up modular beach whack-a-mole with Hammerface (033): Armored Helmet (2-hit), Golden (3×), Freeze Hibiscus (3.5s), Shockwave Bot, 10-combo FEVER 2×, Ohana Bonus, Classic 45s & Survival ♥♥♥ |
 
 ---
 

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <title>Whack Hämsterviel — Ohana Arcade</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="game" aria-label="Whack Hämsterviel game board"></canvas>
+
+  <!-- In-game HUD -->
+  <header id="hud" class="hud" hidden>
+    <div class="hud-left">
+      <div class="hud-pill">
+        <span class="hud-label" data-i18n="score">Score</span>
+        <strong id="hudScore" class="hud-val">0</strong>
+      </div>
+      <div class="hud-pill">
+        <span id="hudTimeLabel" class="hud-label" data-i18n="time">Time</span>
+        <strong id="hudTimeVal" class="hud-val">45s</strong>
+      </div>
+      <div id="hudComboWrap" class="hud-pill combo" hidden>
+        <span class="hud-label" data-i18n="combo">Combo</span>
+        <strong id="hudCombo" class="hud-val">2×</strong>
+      </div>
+    </div>
+
+    <div class="hud-center">
+      <div class="fever-bar" aria-label="Fever meter">
+        <div id="feverFill" class="fever-fill"></div>
+      </div>
+      <span id="hudStatusPill" class="status-pill" hidden>FEVER ×2</span>
+    </div>
+
+    <div class="hud-right">
+      <button id="muteBtn" class="icon-btn" type="button" aria-label="Toggle sound">🔊</button>
+      <button id="langBtnHud" class="icon-btn lang-btn" type="button">RO</button>
+      <button id="pauseBtn" class="icon-btn" type="button" aria-label="Pause">⏸</button>
+    </div>
+  </header>
+
+  <!-- Title Overlay -->
+  <section id="titleOverlay" class="overlay">
+    <div class="card title-card">
+      <div class="card-top">
+        <a class="back-link" href="../index.html">← <span data-i18n="backHub">Ohana Arcade</span></a>
+        <div class="badge-row">
+          <span id="bestBadge" class="record-badge">Best: 0</span>
+          <span id="endlessBadge" class="record-badge secondary">Survival: 0</span>
+          <button id="langBtnTitle" class="mini-btn" type="button">RO</button>
+        </div>
+      </div>
+
+      <h1 class="title-heading">
+        <span class="title-emoji" aria-hidden="true">🔨</span>
+        <span class="title-text" data-i18n="title">Whack Hämsterviel</span>
+      </h1>
+      <p class="subtitle" data-i18n="subtitle">Bonk the villains. Spare the Ohana!</p>
+
+      <div class="mode-grid">
+        <button id="modeClassicBtn" class="mode-btn active" type="button">
+          <strong data-i18n="modeClassic">Classic 45s</strong>
+          <small data-i18n="modeClassicDesc">Timed arcade blitz with Fever 2× &amp; Ohana Bonus</small>
+        </button>
+        <button id="modeSurvivalBtn" class="mode-btn" type="button">
+          <strong data-i18n="modeSurvival">Survival ♥♥♥</strong>
+          <small data-i18n="modeSurvivalDesc">Endless escalation — miss a friend or lose a villain, lose a heart</small>
+        </button>
+      </div>
+
+      <button id="playBtn" class="cta-btn" type="button" data-i18n="play">Play</button>
+
+      <div class="legend">
+        <span class="legend-chip bad">🐹 <span data-i18n="legH">Hämsterviel (+10)</span></span>
+        <span class="legend-chip steel">🪖 <span data-i18n="legA">Helmet (2 Hits, +25)</span></span>
+        <span class="legend-chip gold">👑 <span data-i18n="legG">Golden (3× Points)</span></span>
+        <span class="legend-chip ice">❄️ <span data-i18n="legF">Freeze Flower (3.5s)</span></span>
+        <span class="legend-chip shock">⚡ <span data-i18n="legB">Shockwave Bot (Clear All)</span></span>
+        <span class="legend-chip friend">🌺 <span data-i18n="legFriend">Friends (Do NOT bonk!)</span></span>
+      </div>
+
+      <p class="keys-hint" data-i18n="keysHint">Tap / Click or keys QWE · ASD · ZXC / 1–9 · P Pause · M Mute</p>
+    </div>
+  </section>
+
+  <!-- Pause Overlay -->
+  <section id="pauseOverlay" class="overlay" hidden>
+    <div class="card compact-card">
+      <h2 data-i18n="pausedTitle">Paused</h2>
+      <p class="subtitle" data-i18n="pausedSub">Take a breather on the beach.</p>
+      <div class="btn-stack">
+        <button id="resumeBtn" class="cta-btn" type="button" data-i18n="resume">Resume</button>
+        <button id="restartPauseBtn" class="sec-btn" type="button" data-i18n="restart">Restart</button>
+        <button id="menuPauseBtn" class="sec-btn" type="button" data-i18n="menu">Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Game Over Overlay -->
+  <section id="overOverlay" class="overlay" hidden>
+    <div class="card compact-card">
+      <h2 id="overTitle">Time's Up!</h2>
+      <div id="overBadges" class="over-badges"></div>
+      <div id="overStats" class="stats-grid"></div>
+      <div class="btn-stack">
+        <button id="playAgainBtn" class="cta-btn" type="button" data-i18n="playAgain">Play Again</button>
+        <button id="menuOverBtn" class="sec-btn" type="button" data-i18n="menu">Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
