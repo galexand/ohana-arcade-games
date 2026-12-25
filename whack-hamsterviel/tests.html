@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Whack Hämsterviel — Engine Tests</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; }
+    .pass { color: #4ade80; }
+    .fail { color: #f87171; }
+    pre { background: #1e293b; padding: 14px; border-radius: 10px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <h1 id="summary">Running tests…</h1>
+  <pre id="out"></pre>
+  <script type="module">
+    import {
+      GAME_TIME,
+      SURVIVAL_HEARTS,
+      FREEZE_DURATION,
+      FEVER_THRESHOLD,
+      OHANA_BONUS,
+      OCCUPANTS,
+      createWorld,
+      layoutHoles,
+      setHoleOccupant,
+      whackHole,
+      whackAt,
+      stepWorld,
+    } from './js/engine/world.js';
+    import { BEST_KEY, loadBest, saveBest } from './js/storage.js';
+    import { STRINGS } from './js/i18n.js';
+
+    const tests = [];
+    function test(name, fn) { tests.push({ name, fn }); }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Assertion failed'); }
+    function raise(world, idx, type, rise = 1.0) {
+      const h = setHoleOccupant(world, idx, type, 2.5);
+      h.state = 'up';
+      h.rise = rise;
+      return h;
+    }
+
+    test('1. layoutHoles returns 9 well-spaced holes on desktop and mobile', () => {
+      const d = layoutHoles(1280, 720);
+      const m = layoutHoles(390, 844);
+      assert(d.length === 9 && m.length === 9, 'Expected 9 holes');
+      for (const lay of [...d, ...m]) {
+        assert(lay.x > 0 && lay.y > 0 && lay.rx >= 40, 'Invalid hole dimensions');
+      }
+      assert(d[0].x < d[1].x && d[1].x < d[2].x, 'Columns ordered left to right');
+      assert(d[0].y < d[3].y && d[3].y < d[6].y, 'Rows ordered top to bottom');
+    });
+
+    test('2. Standard Hämsterviel whack awards +10, increments bonked & combo', () => {
+      const w = createWorld({ mode: 'classic', seed: 1 });
+      raise(w, 4, OCCUPANTS.HAMSTER);
+      const res = whackHole(w, 4);
+      assert(res.hit && res.outcome === 'bonked', 'Expected bonked outcome');
+      assert(w.score === 10 && w.bonked === 1 && w.combo === 1, 'Expected score 10, bonked 1, combo 1');
+      assert(w.holes[4].state === 'bonked', 'Hole should enter bonked state');
+    });
+
+    test('3. Armored Helmet Hämsterviel takes 2 hits (crack then KO +25)', () => {
+      const w = createWorld({ mode: 'classic', seed: 2 });
+      raise(w, 1, OCCUPANTS.ARMORED);
+      const hit1 = whackHole(w, 1);
+      assert(hit1.outcome === 'cracked', 'First hit should crack helmet');
+      assert(w.holes[1].hp === 1 && w.holes[1].armorCracked, 'Helmet should be cracked with 1 HP');
+      assert(w.score === 0 && w.bonked === 0, 'No KO points until second hit');
+      const hit2 = whackHole(w, 1);
+      assert(hit2.outcome === 'bonked', 'Second hit should KO');
+      assert(w.score === 25 && w.bonked === 1, 'Expected +25 on armored KO');
+    });
+
+    test('4. Golden Hämsterviel awards 3x (+30) and increments goldenHit', () => {
+      const w = createWorld({ mode: 'classic', seed: 3 });
+      raise(w, 2, OCCUPANTS.GOLDEN);
+      const res = whackHole(w, 2);
+      assert(res.outcome === 'bonked' && w.score === 30 && w.goldenHit === 1, 'Expected 30 pts golden KO');
+    });
+
+    test('5. Freeze Hibiscus pauses Classic clock for 3.5s', () => {
+      const w = createWorld({ mode: 'classic', seed: 4 });
+      raise(w, 5, OCCUPANTS.FREEZE);
+      const res = whackHole(w, 5);
+      assert(res.outcome === 'freeze', 'Expected freeze outcome');
+      assert(Math.abs(w.freezeTimer - FREEZE_DURATION) < 0.001, 'Freeze timer mismatch');
+      const tBefore = w.timeLeft;
+      for (let i = 0; i < 40; i++) stepWorld(w, 0.05);
+      assert(Math.abs(w.timeLeft - tBefore) < 0.001, 'Clock must stay frozen while freezeTimer > 0');
+      assert(w.freezeTimer < FREEZE_DURATION - 1.5, 'Freeze timer must tick down');
+    });
+
+    test('6. Shockwave Bot clears active villains while sparing friends', () => {
+      const w = createWorld({ mode: 'classic', seed: 5 });
+      raise(w, 0, OCCUPANTS.HAMSTER);
+      raise(w, 2, OCCUPANTS.GOLDEN);
+      raise(w, 3, OCCUPANTS.STITCH);
+      raise(w, 4, OCCUPANTS.BOT);
+      raise(w, 6, OCCUPANTS.LILO);
+      raise(w, 7, OCCUPANTS.ANGEL);
+      const res = whackHole(w, 4);
+      assert(res.outcome === 'shockwave' && res.cleared === 2, 'Expected 2 villains cleared');
+      assert(w.friendsHit === 0, 'Friends must be spared by Shockwave Bot');
+      assert(w.holes[3].state === 'up' && w.holes[6].state === 'up' && w.holes[7].state === 'up', 'Friends remain standing');
+      assert(w.score >= 10 + 30 + 15, 'Score should include villains + bot bonus');
+    });
+
+    test('7. Hitting Stitch/Lilo/Angel deducts -5 pts, -2s Classic, and breaks combo', () => {
+      const w = createWorld({ mode: 'classic', seed: 6 });
+      raise(w, 0, OCCUPANTS.HAMSTER);
+      whackHole(w, 0);
+      raise(w, 3, OCCUPANTS.STITCH);
+      const tBefore = w.timeLeft;
+      const res = whackHole(w, 3);
+      assert(res.outcome === 'friend', 'Expected friend penalty');
+      assert(w.score === 5 && w.combo === 0 && w.friendsHit === 1, 'Expected score 5, combo 0, friendsHit 1');
+      assert(Math.abs((tBefore - w.timeLeft) - 2) < 0.001, 'Expected -2s penalty');
+    });
+
+    test('8. 10-combo triggers FEVER 2x mode doubling points', () => {
+      const w = createWorld({ mode: 'classic', seed: 7 });
+      for (let i = 0; i < FEVER_THRESHOLD; i++) {
+        raise(w, i % 9, OCCUPANTS.HAMSTER);
+        whackHole(w, i % 9);
+      }
+      assert(w.feverActive && w.feverTimer > 5.0, 'Fever mode should activate at 10 combo');
+      const before = w.score;
+      raise(w, 0, OCCUPANTS.HAMSTER);
+      whackHole(w, 0);
+      assert(w.score - before === 20, 'Hits during Fever must score 2x (+20)');
+    });
+
+    test('9. Classic end awards Ohana Bonus (+100) only when friendsHit === 0 and bonked > 0', () => {
+      const wClean = createWorld({ mode: 'classic', seed: 8 });
+      raise(wClean, 0, OCCUPANTS.HAMSTER);
+      whackHole(wClean, 0);
+      const beforeEnd = wClean.score;
+      wClean.timeLeft = 0.01;
+      stepWorld(wClean, 0.05);
+      assert(wClean.phase === 'over', 'Expected game over');
+      assert(wClean.ohanaBonusAwarded && wClean.score === beforeEnd + OHANA_BONUS, 'Clean run must earn +100 Ohana bonus');
+
+      const wDirty = createWorld({ mode: 'classic', seed: 9 });
+      raise(wDirty, 0, OCCUPANTS.STITCH);
+      whackHole(wDirty, 0);
+      wDirty.timeLeft = 0.01;
+      stepWorld(wDirty, 0.05);
+      assert(!wDirty.ohanaBonusAwarded, 'Hitting a friend must forfeit Ohana bonus');
+    });
+
+    test('10. Survival mode loses hearts on escaped villains and ends at 0 hearts', () => {
+      const w = createWorld({ mode: 'survival', seed: 10 });
+      assert(w.hearts === SURVIVAL_HEARTS, 'Expected 3 starting hearts');
+      for (let k = 0; k < SURVIVAL_HEARTS; k++) {
+        const h = setHoleOccupant(w, k, OCCUPANTS.HAMSTER, 0.05);
+        h.state = 'sinking';
+        h.rise = 0.05;
+        stepWorld(w, 0.05);
+      }
+      assert(w.hearts === 0 && w.phase === 'over', 'Survival should end when all hearts are lost');
+      assert(w.escapedVillains === SURVIVAL_HEARTS, 'Expected escapedVillains to equal lost hearts');
+    });
+
+    test('11. whackAt accurately hits burrow center and misses outside', () => {
+      const w = createWorld({ mode: 'classic', seed: 11, viewW: 960, viewH: 640 });
+      raise(w, 4, OCCUPANTS.HAMSTER);
+      const lay = w.layout[4];
+      const hit = whackAt(w, lay.x, lay.y - 24);
+      assert(hit.hit && hit.outcome === 'bonked', 'Center tap should bonk occupant');
+      const miss = whackAt(w, 2, 2);
+      assert(!miss.hit && miss.reason === 'outside', 'Corner tap should be outside');
+    });
+
+    test('12. Storage preserves whackHamBest key and EN/RO i18n keys match exactly', () => {
+      const prev = localStorage.getItem(BEST_KEY);
+      localStorage.setItem(BEST_KEY, '123');
+      assert(loadBest() === 123, 'loadBest must read whackHamBest');
+      assert(saveBest(80) === 123, 'saveBest must not overwrite higher best');
+      assert(saveBest(250) === 250 && localStorage.getItem(BEST_KEY) === '250', 'saveBest must update whackHamBest');
+      if (prev === null) localStorage.removeItem(BEST_KEY); else localStorage.setItem(BEST_KEY, prev);
+
+      const enKeys = Object.keys(STRINGS.en).sort();
+      const roKeys = Object.keys(STRINGS.ro).sort();
+      assert(JSON.stringify(enKeys) === JSON.stringify(roKeys), 'EN and RO keys must match');
+    });
+
+    const out = document.getElementById('out');
+    const summary = document.getElementById('summary');
+    let passed = 0;
+    const lines = [];
+    for (const tc of tests) {
+      try {
+        tc.fn();
+        passed++;
+        lines.push(`PASS: ${tc.name}`);
+      } catch (err) {
+        lines.push(`FAIL: ${tc.name} — ${err.message}`);
+      }
+    }
+    const allOk = passed === tests.length;
+    summary.textContent = allOk ? `ALL ${passed}/${tests.length} TESTS PASSED` : `${passed}/${tests.length} TESTS PASSED`;
+    summary.className = allOk ? 'pass' : 'fail';
+    out.textContent = lines.join('\n');
+    document.title = summary.textContent;
+  </script>
+</body>
+</html>
