@@ -148,31 +148,32 @@ export function buildWorld(worldIdx) {
       addGemLine(c + 4, floorRow - 7, 4, 'purple');
       addPickup(c + 7, floorRow - 7, 'sugar');
 
-      // Secret wall vault on ground!
-      grid[floorRow - 2][c + 5] = TILES.SOLID;
-      grid[floorRow - 3][c + 5] = TILES.SOLID;
+      // Enclosed secret wall vault on ground!
+      fillRect(grid, c + 4, floorRow - 3, 5, 1, TILES.SOLID);
+      grid[floorRow - 2][c + 8] = TILES.SOLID;
+      grid[floorRow - 1][c + 8] = TILES.SOLID;
       grid[floorRow - 1][c + 4] = TILES.SECRET;
       grid[floorRow - 2][c + 4] = TILES.SECRET;
-      addGemLine(c + 6, floorRow - 1, 3, 'gold');
-      enemySpawns.push({ type: meta.enemyPool[1] || 'turtle', c: c + 7, r: floorRow - 2 });
+      addGemLine(c + 5, floorRow - 1, 3, 'gold');
+      enemySpawns.push({ type: meta.enemyPool[1] || 'turtle', c: c + 9, r: floorRow - 2 });
       c += 11;
     } else if (kind === 2) {
-      // World Gimmick Lane: Conveyor / Ice / Speed Pad
+      // World Gimmick Lane: flush Conveyor / Ice / Speed Pad embedded in floorRow!
       if (worldIdx === 2) {
-        fillRect(grid, c, floorRow - 1, 7, 1, sec % 2 === 0 ? TILES.CONVEYOR_R : TILES.CONVEYOR_L);
-        grid[floorRow - 1][c + 7] = TILES.SPEED_PAD;
+        fillRect(grid, c, floorRow, 7, 1, sec % 2 === 0 ? TILES.CONVEYOR_R : TILES.CONVEYOR_L);
+        grid[floorRow][c + 7] = TILES.SPEED_PAD;
       } else if (worldIdx === 4) {
-        fillRect(grid, c, floorRow - 1, 8, 1, TILES.ICE);
+        fillRect(grid, c, floorRow, 8, 1, TILES.ICE);
       } else {
-        grid[floorRow - 1][c] = TILES.SPEED_PAD;
+        grid[floorRow][c] = TILES.SPEED_PAD;
         fillRect(grid, c + 1, floorRow - 4, 5, 1, TILES.ONEWAY);
         movingPlatforms.push({
           x: (c + 2) * TILE_SIZE, y: (floorRow - 7) * TILE_SIZE, w: TILE_SIZE * 3, h: 16,
           startX: (c + 2) * TILE_SIZE, endX: (c + 7) * TILE_SIZE, speed: 95, dir: 1,
         });
       }
-      grid[floorRow - 2][c + 2] = TILES.CRATE;
-      grid[floorRow - 2][c + 3] = TILES.CRATE;
+      grid[floorRow - 1][c + 2] = TILES.CRATE;
+      grid[floorRow - 1][c + 3] = TILES.CRATE;
       addPickup(c + 5, floorRow - 2, 'carrot');
       addGemLine(c + 2, floorRow - 5, 4, 'cyan');
       enemySpawns.push({ type: meta.enemyPool[sec % meta.enemyPool.length], c: c + 6, r: floorRow - 2 });
@@ -215,11 +216,12 @@ export function buildWorld(worldIdx) {
   const exitCol = cols - 4;
   grid[floorRow - 1][exitCol] = TILES.EXIT;
 
+  const bossH = meta.bossType === 'devanMecha' ? 96 : 78;
   const bossSpawn = {
     type: meta.bossType,
     hp: meta.bossHp,
     x: (bossAreaStart + 17) * TILE_SIZE,
-    y: (floorRow - 3) * TILE_SIZE,
+    y: floorRow * TILE_SIZE - bossH, // Grounded cleanly on arena floor!
     arenaLeft: bossAreaStart * TILE_SIZE,
     arenaRight: (cols - 1) * TILE_SIZE,
   };
@@ -254,11 +256,11 @@ export function buildGemRushArena() {
   fillRect(grid, 13, floorRow - 5, 10, 1, TILES.ONEWAY);
   fillRect(grid, 8, floorRow - 9, 6, 1, TILES.ONEWAY);
   fillRect(grid, 22, floorRow - 9, 6, 1, TILES.ONEWAY);
-  fillRect(grid, 14, floorRow - 1, 8, 1, TILES.CONVEYOR_R);
+  fillRect(grid, 14, floorRow, 8, 1, TILES.CONVEYOR_R);
   grid[floorRow - 1][3] = TILES.SPRING_UP;
   grid[floorRow - 1][cols - 4] = TILES.SPRING_UP;
-  grid[floorRow - 6][17] = TILES.SPEED_PAD;
-  grid[floorRow - 6][18] = TILES.SPEED_PAD;
+  grid[floorRow - 5][17] = TILES.SPEED_PAD;
+  grid[floorRow - 5][18] = TILES.SPEED_PAD;
 
   const rushNodes = [
     { c: 6, r: floorRow - 5 }, { c: 29, r: floorRow - 5 },

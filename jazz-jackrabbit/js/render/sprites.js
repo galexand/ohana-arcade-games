@@ -11,6 +11,8 @@ export function drawRabbitSprite(ctx, charId, cx, cy, size = 44, opts = {}) {
   const isMoving = Boolean(opts.isMoving);
   const isAir = Boolean(opts.isAir);
   const isStomping = Boolean(opts.isStomping);
+  const isDucking = Boolean(opts.isDucking);
+  const isSpecial = Boolean(opts.isSpecial);
   const isSugar = Boolean(opts.isSugar);
   const isHelicopter = Boolean(opts.isHelicopter);
   const weaponId = opts.weaponId || 'blaster';
@@ -18,10 +20,20 @@ export function drawRabbitSprite(ctx, charId, cx, cy, size = 44, opts = {}) {
   const frozen = Boolean(opts.frozen);
 
   const s = size * 0.46;
-  const bob = isMoving && !isAir ? Math.abs(Math.sin(animTime * 14)) * -3.5 : 0;
+  const bob = isMoving && !isAir && !isDucking ? Math.abs(Math.sin(animTime * 14)) * -3.5 : 0;
 
   ctx.save();
-  ctx.translate(cx, cy + bob);
+  ctx.translate(cx, cy + bob + (isDucking ? s * 0.24 : 0));
+
+  // Signature ground-special visual aura!
+  if (isSpecial) {
+    const specCol = charId === 'jazz' ? 'rgba(74,222,128,0.45)' : (charId === 'spaz' ? 'rgba(34,211,238,0.5)' : 'rgba(250,204,21,0.5)');
+    ctx.strokeStyle = specCol;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, s * 1.45, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   // Rainbow Sugar Rush aura
   if (isSugar) {
@@ -35,6 +47,9 @@ export function drawRabbitSprite(ctx, charId, cx, cy, size = 44, opts = {}) {
 
   ctx.scale(facing, 1);
   if (isStomping) ctx.scale(1.18, 0.78);
+  else if (isDucking) ctx.scale(1.14, 0.68);
+  else if (isSpecial && charId === 'lori') ctx.rotate(animTime * 22);
+  else if (isSpecial && charId === 'spaz') ctx.rotate(0.28);
 
   // Flowing bandana tail
   const tailWave = Math.sin(animTime * 12) * s * 0.14;
@@ -300,6 +315,82 @@ export function drawPickupSprite(ctx, pk, timeSec = 0) {
     ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.font = '14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(w.icon, 0, 1);
   }
+  ctx.restore();
+}
+
+export function drawPrincessEvaSprite(ctx, cx, cy, size = 46, opts = {}) {
+  const caged = Boolean(opts.caged);
+  const timeSec = opts.timeSec || 0;
+  const s = size * 0.44;
+  ctx.save();
+  ctx.translate(cx, cy + (caged ? 0 : Math.abs(Math.sin(timeSec * 5)) * -4));
+
+  // Royal gown
+  ctx.fillStyle = '#ec4899';
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.42, s * 0.12);
+  ctx.lineTo(s * 0.42, s * 0.12);
+  ctx.lineTo(s * 0.68, s * 0.96);
+  ctx.lineTo(-s * 0.68, s * 0.96);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#fbcfe8';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Mint-green rabbit ears
+  for (const [ex, tilt] of [[-0.22, -0.22], [0.22, 0.22]]) {
+    ctx.save();
+    ctx.translate(ex * s, -s * 0.56);
+    ctx.rotate(tilt);
+    ctx.fillStyle = '#6ee7b7';
+    ctx.beginPath(); ctx.ellipse(0, -s * 0.44, s * 0.16, s * 0.48, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fbcfe8';
+    ctx.beginPath(); ctx.ellipse(0, -s * 0.42, s * 0.08, s * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // Head
+  ctx.fillStyle = '#6ee7b7';
+  ctx.beginPath(); ctx.ellipse(0, -s * 0.26, s * 0.42, s * 0.38, 0, 0, Math.PI * 2); ctx.fill();
+  // Eyes & smile
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath(); ctx.arc(-s * 0.14, -s * 0.28, s * 0.065, 0, Math.PI * 2); ctx.arc(s * 0.14, -s * 0.28, s * 0.065, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ec4899';
+  ctx.beginPath(); ctx.arc(0, -s * 0.18, s * 0.06, 0, Math.PI * 2); ctx.fill();
+
+  // Golden crown
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.24, -s * 0.58);
+  ctx.lineTo(-s * 0.28, -s * 0.88);
+  ctx.lineTo(-s * 0.08, -s * 0.72);
+  ctx.lineTo(0, -s * 0.94);
+  ctx.lineTo(s * 0.08, -s * 0.72);
+  ctx.lineTo(s * 0.28, -s * 0.88);
+  ctx.lineTo(s * 0.24, -s * 0.58);
+  ctx.closePath();
+  ctx.fill();
+
+  // Holographic laser cage bars while Devan still lives!
+  if (caged) {
+    ctx.strokeStyle = `rgba(248, 113, 113, ${(0.7 + Math.sin(timeSec * 12) * 0.25).toFixed(2)})`;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(-s * 0.85, -s * 1.12, s * 1.7, s * 2.18);
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * s * 0.32, -s * 1.12);
+      ctx.lineTo(i * s * 0.32, s * 1.06);
+      ctx.stroke();
+    }
+  } else {
+    // Floating rescue hearts!
+    ctx.font = '14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('💖', -s * 0.5, -s * 1.05 - Math.abs(Math.sin(timeSec * 4)) * 6);
+    ctx.fillText('💖', s * 0.52, -s * 1.12 - Math.abs(Math.cos(timeSec * 4)) * 6);
+  }
+
   ctx.restore();
 }
 

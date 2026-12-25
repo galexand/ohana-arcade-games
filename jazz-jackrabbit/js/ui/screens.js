@@ -3,7 +3,8 @@
 import { t } from '../i18n.js';
 import { CHARACTERS } from '../data/characters.js';
 import { WORLDS } from '../data/levels.js';
-import { renderMiniRabbitCanvas } from '../render/sprites.js';
+import { renderMiniRabbitCanvas, drawPrincessEvaSprite } from '../render/sprites.js';
+import { drawWorldBackground } from '../render/backgrounds.js';
 
 export function renderTitleScreen(container, { onPickMode, onLeaderboard }) {
   container.classList.remove('hidden');
@@ -49,6 +50,12 @@ export function renderTitleScreen(container, { onPickMode, onLeaderboard }) {
   `;
 
   container.querySelectorAll('canvas[data-rab]').forEach(c => renderMiniRabbitCanvas(c, c.dataset.rab));
+  container.querySelectorAll('canvas[data-wbg]').forEach(c => {
+    const w = WORLDS[Number(c.dataset.wbg)];
+    if (!w) return;
+    const bctx = c.getContext('2d');
+    drawWorldBackground(bctx, w, 120, c.width, c.height, 0.5);
+  });
   container.querySelectorAll('[data-mode]').forEach(btn => btn.addEventListener('click', () => onPickMode(btn.dataset.mode)));
   container.querySelector('#btnLeaderboard')?.addEventListener('click', onLeaderboard);
 }
@@ -97,6 +104,7 @@ export function renderSelectScreen(container, sel, unlocked, stars, { onUpdate, 
               const st = stars[i] || 0;
               return `
                 <button type="button" class="world-card ${sel.worldIdx === i ? 'selected' : ''}" data-world="${i}" ${open ? '' : 'disabled'}>
+                  <canvas width="180" height="54" data-wbg="${i}" style="width:100%;height:48px;border-radius:8px;display:block;margin-bottom:4px;"></canvas>
                   <strong>${open ? '' : '🔒 '}${i + 1}. ${t(`world_${w.id}`)}</strong>
                   <small>${t(`boss_${w.bossType}`)}</small>
                   <small>${st > 0 ? '⭐'.repeat(st) : (open ? '—' : 'Locked')}</small>
@@ -115,6 +123,12 @@ export function renderSelectScreen(container, sel, unlocked, stars, { onUpdate, 
   `;
 
   container.querySelectorAll('canvas[data-rab]').forEach(c => renderMiniRabbitCanvas(c, c.dataset.rab));
+  container.querySelectorAll('canvas[data-wbg]').forEach(c => {
+    const w = WORLDS[Number(c.dataset.wbg)];
+    if (!w) return;
+    const bctx = c.getContext('2d');
+    drawWorldBackground(bctx, w, 120, c.width, c.height, 0.5);
+  });
   container.querySelectorAll('[data-p1]').forEach(b => b.addEventListener('click', () => onUpdate({ p1Char: b.dataset.p1 })));
   container.querySelectorAll('[data-p2]').forEach(b => b.addEventListener('click', () => onUpdate({ p2Char: b.dataset.p2 })));
   container.querySelectorAll('[data-world]').forEach(b => b.addEventListener('click', () => {
@@ -146,6 +160,7 @@ export function showEndModal(overlay, info, { onNext, onRetry, onMenu, onSaveSco
   overlay.innerHTML = `
     <div class="modal-card">
       <h2>${info.title}</h2>
+      ${info.showEva ? `<canvas id="evaVictoryCv" width="90" height="90" style="display:block;margin:0 auto 4px;"></canvas>` : ''}
       <p>${info.subtitle || ''}</p>
       ${info.stars ? `<p style="font-size:24px">${'⭐'.repeat(info.stars)}</p>` : ''}
       <p><strong>${t('scoreLabel')}:</strong> ${info.score} · <strong>${t('gemsLabel')}:</strong> ${info.gems}</p>
@@ -160,6 +175,10 @@ export function showEndModal(overlay, info, { onNext, onRetry, onMenu, onSaveSco
       </div>
     </div>
   `;
+  const evaCv = overlay.querySelector('#evaVictoryCv');
+  if (evaCv) {
+    drawPrincessEvaSprite(evaCv.getContext('2d'), 45, 50, 74, { caged: false, timeSec: 0.4 });
+  }
   overlay.querySelector('#mSaveScore')?.addEventListener('click', () => {
     const name = overlay.querySelector('#lbNameInput')?.value.trim() || 'Player';
     onSaveScore?.(name);

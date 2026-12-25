@@ -17,12 +17,14 @@ export function drawWorldBackground(ctx, meta, camX, viewW, viewH, timeSec) {
     ctx.fillStyle = sun;
     ctx.beginPath(); ctx.arc(viewW * 0.78, viewH * 0.22, 110, 0, Math.PI * 2); ctx.fill();
   } else if (meta.id === 'diamondus' || meta.id === 'medivo') {
-    for (let i = 0; i < 32; i++) {
-      const sx = ((i * 97 - camX * 0.04) % viewW + viewW) % viewW;
-      const sy = ((i * 41) % (viewH * 0.55));
+    for (let i = 0; i < 40; i++) {
+      const hx = Math.abs(Math.sin(i * 127.1 + 311.7) * 43758.5453) % 1;
+      const hy = Math.abs(Math.sin(i * 269.5 + 183.3) * 43758.5453) % 1;
+      const sx = ((hx * viewW - camX * 0.04) % viewW + viewW) % viewW;
+      const sy = hy * (viewH * 0.56);
       const tw = 0.35 + 0.65 * Math.abs(Math.sin(timeSec * 2 + i));
       ctx.fillStyle = `rgba(255,255,255,${tw.toFixed(2)})`;
-      ctx.fillRect(sx, sy, 2.2, 2.2);
+      ctx.fillRect(sx, sy, 2.0 + (i % 2) * 0.9, 2.0 + (i % 2) * 0.9);
     }
     if (meta.id === 'medivo') {
       // Aurora ribbon
@@ -38,11 +40,13 @@ export function drawWorldBackground(ctx, meta, camX, viewW, viewH, timeSec) {
     }
   } else if (meta.id === 'devan_fortress') {
     // Rising magma embers
-    for (let i = 0; i < 24; i++) {
-      const ex = ((i * 83 - camX * 0.08) % viewW + viewW) % viewW;
-      const ey = viewH - ((timeSec * 45 + i * 37) % viewH);
+    for (let i = 0; i < 26; i++) {
+      const hx = Math.abs(Math.sin(i * 113.7 + 71.3) * 43758.5453) % 1;
+      const hy = Math.abs(Math.sin(i * 191.3 + 43.9) * 43758.5453) % 1;
+      const ex = ((hx * viewW - camX * 0.08) % viewW + viewW) % viewW;
+      const ey = viewH - ((timeSec * 45 + hy * viewH) % viewH);
       ctx.fillStyle = 'rgba(251, 146, 60, 0.68)';
-      ctx.beginPath(); ctx.arc(ex, ey, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ex, ey, 2.2 + (i % 2) * 0.8, 0, Math.PI * 2); ctx.fill();
     }
   }
 

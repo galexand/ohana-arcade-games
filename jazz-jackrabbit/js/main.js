@@ -150,13 +150,16 @@ function startLevel(worldIdx) {
 function togglePause() {
   if (appScreen !== 'playing' || endShown) return;
   paused = !paused;
+  keys.clear();
   if (paused) {
+    audio.pauseMusic();
     showPauseModal(els.modalOverlay, {
-      onResume: () => { paused = false; },
+      onResume: () => { paused = false; audio.resumeMusic(); },
       onRestart: () => startLevel(sel.worldIdx),
       onMenu: () => { paused = false; appScreen = 'title'; refreshScreens(); },
     });
   } else {
+    audio.resumeMusic();
     els.modalOverlay.classList.add('hidden');
   }
 }
@@ -178,6 +181,7 @@ function handleWorldEnd() {
       title: isFinal ? t('victoryTitle') : t('worldClearTitle'),
       subtitle: isFinal ? t('victorySub') : t(`world_${world.level.meta.id}`),
       stars, score, gems,
+      showEva: isFinal,
       allowSave: true,
       defaultName: getLastPlayerName(),
       hasNext: !isFinal,
@@ -240,8 +244,10 @@ function getPlayerInputs() {
   ];
 }
 
-// Keyboard listeners
+// Keyboard listeners (safe during High Score input & tab blur!)
 window.addEventListener('keydown', (e) => {
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || endShown) return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && appScreen === 'playing') {
     e.preventDefault();
   }
@@ -249,15 +255,26 @@ window.addEventListener('keydown', (e) => {
 
   if (appScreen === 'playing' && world) {
     if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
-    else if (e.code === 'Slash' || e.code === 'KeyN') world.players[0]?.cycleWeapon();
-    else if (e.code === 'KeyQ' || e.code === 'KeyE') world.players[1]?.cycleWeapon();
-    else if (e.code.startsWith('Digit')) {
-      const slot = Number(e.code.replace('Digit', ''));
-      if (slot >= 1 && slot <= 6) world.players[0]?.selectWeaponBySlot(slot);
+    else if (!paused) {
+      if (e.code === 'Slash' || e.code === 'KeyN') world.players[0]?.cycleWeapon();
+      else if (e.code === 'KeyQ' || e.code === 'KeyE') world.players[1]?.cycleWeapon();
+      else if (e.code.startsWith('Digit')) {
+        const slot = Number(e.code.replace('Digit', ''));
+        if (slot >= 1 && slot <= 6) world.players[0]?.selectWeaponBySlot(slot);
+      }
     }
   }
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
+window.addEventListener('blur', () => keys.clear());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    keys.clear();
+    audio.pauseMusic();
+  } else if (appScreen === 'playing' && !paused && !endShown) {
+    audio.resumeMusic();
+  }
+});
 
 els.musicBtn.addEventListener('click', () => { audio.toggleMusic(); syncChrome(); });
 els.sfxBtn.addEventListener('click', () => { audio.toggleSfx(); syncChrome(); });
@@ -294,7 +311,10 @@ function frame(now) {
     while (world.events.length > 0) {
       const ev = world.events.shift();
       if (ev.type === 'sugarRush') showBanner(els.bannerLayer, t('sugarRush'));
-      else if (ev.type === 'bossIncoming') showBanner(els.bannerLayer, t('bossIncoming'));
+      else if (ev.type === 'bossIncoming') {
+        audio.startBossMusic();
+        showBanner(els.bannerLayer, t('bossIncoming'));
+      }
     }
 
     const cam = world.computeCamera(viewW, viewH);
