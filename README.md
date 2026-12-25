@@ -12,7 +12,7 @@ drop a new `.html` file in the folder and add one entry to the `GAMES` array in 
 
 | Game | File | What it is |
 |---|---|---|
-| **Goals** | `v1/goals.html` | Beach stadium penalty shootout: drag from the ball to aim and shoot, curve it around the defensive wall, and score past the diving keeper across 12 rising-difficulty levels |
+| **Goals** | `goals/index.html` | Ground-up modular 3D penalty shootout: real Magnus curve ballistics, jumping defensive walls, crosswind flags, metallic post/crossbar ricochets, rippling net, Golden Top-Bins target rings, 12 Day/Sunset/Night stadiums & Endless Shootout |
 | **Heroes of Earth** | `heroes-of-earth/index.html` | Ground-up modular HOMM2-inspired strategy RPG starring the *Lilo & Stitch* cast: 4 factions, 16 heroes, 24+24 creatures, animated interactive Town Panoramas, Garrison/Split/Upgrade/Tavern/Marketplace, true `11×9` hex tactical combat with sieges & 20 spells, smart AI, 2-player hot-seat, save slots, obelisk/crown hunt, and a 6-mission Story Campaign |
 | **Jazz Jackrabbit** | `jazz-jackrabbit/index.html` | Ground-up modular platform shooter: 3 playable rabbits (Jazz ear-glide/uppercut, Spaz double-jump/karate dash, Lori high-jump/spin-kick), 6 switchable weapons (incl. Freezer ice-blocks & Seeker missiles), slopes/conveyors/ice/springs/secret walls, Sugar Rush & 3 shields, 6 handcrafted worlds & bosses, 1P Adventure / 2P Co-Op / 2P Gem Rush modes, and chiptune soundtrack |
 | **Ohana Karts** | `ohana-karts/index.html` | Ground-up modular Mario-Kart-style pseudo-3D racer: 6 drivers, 2 cups × 6 looping tracks (incl. Rainbow Ohana), momentum steering, 3-tier Drift Mini-Turbo, coins, moving obstacles, slipstream drafting, 7 power-ups, 1P Grand Prix & 2P Split-Screen |
