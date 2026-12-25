@@ -5,7 +5,7 @@ import { getLang, setLang, onLangChange, tr } from './i18n.js';
 import {
   unlockAudio, isSfxMuted, isMusicMuted,
   toggleSfxMute, toggleMusicMute,
-  startMusic, stopMusic, updateEngine, stopEngine, sfx,
+  startMusic, stopMusic, getMusicTheme, updateEngine, stopEngine, sfx,
 } from './audio.js';
 import { CUPS } from './data/tracks.js';
 import { RaceWorld, aggregateCupStandings } from './engine/race.js';
@@ -61,9 +61,17 @@ demoWorld.phase = 'race';
 
 const keys = new Set();
 const touchState = { steer: 0, brake: false, drift: false, useItem: false };
+const touchStateP2 = { steer: 0, brake: false, drift: false, useItem: false };
 const pendingItemPress = [false, false];
+let lastTouchLayout = '';
 
-buildTouchControls(touchLayer, touchState);
+function ensureTouchLayout() {
+  const layout = cfg.mode === '2p' ? '2p' : '1p';
+  if (layout === lastTouchLayout) return;
+  lastTouchLayout = layout;
+  buildTouchControls(touchLayer, touchState, layout, layout === '2p' ? touchStateP2 : null);
+}
+ensureTouchLayout();
 
 function syncChrome() {
   document.documentElement.lang = getLang();
@@ -76,7 +84,7 @@ function syncChrome() {
     b.classList.toggle('active', b.dataset.lang === getLang());
   });
   pauseBtn.classList.toggle('hidden', cfg.screen !== 'race');
-  touchLayer.classList.toggle('hidden', !(cfg.screen === 'race' && isTouchDevice && cfg.mode !== '2p' && !paused));
+  touchLayer.classList.toggle('hidden', !(cfg.screen === 'race' && isTouchDevice && !paused));
 }
 
 function showScreen() {
@@ -108,8 +116,14 @@ function showScreen() {
       onPickCc(cc) { sfx.click(); cfg.cc = cc; showScreen(); },
       onPickCup(id) { sfx.click(); cfg.cupId = id; showScreen(); },
       onPickTrack(id) { sfx.click(); cfg.trackId = id; showScreen(); },
-      onPickP1(id) { sfx.click(); cfg.p1Char = id; showScreen(); },
-      onPickP2(id) { sfx.click(); cfg.p2Char = id; showScreen(); },
+      onPickP1(id) {
+        if (cfg.mode === '2p' && id === cfg.p2Char) return;
+        sfx.click(); cfg.p1Char = id; showScreen();
+      },
+      onPickP2(id) {
+        if (cfg.mode === '2p' && id === cfg.p1Char) return;
+        sfx.click(); cfg.p2Char = id; showScreen();
+      },
       onStart() {
         unlockAudio();
         sfx.click();
@@ -140,6 +154,7 @@ function startRaceNow() {
   screenOverlay.classList.add('hidden');
   modalOverlay.classList.add('hidden');
   bannerLayer.innerHTML = '';
+  ensureTouchLayout();
   startMusic(world.track.music, 1);
   syncChrome();
 }
@@ -157,13 +172,15 @@ function gatherInputs() {
   touchState.useItem = false;
 
   const p2Gas = cfg.autoAccel || keys.has('KeyW');
-  const p2Brake = keys.has('KeyS');
-  let p2Steer = 0;
+  const p2Brake = keys.has('KeyS') || touchStateP2.brake;
+  let p2Steer = touchStateP2.steer;
   if (keys.has('KeyA')) p2Steer -= 1;
   if (keys.has('KeyD')) p2Steer += 1;
-  const p2Drift = keys.has('ShiftLeft') || keys.has('KeyC');
-  const p2Item = pendingItemPress[1];
+  p2Steer = Math.max(-1, Math.min(1, p2Steer));
+  const p2Drift = touchStateP2.drift || keys.has('ShiftLeft') || keys.has('KeyC');
+  const p2Item = pendingItemPress[1] || touchStateP2.useItem;
   pendingItemPress[1] = false;
+  touchStateP2.useItem = false;
 
   return [
     { gas: p1Gas && !p1Brake, brake: p1Brake, steer: p1Steer, drift: p1Drift, useItem: p1Item },
@@ -176,6 +193,7 @@ function togglePause() {
   paused = !paused;
   if (paused) {
     stopEngine();
+    stopMusic();
     renderPauseModal(modalOverlay, {
       onResume: () => { sfx.click(); togglePause(); },
       onRestart: () => { sfx.click(); startRaceNow(); },
@@ -183,9 +201,21 @@ function togglePause() {
     });
   } else {
     modalOverlay.classList.add('hidden');
+    const anyStar = world.getHumanRacers().some(r => r.starT > 0);
+    startMusic(anyStar ? 'star' : world.track.music, anyStar ? 1.15 : (world.finalLapTriggered ? 1.16 : 1));
   }
   syncChrome();
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    stopEngine();
+    stopMusic();
+  } else if (cfg.screen === 'race' && world && !paused && world.phase !== 'finished') {
+    const anyStar = world.getHumanRacers().some(r => r.starT > 0);
+    startMusic(anyStar ? 'star' : world.track.music, anyStar ? 1.15 : (world.finalLapTriggered ? 1.16 : 1));
+  }
+});
 
 function handleRaceComplete(results) {
   stopEngine();
@@ -248,6 +278,9 @@ const raceCallbacks = {
   onTrick(r) {
     if (r.isHuman) showBanner(bannerLayer, tr('trickBoost'));
   },
+  onRescue(r) {
+    if (r.isHuman) { sfx.zap(); showBanner(bannerLayer, tr('rescueBanner')); }
+  },
   onSlipstream(r) {
     if (r.isHuman) { sfx.slipstream(); showBanner(bannerLayer, tr('slipstream')); }
   },
@@ -270,11 +303,6 @@ const raceCallbacks = {
     if (r.isHuman) {
       sfx.star();
       startMusic('star', 1.15);
-      setTimeout(() => {
-        if (world && cfg.screen === 'race') {
-          startMusic(world.track.music, world.racers.some(x => x.isHuman && x.lap === 3) ? 1.16 : 1);
-        }
-      }, 6900);
     }
   },
   onHit(r, outcome, type, shooterId) {
@@ -348,6 +376,10 @@ function loop(now) {
         accum -= FIXED_DT;
       }
       const p1 = world.getHumanRacers()[0];
+      const anyStar = world.getHumanRacers().some(r => r.starT > 0);
+      if (!anyStar && getMusicTheme() === 'star') {
+        startMusic(world.track.music, world.finalLapTriggered ? 1.16 : 1);
+      }
       updateEngine(p1 ? p1.speed / 4400 : 0, Boolean(p1 && (p1.boostT > 0 || p1.starT > 0)), world.phase === 'race');
     }
 
