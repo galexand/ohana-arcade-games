@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Goals • 3D Ballistics Tests</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; }
+    #summary { font-size: 20px; font-weight: 800; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px; }
+    .ok { background: #14532d; color: #bbf7d0; }
+    .bad { background: #7f1d1d; color: #fecaca; }
+    li { margin: 6px 0; font-family: monospace; font-size: 14px; }
+    .pass { color: #4ade80; }
+    .fail { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h1>Goals 3D • Automated Ballistics &amp; Engine Tests</h1>
+  <div id="summary">Running...</div>
+  <ul id="results"></ul>
+
+  <script type="module">
+    import { DICT } from './js/i18n.js';
+    import { getLevelConfig, LEVEL_COUNT } from './js/data/levels.js';
+    import {
+      GOAL_H,
+      GOAL_HALF_W,
+      computeLaunchVelocity,
+      predictArc,
+      project3D,
+      stepBallPhysics,
+    } from './js/engine/ballistics.js';
+    import { createSession, stepWorld, takeShot } from './js/engine/world.js';
+    import { LEADERBOARD_KEY, STARS_PREFIX, UNLOCKED_KEY, getStars, getUnlocked, loadLeaderboard, saveScore, setStars, setUnlocked } from './js/storage.js';
+
+    const results = [];
+    function assert(c, m) { if (!c) throw new Error(m); }
+    function test(name, fn) {
+      try { fn(); results.push({ name, ok: true }); }
+      catch (e) { results.push({ name, ok: false, error: e.message }); }
+    }
+
+    function simShot(aimX, power, curveAmt, curveSign, ctxOverrides = {}) {
+      const lv = computeLaunchVelocity(aimX, power, curveAmt, curveSign);
+      const ball = {
+        x: 0, y: 0.22, z: 0,
+        vx: lv.vx, vy: lv.vy, vz: lv.vz, omega: lv.omega,
+        rot: 0, active: true, scored: false, rebounded: false, hitPost: false, flightAge: 0, wallJumpH: 0,
+      };
+      const ctx = { windX: 0, wallCount: 0, wallHalfW: 0, wallHeight: 1.48, keeperX: 99, keeperY: 0.95, ...ctxOverrides };
+      let outcome = null;
+      for (let i = 0; i < 200 && ball.active; i++) {
+        ball.flightAge += 1 / 60;
+        const ev = stepBallPhysics(ball, ctx, 1 / 60);
+        if (ev) { outcome = ev; break; }
+      }
+      return { outcome, ball };
+    }
+
+    test('1. project3D maps farther Z closer to center horizon', () => {
+      const near = project3D(2, 0, 0, 1280, 720);
+      const far = project3D(2, 0, 11, 1280, 720);
+      assert(far.scale < near.scale, 'Far objects must scale smaller');
+      assert(far.sx < near.sx, 'Perspective converges toward center');
+    });
+
+    test('2. Straight mid-power shot scores cleanly in open goal', () => {
+      const r = simShot(0, 0.55, 0, 1);
+      assert(r.outcome === 'goal', `Expected goal, got ${r.outcome}`);
+      assert(r.ball.y > 0.2 && r.ball.y < GOAL_H, `Height inside goal: ${r.ball.y}`);
+    });
+
+    test('3. Weak shot drops short, full overdrive sails over bar', () => {
+      const weak = simShot(0, 0.05, 0, 1);
+      assert(weak.outcome === 'short' || weak.outcome === 'wide' || weak.ball.y < 0.4, `Weak shot should fail: ${weak.outcome}`);
+      const over = simShot(0, 1.0, 0, 1);
+      assert(over.outcome === 'over', `Expected over crossbar, got ${over.outcome}`);
+    });
+
+    test('4. Magnus curve deflects lateral trajectory vs straight', () => {
+      const straight = predictArc(0, 0.65, 0, 1, 0, 16);
+      const curved = predictArc(0, 0.65, 0.9, 1, 0, 16);
+      assert(curved[curved.length - 1].x > straight[straight.length - 1].x + 0.5, 'Positive omega must bend right');
+    });
+
+    test('5. Defensive wall blocks low center shot, chip sails over', () => {
+      const cfg = getLevelConfig(5);
+      const low = simShot(0, 0.26, 0, 1, { wallCount: cfg.wallCount, wallHalfW: cfg.wallHalfW, wallHeight: cfg.wallHeight });
+      assert(low.outcome === 'wall', `Expected low shot blocked by wall, got ${low.outcome}`);
+      const chip = simShot(0, 0.85, 0, 1, { wallCount: cfg.wallCount, wallHalfW: cfg.wallHalfW, wallHeight: cfg.wallHeight });
+      assert(chip.outcome === 'goal', `Expected high chip to clear wall, got ${chip.outcome}`);
+    });
+
+    test('6. Crosswind deflects ball on L9-L12', () => {
+      const nowind = simShot(0, 0.6, 0, 1, { windX: 0 });
+      const windy = simShot(0, 0.6, 0, 1, { windX: 2.8 });
+      assert(windy.ball.x > nowind.ball.x + 0.15, 'Positive wind must push ball right');
+    });
+
+    test('7. Fairness guarantee: all 12 levels leave corners open beyond keeperReach', () => {
+      for (let n = 1; n <= LEVEL_COUNT; n++) {
+        const cfg = getLevelConfig(n);
+        assert(cfg.keeperReach < GOAL_HALF_W - 0.5, `L${n} keeperReach too huge: ${cfg.keeperReach}`);
+      }
+    });
+
+    test('8. World goal resolves top-bin bonus ring (+150 extra)', () => {
+      const s = createSession({ levelNum: 2, phase: 'aim' });
+      s.targetRing = { x: 0, y: 1.4, r: 0.9, hit: false };
+      takeShot(s, 0, 0.6, 0, 1, () => 0.5);
+      s.keeperDiveTarget = 3.5; // keep keeper out of way
+      s.keeperX = 3.5;
+      for (let i = 0; i < 120 && !s.lastShotOutcome; i++) stepWorld(s, 1 / 60);
+      assert(s.lastShotOutcome === 'goal' && s.targetRing.hit, 'Expected goal through target ring');
+      assert(s.score >= 250, `Expected >=250 (100+150), got ${s.score}`);
+    });
+
+    test('9. Keeper dive save stops dead-center shot', () => {
+      const r = simShot(0, 0.5, 0, 1, { keeperX: 0, keeperY: 1.0 });
+      assert(r.outcome === 'save', `Expected keeper save, got ${r.outcome}`);
+    });
+
+    test('10. Endless mode deducts life on miss & ends at 0 lives', () => {
+      const s = createSession({ mode: 'endless', phase: 'aim' });
+      for (let attempt = 0; attempt < 3; attempt++) {
+        takeShot(s, 1.25, 0.6, 0, 1);
+        for (let i = 0; i < 200 && s.phase !== 'aim' && s.phase !== 'endlessOver'; i++) stepWorld(s, 1 / 60);
+      }
+      assert(s.phase === 'endlessOver', `Expected endlessOver after 3 misses, got ${s.phase}`);
+    });
+
+    test('11. Legacy localStorage keys goalsUnlocked, goalsStars & goalsLeaderboard preserved', () => {
+      const pu = localStorage.getItem(UNLOCKED_KEY);
+      const ps = localStorage.getItem(`${STARS_PREFIX}0`);
+      const pl = localStorage.getItem(LEADERBOARD_KEY);
+      try {
+        localStorage.removeItem(UNLOCKED_KEY);
+        localStorage.removeItem(`${STARS_PREFIX}0`);
+        localStorage.removeItem(LEADERBOARD_KEY);
+        setUnlocked(4); setStars(0, 3); setStars(0, 1);
+        saveScore('Stitch', 850); saveScore('Lilo', 1200);
+        assert(getUnlocked() === 4 && getStars(0) === 3, 'Unlocked/stars mismatch');
+        const lb = loadLeaderboard();
+        assert(lb[0].name === 'Lilo' && lb[0].score === 1200, 'Leaderboard sort mismatch');
+      } finally {
+        if (pu === null) localStorage.removeItem(UNLOCKED_KEY); else localStorage.setItem(UNLOCKED_KEY, pu);
+        if (ps === null) localStorage.removeItem(`${STARS_PREFIX}0`); else localStorage.setItem(`${STARS_PREFIX}0`, ps);
+        if (pl === null) localStorage.removeItem(LEADERBOARD_KEY); else localStorage.setItem(LEADERBOARD_KEY, pl);
+      }
+    });
+
+    test('12. Bilingual EN/RO i18n key parity', () => {
+      const en = Object.keys(DICT.en);
+      const ro = Object.keys(DICT.ro);
+      const mRo = en.filter((k) => !(k in DICT.ro));
+      const mEn = ro.filter((k) => !(k in DICT.en));
+      assert(mRo.length === 0, `Missing RO: ${mRo.join(',')}`);
+      assert(mEn.length === 0, `Missing EN: ${mEn.join(',')}`);
+    });
+
+    const ul = document.getElementById('results');
+    let passed = 0;
+    for (const r of results) {
+      const li = document.createElement('li');
+      if (r.ok) { passed++; li.className = 'pass'; li.textContent = `PASS  ${r.name}`; }
+      else { li.className = 'fail'; li.textContent = `FAIL  ${r.name} -> ${r.error}`; }
+      ul.appendChild(li);
+    }
+    const failed = results.length - passed;
+    const sum = document.getElementById('summary');
+    sum.className = failed === 0 ? 'ok' : 'bad';
+    sum.textContent = failed === 0
+      ? `ALL ${passed}/${results.length} TESTS PASSED`
+      : `${failed} FAILED (${passed}/${results.length} passed)`;
+  </script>
+</body>
+</html>
