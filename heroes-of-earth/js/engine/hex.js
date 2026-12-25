@@ -97,22 +97,21 @@ export function getHexReachable(start, maxSteps, isPassableFn, isLandingBlockedF
     }
   }
 
+  reachable._visited = visited;
   return reachable;
 }
 
 export function reconstructHexPath(reachableMap, target) {
   const k = hexKey(target.col, target.row);
+  const visitedMap = reachableMap._visited || reachableMap;
   const end = reachableMap.get(k);
   if (!end) return [];
   const path = [];
   let cur = end;
-  while (cur) {
+  while (cur && cur.dist > 0) {
     path.push({ col: cur.col, row: cur.row });
     if (!cur.parent) break;
-    // Find parent inside reachableMap or stop when parent is start
-    const next = reachableMap.get(cur.parent);
-    if (!next) break;
-    cur = next;
+    cur = visitedMap.get(cur.parent);
   }
   path.reverse();
   return path;

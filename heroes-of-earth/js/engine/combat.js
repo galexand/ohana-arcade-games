@@ -1,7 +1,7 @@
 // Full 11x9 tactical hex combat engine: initiative queue, melee/ranged/flying,
 // creature traits, 19 combat spells, morale/luck, castle sieges, flee/surrender & tactical AI.
 
-import { getCreatureDef } from '../data/factions.js';
+import { getCreatureDef, getHeroSpecialty } from '../data/factions.js';
 import { getSpellDef } from '../data/spells.js';
 import { SKILLS } from '../data/skills.js';
 import { createRng } from './rng.js';
@@ -65,11 +65,12 @@ function buildSiegeData(castle) {
   };
 }
 
-function makeStack(id, side, raw, col, row, slotIndex) {
+function makeStack(id, side, raw, col, row, slotIndex, origin = 'hero') {
   const def = getCreatureDef(raw.unitId, Boolean(raw.upgraded));
   return {
     id,
     side,
+    origin,
     slotIndex,
     unitId: raw.unitId,
     upgraded: Boolean(raw.upgraded),
@@ -119,27 +120,32 @@ export function createCombatState({
   atkList.forEach((raw, idx) => {
     if (!raw || raw.qty <= 0) return;
     const row = SPAWN_ROWS[idx % SPAWN_ROWS.length];
-    stacks.push(makeStack(`stk_${seq++}`, 'attacker', raw, 0, row, idx));
+    stacks.push(makeStack(`stk_${seq++}`, 'attacker', raw, 0, row, idx, 'hero'));
   });
 
-  // Defender stacks on col 10 (or combined garrison + visiting hero for siege)
-  let defList = [];
-  if (defenderHero) {
-    defList = defenderHero.army.slice(0, 5);
-  } else if (defenderCastle) {
-    defList = (defenderCastle.garrison || []).slice(0, 5);
-    if (defList.length === 0) {
-      // Minimal militia if castle completely unguarded
-      defList = [];
+  // Defender stacks on col 10 (merge visiting hero + castle garrison during siege, max 5 slots)
+  let defEntries = [];
+  let overflowGarrison = [];
+  if (defenderHero && defenderCastle) {
+    const heroItems = (defenderHero.army || []).filter(r => r && r.qty > 0).slice(0, 5).map(r => ({ raw: r, origin: 'hero' }));
+    const garItems = (defenderCastle.garrison || []).filter(r => r && r.qty > 0).map(r => ({ raw: r, origin: 'garrison' }));
+    const merged = [...heroItems];
+    for (const g of garItems) {
+      if (merged.length < 5) merged.push(g);
+      else overflowGarrison.push({ ...g.raw });
     }
+    defEntries = merged;
+  } else if (defenderHero) {
+    defEntries = (defenderHero.army || []).filter(r => r && r.qty > 0).slice(0, 5).map(r => ({ raw: r, origin: 'hero' }));
+  } else if (defenderCastle) {
+    defEntries = (defenderCastle.garrison || []).filter(r => r && r.qty > 0).slice(0, 5).map(r => ({ raw: r, origin: 'garrison' }));
   } else if (Array.isArray(defenderArmy)) {
-    defList = defenderArmy.slice(0, 5);
+    defEntries = defenderArmy.filter(r => r && r.qty > 0).slice(0, 5).map(r => ({ raw: r, origin: 'army' }));
   }
 
-  defList.forEach((raw, idx) => {
-    if (!raw || raw.qty <= 0) return;
+  defEntries.forEach(({ raw, origin }, idx) => {
     const row = SPAWN_ROWS[idx % SPAWN_ROWS.length];
-    stacks.push(makeStack(`stk_${seq++}`, 'defender', raw, 10, row, idx));
+    stacks.push(makeStack(`stk_${seq++}`, 'defender', raw, 10, row, idx, origin));
   });
 
   // Open-field obstacles (cols 2..8)
@@ -165,6 +171,9 @@ export function createCombatState({
     terrainId,
     round: 1,
     status: 'active',
+    fledSide: null,
+    surrenderedSide: null,
+    overflowGarrison,
     attackerHero,
     defenderHero,
     defenderCastle,
@@ -225,17 +234,43 @@ export function isHexObstacle(combat, col, row) {
   return combat.obstacles.some(o => o.col === col && o.row === row);
 }
 
-export function getEffectiveSpeed(stack) {
+export function getEffectiveSpeed(stack, combat = null) {
   let spd = stack.def.speed;
   if (stack.buffs.haste > 0) spd += 2;
   if (stack.buffs.slow > 0) spd -= 2;
+  if (combat) {
+    const hero = getHeroForSide(combat, stack.side);
+    const spec = getHeroSpecialty(hero);
+    if (spec && spec.type === 'speed') spd += (spec.value || 1);
+  }
   return Math.max(1, spd);
+}
+
+function getUnitSpecialtyBonus(hero, stack) {
+  if (!hero || !stack) return { statBonus: 0, dmgMult: 1.0 };
+  const spec = getHeroSpecialty(hero);
+  if (!spec || spec.type !== 'unit') return { statBonus: 0, dmgMult: 1.0 };
+  const baseId = stack.def.baseId || stack.unitId;
+  if (spec.targetId !== baseId && spec.targetId !== stack.unitId) return { statBonus: 0, dmgMult: 1.0 };
+  const steps = Math.max(1, Math.floor((hero.level || 1) / 2) + 1);
+  return {
+    statBonus: steps * (spec.value || 1),
+    dmgMult: 1 + steps * 0.05,
+  };
+}
+
+function isAdjacentToFearAura(combat, target, enemySide) {
+  if (hasTrait(target, 'mindImmune')) return false;
+  return getHexNeighbors(target.col, target.row).some(nb => {
+    const st = getStackAtHex(combat, nb.col, nb.row);
+    return st && st.side === enemySide && hasTrait(st, 'fearAura');
+  });
 }
 
 export function getEffectiveAttack(combat, stack) {
   const hero = getHeroForSide(combat, stack.side);
   const heroAtk = hero ? getHeroEffectiveStats(hero).attack : 0;
-  let atk = stack.def.atk + heroAtk;
+  let atk = stack.def.atk + heroAtk + getUnitSpecialtyBonus(hero, stack).statBonus;
   if (stack.def.ranged && stack.buffs.precision > 0) atk += 3;
   if (stack.buffs.weaken > 0) atk = Math.max(0, atk - 2);
   return atk;
@@ -244,7 +279,7 @@ export function getEffectiveAttack(combat, stack) {
 export function getEffectiveDefense(combat, stack) {
   const hero = getHeroForSide(combat, stack.side);
   const heroDef = hero ? getHeroEffectiveStats(hero).defense : 0;
-  let def = stack.def.def + heroDef;
+  let def = stack.def.def + heroDef + getUnitSpecialtyBonus(hero, stack).statBonus;
   if (stack.buffs.steelSkin > 0) def += 5;
   if (stack.defending) def = Math.round(def * 1.2);
   return def;
@@ -253,13 +288,13 @@ export function getEffectiveDefense(combat, stack) {
 export function rebuildTurnQueue(combat) {
   const eligible = combat.stacks.filter(s => s.qty > 0 && !s.acted && s.buffs.blind <= 0);
   const normal = eligible.filter(s => !s.waited).sort((a, b) => {
-    const diff = getEffectiveSpeed(b) - getEffectiveSpeed(a);
+    const diff = getEffectiveSpeed(b, combat) - getEffectiveSpeed(a, combat);
     if (diff !== 0) return diff;
     if (a.side !== b.side) return a.side === 'attacker' ? -1 : 1;
     return a.slotIndex - b.slotIndex;
   });
   const waited = eligible.filter(s => s.waited).sort((a, b) => {
-    const diff = getEffectiveSpeed(a) - getEffectiveSpeed(b);
+    const diff = getEffectiveSpeed(a, combat) - getEffectiveSpeed(b, combat);
     if (diff !== 0) return diff;
     return a.slotIndex - b.slotIndex;
   });
@@ -297,7 +332,7 @@ export function isHexLandingBlocked(combat, stack, col, row) {
 }
 
 export function getStackReachable(combat, stack) {
-  const speed = getEffectiveSpeed(stack);
+  const speed = getEffectiveSpeed(stack, combat);
   return getHexReachable(
     { col: stack.col, row: stack.row },
     speed,
@@ -362,10 +397,30 @@ export function computeDamage(combat, attacker, defender, opts = {}) {
   let base = attacker.def.minDmg;
   if (attacker.buffs.bless > 0) base = attacker.def.maxDmg;
   else if (attacker.buffs.curse > 0) base = attacker.def.minDmg;
-  else if (fixedRoll !== null) base = attacker.def.minDmg + (attacker.def.maxDmg - attacker.def.minDmg) * fixedRoll;
-  else base = attacker.def.minDmg + nextRand(combat) * (attacker.def.maxDmg - attacker.def.minDmg);
+  else if (fixedRoll !== null) {
+    if (hasTrait(attacker, 'highVariance')) {
+      const avg = (attacker.def.minDmg + attacker.def.maxDmg) * 0.5;
+      base = avg * (0.6 + fixedRoll * 0.95);
+    } else {
+      base = attacker.def.minDmg + (attacker.def.maxDmg - attacker.def.minDmg) * fixedRoll;
+    }
+  } else if (hasTrait(attacker, 'highVariance')) {
+    const avg = (attacker.def.minDmg + attacker.def.maxDmg) * 0.5;
+    base = avg * (0.6 + nextRand(combat) * 0.95);
+  } else {
+    base = attacker.def.minDmg + nextRand(combat) * (attacker.def.maxDmg - attacker.def.minDmg);
+  }
 
   let dmg = base * attacker.qty;
+
+  // Unit specialty bonus dmg
+  const atkHero = getHeroForSide(combat, attacker.side);
+  dmg *= getUnitSpecialtyBonus(atkHero, attacker).dmgMult;
+
+  // Swarm trait (+15% dmg when stack has >= 20 units)
+  if (hasTrait(attacker, 'swarm') && attacker.qty >= 20) {
+    dmg *= 1.15;
+  }
 
   // Attack / Defense differential (HOMM2-style curve)
   let atk = getEffectiveAttack(combat, attacker);
@@ -380,7 +435,6 @@ export function computeDamage(combat, attacker, defender, opts = {}) {
   dmg *= mod;
 
   // Archery bonus
-  const atkHero = getHeroForSide(combat, attacker.side);
   if (isRanged && atkHero) {
     const archLvl = getSkillLevel(atkHero, 'archery');
     if (archLvl > 0) dmg *= (1 + SKILLS.archery.values[archLvl - 1]);
@@ -391,6 +445,7 @@ export function computeDamage(combat, attacker, defender, opts = {}) {
     dmg *= 0.5;
   }
   if (isMeleePenalty) dmg *= 0.5;
+  if (isRanged && hasTrait(defender, 'shielded')) dmg *= 0.65;
   if (defender.buffs.shield > 0) dmg *= 0.75;
   if (hasTrait(attacker, 'charge') && (opts.moveDist || 0) > 0) {
     dmg *= (1 + Math.min(0.4, (opts.moveDist || 0) * 0.08));
@@ -462,6 +517,37 @@ export function checkCombatEnd(combat) {
   return combat.status;
 }
 
+export function estimateAttackPreview(combat, attacker, defender, opts = {}) {
+  if (!attacker || !defender || attacker.qty <= 0 || defender.qty <= 0) return null;
+  const isRanged = opts.isRanged !== undefined ? Boolean(opts.isRanged) : canStackShoot(combat, attacker);
+  const moveDist = opts.moveHex ? hexDistance(attacker, opts.moveHex) : 0;
+  const minHit = computeDamage(combat, attacker, defender, { isRanged, moveDist, skipLuck: true, fixedRoll: 0 });
+  const maxHit = computeDamage(combat, attacker, defender, { isRanged, moveDist, skipLuck: true, fixedRoll: 1 });
+  const hitsCount = hasTrait(attacker, isRanged ? 'doubleShot' : 'doubleStrike') && (!isRanged || attacker.ammo >= 2) ? 2 : 1;
+  const minDmg = minHit.damage * hitsCount;
+  const maxDmg = maxHit.damage * hitsCount;
+  const totalHp = (defender.qty - 1) * defender.def.hp + defender.hpTop;
+  const calcKills = (d) => Math.min(defender.qty, defender.qty - Math.ceil(Math.max(0, totalHp - d) / defender.def.hp));
+  const willRetaliate = !isRanged
+    && !defender.retaliated
+    && defender.buffs.blind <= 0
+    && !hasTrait(attacker, 'noRetaliation')
+    && minDmg < totalHp;
+  const rangePenalty = Boolean(
+    (isRanged && !hasTrait(attacker, 'noRangePenalty') && hexDistance(attacker, defender) > 5)
+    || (!isRanged && attacker.def.ranged && !hasTrait(attacker, 'noMeleePenalty'))
+  );
+  return {
+    minDmg,
+    maxDmg,
+    minKills: calcKills(minDmg),
+    maxKills: calcKills(maxDmg),
+    willRetaliate,
+    isRanged,
+    rangePenalty,
+  };
+}
+
 function finishStackTurn(combat, stack, opts = {}) {
   stack.acted = true;
   stack.waited = false;
@@ -475,6 +561,9 @@ function finishStackTurn(combat, stack, opts = {}) {
     const hero = getHeroForSide(combat, stack.side);
     let morale = hero ? getHeroMorale(hero) : 0;
     if (stack.side === 'defender' && combat.siege) morale += combat.siege.defenderMoraleBonus;
+    if (isAdjacentToFearAura(combat, stack, stack.side === 'attacker' ? 'defender' : 'attacker')) {
+      morale -= 1;
+    }
     if (morale > 0 && nextRand(combat) < Math.min(0.25, morale * 0.06)) {
       stack.moraleBonusUsed = true;
       stack.acted = false;
@@ -626,9 +715,14 @@ export function performMeleeAttack(combat, stack, targetId, moveHex = null, opts
     }
   }
 
-  const strikes = hasTrait(stack, 'doubleStrike') ? 2 : 1;
+  const extraHit = !hasTrait(stack, 'doubleStrike') && hasTrait(stack, 'doubleHitChance')
+    && (opts.fixedDoubleHit !== undefined ? Boolean(opts.fixedDoubleHit) : nextRand(combat) < 0.35);
+  const strikes = (hasTrait(stack, 'doubleStrike') || extraHit) ? 2 : 1;
   let totalDmg = 0;
   let totalKilled = 0;
+  const fromCol = stack.col;
+  const fromRow = stack.row;
+  pushEvent(combat, { type: 'melee', fromCol, fromRow, toCol: target.col, toRow: target.row });
 
   for (let i = 0; i < strikes; i++) {
     if (target.qty <= 0 || stack.qty <= 0) break;
@@ -674,15 +768,22 @@ export function performMeleeAttack(combat, stack, targetId, moveHex = null, opts
       target.buffs.blind <= 0 &&
       !hasTrait(stack, 'noRetaliation')
     ) {
-      target.retaliated = true;
-      const ret = computeDamage(combat, target, stack, { isRanged: false, skipLuck: opts.skipLuck, fixedRoll: opts.fixedRoll });
-      const retRes = applyDamageToStack(stack, ret.damage);
-      pushEvent(combat, { type: 'floatText', col: stack.col, row: stack.row, text: `-${retRes.damage}`, color: '#fca5a5' });
+      const feared = isAdjacentToFearAura(combat, target, stack.side)
+        && (opts.fixedFear !== undefined ? Boolean(opts.fixedFear) : (!opts.skipFear && nextRand(combat) < 0.25));
+      if (feared) {
+        pushEvent(combat, { type: 'floatText', col: target.col, row: target.row, text: '😨 FEAR', color: '#c084fc' });
+      } else {
+        target.retaliated = true;
+        const ret = computeDamage(combat, target, stack, { isRanged: false, skipLuck: opts.skipLuck, fixedRoll: opts.fixedRoll });
+        const retRes = applyDamageToStack(stack, ret.damage);
+        pushEvent(combat, { type: 'floatText', col: stack.col, row: stack.row, text: `-${retRes.damage}`, color: '#fca5a5' });
 
-      if (hasTrait(target, 'shockCounter') && target.qty > 0) {
-        const shDmg = Math.max(1, Math.round(ret.damage * 0.25));
-        applyDamageToStack(target, shDmg);
-        pushEvent(combat, { type: 'floatText', col: target.col, row: target.row, text: `⚡-${shDmg}`, color: '#fde047' });
+        // FIXED: shockCounter damages the attacker (`stack`), NOT `target` itself!
+        if (hasTrait(target, 'shockCounter') && target.qty > 0 && stack.qty > 0) {
+          const shDmg = Math.max(1, Math.round(ret.damage * 0.25));
+          applyDamageToStack(stack, shDmg);
+          pushEvent(combat, { type: 'floatText', col: stack.col, row: stack.row, text: `⚡-${shDmg}`, color: '#fde047' });
+        }
       }
     }
   }
@@ -711,7 +812,9 @@ export function performRangedAttack(combat, stack, targetId, opts = {}) {
     pushEvent(combat, {
       type: 'projectile',
       fromCol: stack.col, fromRow: stack.row,
-      toCol: target.col, toRow: target.row, color: '#38bdf8',
+      toCol: target.col, toRow: target.row,
+      color: hasTrait(stack, 'sonicBlast') ? '#fb923c' : '#38bdf8',
+      kind: hasTrait(stack, 'sonicBlast') ? 'sonic' : (stack.def.factionId === 'federation' ? 'laser' : 'bolt'),
     });
     pushEvent(combat, {
       type: 'floatText',
@@ -719,6 +822,19 @@ export function performRangedAttack(combat, stack, targetId, opts = {}) {
       text: `${hit.luckTag === 'goodLuck' ? '★ ' : ''}-${res.damage}`,
       color: hit.luckTag === 'goodLuck' ? '#fde047' : '#f87171',
     });
+
+    // Sonic blast splashes 40% damage to enemy stacks adjacent to target
+    if (hasTrait(stack, 'sonicBlast')) {
+      const spDmg = Math.max(1, Math.round(hit.damage * 0.4));
+      for (const nb of getHexNeighbors(target.col, target.row)) {
+        const splashSt = getStackAtHex(combat, nb.col, nb.row);
+        if (splashSt && splashSt.side !== stack.side && splashSt.id !== target.id) {
+          applyDamageToStack(splashSt, spDmg);
+          pushEvent(combat, { type: 'burst', col: splashSt.col, row: splashSt.row, color: '#fb923c', kind: 'sonic' });
+          pushEvent(combat, { type: 'floatText', col: splashSt.col, row: splashSt.row, text: `🔊-${spDmg}`, color: '#fdba74' });
+        }
+      }
+    }
   }
 
   pushLog(combat, 'logShoot', { atk: stack.def.id, def: target.def.id, dmg: totalDmg, killed: totalKilled });
@@ -755,11 +871,23 @@ export function canCastCombatSpell(combat, side, spellId) {
   return { ok: true, spell };
 }
 
-function getSpellPowerDamage(hero, spell) {
+function getSpellPowerDamage(hero, spell, targetStack = null) {
   const pwr = getHeroEffectiveStats(hero).spellPower;
   const sorcLvl = getSkillLevel(hero, 'sorcery');
-  const mult = 1 + (sorcLvl > 0 ? SKILLS.sorcery.values[sorcLvl - 1] : 0);
-  return Math.max(1, Math.round((spell.basePower + pwr * spell.powerScale) * mult));
+  let mult = 1 + (sorcLvl > 0 ? SKILLS.sorcery.values[sorcLvl - 1] : 0);
+  const spec = getHeroSpecialty(hero);
+  if (spec && spec.type === 'spell' && spec.targetId === spell.id) {
+    mult *= (1 + (spec.value || 0.25));
+  }
+  let dmg = Math.max(1, Math.round((spell.basePower + pwr * spell.powerScale) * mult));
+  if (targetStack && hasTrait(targetStack, 'magicResist') && ['damage', 'aoeDamage', 'chainDamage', 'globalDamage'].includes(spell.effect)) {
+    dmg = Math.max(1, Math.round(dmg * 0.6));
+  }
+  return dmg;
+}
+
+export function getDeadStackAtHex(combat, side, col, row) {
+  return combat.stacks.find(s => s.side === side && s.qty === 0 && s.startQty > 0 && s.col === col && s.row === row) || null;
 }
 
 export function castCombatSpell(combat, side, spellId, target = null) {
@@ -769,117 +897,125 @@ export function castCombatSpell(combat, side, spellId, target = null) {
   const hero = getHeroForSide(combat, side);
   const pwr = Math.max(1, getHeroEffectiveStats(hero).spellPower);
   const dur = 2 + Math.floor(pwr / 2);
+  const enemySide = side === 'attacker' ? 'defender' : 'attacker';
+
+  // Validate target BEFORE consuming mana or the round's spell slot!
+  let resolvedTarget = null;
+  if (spell.effect === 'damage' || spell.effect === 'chainDamage') {
+    resolvedTarget = target && target.id ? getStackById(combat, target.id) : null;
+    if (!resolvedTarget || resolvedTarget.qty <= 0) return { ok: false, reason: 'noTarget' };
+  } else if (spell.effect === 'resurrect') {
+    resolvedTarget = target && target.id ? getStackById(combat, target.id) : null;
+    if (!resolvedTarget || resolvedTarget.side !== side || resolvedTarget.qty >= resolvedTarget.startQty) {
+      return { ok: false, reason: 'noTarget' };
+    }
+    if (resolvedTarget.qty === 0) {
+      const occ = getStackAtHex(combat, resolvedTarget.col, resolvedTarget.row);
+      if (occ && occ.id !== resolvedTarget.id) return { ok: false, reason: 'hexOccupied' };
+    }
+  } else if (
+    ['maxDamage', 'minDamage', 'defenseUp', 'flatDefUp', 'rangedAtkUp', 'blind', 'healCleanse', 'dispel'].includes(spell.effect)
+    || (spell.effect === 'speedUp' && spell.target !== 'allAllies')
+    || (spell.effect === 'speedDown' && spell.target !== 'allEnemies')
+  ) {
+    resolvedTarget = target && target.id ? getStackById(combat, target.id) : null;
+    if (!resolvedTarget || resolvedTarget.qty <= 0) return { ok: false, reason: 'noTarget' };
+  }
 
   hero.mana -= spell.mana;
   if (side === 'attacker') combat.attackerCastThisRound = true;
   else combat.defenderCastThisRound = true;
 
-  const enemySide = side === 'attacker' ? 'defender' : 'attacker';
   let affected = 0;
 
   if (spell.effect === 'damage') {
-    const tgt = target && target.id ? getStackById(combat, target.id) : null;
-    if (!tgt || tgt.qty <= 0) return { ok: false, reason: 'noTarget' };
-    const dmg = getSpellPowerDamage(hero, spell);
-    applyDamageToStack(tgt, dmg);
-    pushEvent(combat, { type: 'burst', col: tgt.col, row: tgt.row, color: '#38bdf8' });
-    pushEvent(combat, { type: 'floatText', col: tgt.col, row: tgt.row, text: `-${dmg}`, color: '#38bdf8' });
+    const dmg = getSpellPowerDamage(hero, spell, resolvedTarget);
+    applyDamageToStack(resolvedTarget, dmg);
+    pushEvent(combat, { type: 'burst', col: resolvedTarget.col, row: resolvedTarget.row, color: '#38bdf8', kind: 'bolt' });
+    pushEvent(combat, { type: 'floatText', col: resolvedTarget.col, row: resolvedTarget.row, text: `-${dmg}`, color: '#38bdf8' });
     affected = 1;
   } else if (spell.effect === 'aoeDamage') {
     const center = target && typeof target.col === 'number' ? target : { col: 5, row: 4 };
     const area = getHexArea(center, 1);
-    const dmg = getSpellPowerDamage(hero, spell);
     for (const h of area) {
-      pushEvent(combat, { type: 'burst', col: h.col, row: h.row, color: '#f97316' });
+      pushEvent(combat, { type: 'burst', col: h.col, row: h.row, color: '#f97316', kind: 'fire' });
       const st = getStackAtHex(combat, h.col, h.row);
       if (st) {
+        const dmg = getSpellPowerDamage(hero, spell, st);
         applyDamageToStack(st, dmg);
         pushEvent(combat, { type: 'floatText', col: st.col, row: st.row, text: `-${dmg}`, color: '#fb923c' });
         affected++;
       }
     }
   } else if (spell.effect === 'chainDamage') {
-    const primary = target && target.id ? getStackById(combat, target.id) : null;
-    if (!primary || primary.qty <= 0) return { ok: false, reason: 'noTarget' };
-    let dmg = getSpellPowerDamage(hero, spell);
+    let rawDmg = getSpellPowerDamage(hero, spell, null);
     const hitIds = new Set();
-    let cur = primary;
+    let cur = resolvedTarget;
     for (let bounce = 0; bounce < 4 && cur; bounce++) {
       hitIds.add(cur.id);
-      applyDamageToStack(cur, Math.max(1, Math.round(dmg)));
-      pushEvent(combat, { type: 'burst', col: cur.col, row: cur.row, color: '#fde047' });
-      pushEvent(combat, { type: 'floatText', col: cur.col, row: cur.row, text: `-${Math.round(dmg)}`, color: '#fde047' });
+      const stepDmg = hasTrait(cur, 'magicResist') ? Math.max(1, Math.round(rawDmg * 0.6)) : Math.max(1, Math.round(rawDmg));
+      applyDamageToStack(cur, stepDmg);
+      pushEvent(combat, { type: 'burst', col: cur.col, row: cur.row, color: '#fde047', kind: 'lightning' });
+      pushEvent(combat, { type: 'floatText', col: cur.col, row: cur.row, text: `-${stepDmg}`, color: '#fde047' });
       affected++;
-      dmg *= 0.6;
-      // Jump to nearest unhit living stack (either side, prefers enemies)
+      rawDmg *= 0.6;
       const candidates = getLivingStacks(combat).filter(s => !hitIds.has(s.id));
       candidates.sort((a, b) => hexDistance(cur, a) - hexDistance(cur, b));
       cur = candidates[0] || null;
     }
   } else if (spell.effect === 'globalDamage') {
-    const dmg = getSpellPowerDamage(hero, spell);
     for (const st of getLivingStacks(combat)) {
+      const dmg = getSpellPowerDamage(hero, spell, st);
       applyDamageToStack(st, dmg);
-      pushEvent(combat, { type: 'burst', col: st.col, row: st.row, color: '#ef4444' });
+      pushEvent(combat, { type: 'burst', col: st.col, row: st.row, color: '#ef4444', kind: 'fire' });
       pushEvent(combat, { type: 'floatText', col: st.col, row: st.row, text: `-${dmg}`, color: '#f87171' });
       affected++;
     }
   } else if (spell.effect === 'maxDamage') {
-    const tgt = target && target.id ? getStackById(combat, target.id) : null;
-    if (tgt) { tgt.buffs.bless = dur; affected = 1; }
+    resolvedTarget.buffs.bless = dur; affected = 1;
   } else if (spell.effect === 'minDamage') {
-    const tgt = target && target.id ? getStackById(combat, target.id) : null;
-    if (tgt && !hasTrait(tgt, 'curseImmune') && !hasTrait(tgt, 'mindImmune')) { tgt.buffs.curse = dur; affected = 1; }
+    if (!hasTrait(resolvedTarget, 'curseImmune') && !hasTrait(resolvedTarget, 'mindImmune')) {
+      resolvedTarget.buffs.curse = dur; affected = 1;
+    }
   } else if (spell.effect === 'speedUp') {
-    const list = spell.target === 'allAllies' ? getLivingStacks(combat, side) : (target?.id ? [getStackById(combat, target.id)] : []);
+    const list = spell.target === 'allAllies' ? getLivingStacks(combat, side) : [resolvedTarget];
     for (const st of list) { if (st) { st.buffs.haste = dur; st.buffs.slow = 0; affected++; } }
   } else if (spell.effect === 'speedDown') {
-    const list = spell.target === 'allEnemies' ? getLivingStacks(combat, enemySide) : (target?.id ? [getStackById(combat, target.id)] : []);
+    const list = spell.target === 'allEnemies' ? getLivingStacks(combat, enemySide) : [resolvedTarget];
     for (const st of list) { if (st) { st.buffs.slow = dur; st.buffs.haste = 0; affected++; } }
   } else if (spell.effect === 'defenseUp') {
-    const tgt = target && target.id ? getStackById(combat, target.id) : null;
-    if (tgt) { tgt.buffs.shield = dur; affected = 1; }
+    resolvedTarget.buffs.shield = dur; affected = 1;
   } else if (spell.effect === 'flatDefUp') {
-    const tgt = target && target.id ? getStackById(combat, target.id) : null;
-    if (tgt) { tgt.buffs.steelSkin = dur; affected = 1; }
+    resolvedTarget.buffs.steelSkin = dur; affected = 1;
   } else if (spell.effect === 'rangedAtkUp') {
-    const tgt = target && target.id ? getStackById(combat, target.id) : null;
-    if (tgt) { tgt.buffs.precision = dur; affected = 1; }
+    resolvedTarget.buffs.precision = dur; affected = 1;
   } else if (spell.effect === 'blind') {
-    const tgt = target && target.id ? getStackById(combat, target.id) : null;
-    if (tgt && !hasTrait(tgt, 'mindImmune')) {
-      tgt.buffs.blind = 2 + Math.floor(pwr / 3);
-      pushEvent(combat, { type: 'floatText', col: tgt.col, row: tgt.row, text: 'BLIND', color: '#c084fc' });
+    if (!hasTrait(resolvedTarget, 'mindImmune')) {
+      resolvedTarget.buffs.blind = 2 + Math.floor(pwr / 3);
+      pushEvent(combat, { type: 'floatText', col: resolvedTarget.col, row: resolvedTarget.row, text: 'BLIND', color: '#c084fc' });
       affected = 1;
     }
   } else if (spell.effect === 'healCleanse') {
-    const tgt = target && target.id ? getStackById(combat, target.id) : null;
-    if (tgt) {
-      const heal = getSpellPowerDamage(hero, spell);
-      tgt.hpTop = Math.min(tgt.def.hp, tgt.hpTop + heal);
-      tgt.buffs.curse = 0; tgt.buffs.slow = 0; tgt.buffs.blind = 0; tgt.buffs.weaken = 0;
-      pushEvent(combat, { type: 'floatText', col: tgt.col, row: tgt.row, text: `+${heal}`, color: '#4ade80' });
-      affected = 1;
-    }
+    const heal = getSpellPowerDamage(hero, spell, null);
+    resolvedTarget.hpTop = Math.min(resolvedTarget.def.hp, resolvedTarget.hpTop + heal);
+    resolvedTarget.buffs.curse = 0; resolvedTarget.buffs.slow = 0; resolvedTarget.buffs.blind = 0; resolvedTarget.buffs.weaken = 0;
+    pushEvent(combat, { type: 'burst', col: resolvedTarget.col, row: resolvedTarget.row, color: '#4ade80', kind: 'heal' });
+    pushEvent(combat, { type: 'floatText', col: resolvedTarget.col, row: resolvedTarget.row, text: `+${heal}`, color: '#4ade80' });
+    affected = 1;
   } else if (spell.effect === 'dispel') {
-    const tgt = target && target.id ? getStackById(combat, target.id) : null;
-    if (tgt) {
-      for (const k of Object.keys(tgt.buffs)) tgt.buffs[k] = 0;
-      affected = 1;
-    }
+    for (const k of Object.keys(resolvedTarget.buffs)) resolvedTarget.buffs[k] = 0;
+    affected = 1;
   } else if (spell.effect === 'resurrect') {
-    const tgt = target && target.id ? getStackById(combat, target.id) : null;
-    if (tgt && tgt.qty < tgt.startQty) {
-      const healHp = getSpellPowerDamage(hero, spell);
-      const curTotal = Math.max(0, (tgt.qty - 1) * tgt.def.hp + tgt.hpTop);
-      const maxTotal = tgt.startQty * tgt.def.hp;
-      const nextTotal = Math.min(maxTotal, curTotal + healHp);
-      tgt.qty = Math.ceil(nextTotal / tgt.def.hp);
-      const mod = nextTotal % tgt.def.hp;
-      tgt.hpTop = mod === 0 ? tgt.def.hp : mod;
-      pushEvent(combat, { type: 'floatText', col: tgt.col, row: tgt.row, text: `+${healHp} HP`, color: '#fde68a' });
-      affected = 1;
-    }
+    const healHp = getSpellPowerDamage(hero, spell, null);
+    const curTotal = Math.max(0, (resolvedTarget.qty - 1) * resolvedTarget.def.hp + resolvedTarget.hpTop);
+    const maxTotal = resolvedTarget.startQty * resolvedTarget.def.hp;
+    const nextTotal = Math.min(maxTotal, curTotal + healHp);
+    resolvedTarget.qty = Math.ceil(nextTotal / resolvedTarget.def.hp);
+    const mod = nextTotal % resolvedTarget.def.hp;
+    resolvedTarget.hpTop = mod === 0 ? resolvedTarget.def.hp : mod;
+    pushEvent(combat, { type: 'burst', col: resolvedTarget.col, row: resolvedTarget.row, color: '#fde68a', kind: 'heal' });
+    pushEvent(combat, { type: 'floatText', col: resolvedTarget.col, row: resolvedTarget.row, text: `+${healHp} HP`, color: '#fde68a' });
+    affected = 1;
   }
 
   pushLog(combat, 'logSpell', { spell: spell.id });
@@ -887,50 +1023,145 @@ export function castCombatSpell(combat, side, spellId, target = null) {
   return { ok: true, spellId: spell.id, affected };
 }
 
-// ============ FLEE & SURRENDER ============
-export function getSurrenderCost(combat) {
+// ============ FLEE & SURRENDER (SIDE-AWARE) ============
+export function getSurrenderCost(combat, side = 'attacker') {
+  const hero = getHeroForSide(combat, side);
   let armyVal = 0;
-  for (const s of getLivingStacks(combat, 'attacker')) {
+  for (const s of getLivingStacks(combat, side)) {
     armyVal += s.qty * (s.def.cost?.gold || 50);
   }
-  const dipLvl = combat.attackerHero ? getSkillLevel(combat.attackerHero, 'diplomacy') : 0;
+  const dipLvl = hero ? getSkillLevel(hero, 'diplomacy') : 0;
   const discount = dipLvl > 0 ? SKILLS.diplomacy.values[dipLvl - 1] : 0;
   return Math.max(100, Math.round(armyVal * 0.5 * (1 - discount)));
 }
 
-export function performFlee(combat) {
+export function performFlee(combat, side = 'attacker') {
+  if (side === 'defender' && combat.defenderCastle) {
+    return { ok: false, reason: 'cannotFleeCastle' };
+  }
+  combat.fledSide = side;
   combat.status = 'fled';
   pushLog(combat, 'logFled');
   return { ok: true };
 }
 
-export function performSurrender(combat, gameState) {
-  const cost = getSurrenderCost(combat);
-  const player = gameState && combat.attackerHero ? gameState.players[combat.attackerHero.owner] : null;
+export function performSurrender(combat, gameState, side = 'attacker') {
+  const hero = getHeroForSide(combat, side);
+  const cost = getSurrenderCost(combat, side);
+  const player = gameState && hero ? gameState.players[hero.owner] : null;
   if (!player || player.resources.gold < cost) return { ok: false, reason: 'cannotAfford', cost };
   player.resources.gold -= cost;
+  combat.surrenderedSide = side;
   combat.status = 'surrendered';
   pushLog(combat, 'logSurrendered');
   return { ok: true, cost };
 }
 
-// ============ TACTICAL COMBAT AI ============
+// ============ TACTICAL COMBAT AI (WITH SPELLCASTING) ============
+export function chooseCombatAiSpell(combat, side) {
+  const hero = getHeroForSide(combat, side);
+  if (!hero) return null;
+  const enemySide = side === 'attacker' ? 'defender' : 'attacker';
+  const enemies = getLivingStacks(combat, enemySide);
+  const allies = getLivingStacks(combat, side);
+  if (!enemies.length || !allies.length) return null;
+
+  let best = null;
+  for (const spellId of hero.spells || []) {
+    const check = canCastCombatSpell(combat, side, spellId);
+    if (!check.ok) continue;
+    const sp = check.spell;
+
+    if (sp.effect === 'aoeDamage') {
+      const dmg = getSpellPowerDamage(hero, sp, null);
+      for (const e of enemies) {
+        const area = getHexArea(e, 1);
+        let score = 0;
+        for (const h of area) {
+          const st = getStackAtHex(combat, h.col, h.row);
+          if (!st) continue;
+          if (st.side === enemySide) score += Math.min(dmg, (st.qty - 1) * st.def.hp + st.hpTop) * 1.3;
+          else score -= Math.min(dmg, (st.qty - 1) * st.def.hp + st.hpTop) * 1.5;
+        }
+        if (score > 25 && (!best || score > best.score)) {
+          best = { spellId: sp.id, target: { col: e.col, row: e.row }, score };
+        }
+      }
+    } else if (sp.effect === 'damage' || sp.effect === 'chainDamage') {
+      const tgt = [...enemies].sort((a, b) => (b.def.tier * b.qty) - (a.def.tier * a.qty))[0];
+      if (!tgt) continue;
+      const dmg = getSpellPowerDamage(hero, sp, tgt);
+      const eff = Math.min(dmg, (tgt.qty - 1) * tgt.def.hp + tgt.hpTop);
+      const score = eff * (sp.effect === 'chainDamage' ? 1.8 : 1.05);
+      if (score > 16 && (!best || score > best.score)) {
+        best = { spellId: sp.id, target: tgt, score };
+      }
+    } else if (sp.effect === 'blind') {
+      const tgt = [...enemies].filter(e => !hasTrait(e, 'mindImmune') && e.buffs.blind <= 0)
+        .sort((a, b) => ((b.def.ranged ? 1.4 : 1) * b.def.tier * b.qty) - ((a.def.ranged ? 1.4 : 1) * a.def.tier * a.qty))[0];
+      if (tgt) {
+        const score = 45 + tgt.def.tier * 12;
+        if (!best || score > best.score) best = { spellId: sp.id, target: tgt, score };
+      }
+    } else if (sp.effect === 'speedDown') {
+      if (sp.target === 'allEnemies') {
+        const unSlowed = enemies.filter(e => e.buffs.slow <= 0).length;
+        if (unSlowed >= 2 && (!best || 65 > best.score)) {
+          best = { spellId: sp.id, target: null, score: 65 };
+        }
+      } else {
+        const tgt = enemies.find(e => e.buffs.slow <= 0 && !e.def.ranged);
+        if (tgt && (!best || 34 > best.score)) {
+          best = { spellId: sp.id, target: tgt, score: 34 };
+        }
+      }
+    } else if (sp.effect === 'speedUp') {
+      if (sp.target === 'allAllies') {
+        const unHasted = allies.filter(a => a.buffs.haste <= 0).length;
+        if (unHasted >= 2 && (!best || 62 > best.score)) {
+          best = { spellId: sp.id, target: null, score: 62 };
+        }
+      }
+    } else if (sp.effect === 'healCleanse') {
+      const injured = allies.find(a => a.hpTop < a.def.hp * 0.65 || a.buffs.curse > 0 || a.buffs.blind > 0);
+      if (injured && (!best || 55 > best.score)) {
+        best = { spellId: sp.id, target: injured, score: 55 };
+      }
+    } else if (sp.effect === 'resurrect') {
+      const deadOrHurt = combat.stacks.find(s => s.side === side && s.qty < s.startQty && (s.qty > 0 || !getStackAtHex(combat, s.col, s.row)));
+      if (deadOrHurt && (!best || 72 > best.score)) {
+        best = { spellId: sp.id, target: deadOrHurt, score: 72 };
+      }
+    }
+  }
+  return best;
+}
+
 export function chooseCombatAiAction(combat, stack) {
   const enemies = getLivingStacks(combat, stack.side === 'attacker' ? 'defender' : 'attacker');
   if (enemies.length === 0) return { type: 'defend' };
 
-  // 1. Ranged shooters fire at highest-value target
+  // 1. Ranged shooters fire at highest expected-impact target
   if (canStackShoot(combat, stack)) {
-    const target = [...enemies].sort((a, b) => (b.def.tier * b.qty) - (a.def.tier * a.qty))[0];
-    return { type: 'shoot', targetId: target.id };
+    let bestTarget = enemies[0];
+    let bestScore = -1;
+    for (const e of enemies) {
+      const prev = estimateAttackPreview(combat, stack, e, { isRanged: true });
+      const score = (prev ? prev.maxDmg : 0) + (e.def.ranged ? 28 : 0) + (prev && prev.maxKills >= e.qty ? 60 : 0);
+      if (score > bestScore) { bestScore = score; bestTarget = e; }
+    }
+    return { type: 'shoot', targetId: bestTarget.id };
   }
 
-  // 2. Melee strike if any enemy is within reach
+  // 2. Melee strike evaluating expected damage, lethal kills & free attacks
   let bestAttack = null;
   for (const e of enemies) {
     const approach = findAttackApproachHex(combat, stack, e);
     if (approach) {
-      const score = (e.def.ranged ? 1.3 : 1.0) * (e.def.tier * 10 - approach.dist);
+      const prev = estimateAttackPreview(combat, stack, e, { isRanged: false, moveHex: approach });
+      const freeStrikeBonus = (prev && !prev.willRetaliate) ? 1.32 : 1.0;
+      const killBonus = (prev && prev.maxKills >= e.qty) ? 55 : 0;
+      const score = ((prev ? prev.maxDmg : 0) * (e.def.ranged ? 1.35 : 1.0) * freeStrikeBonus) + killBonus - approach.dist;
       if (!bestAttack || score > bestAttack.score) {
         bestAttack = { type: 'melee', targetId: e.id, moveHex: approach, score };
       }
@@ -948,7 +1179,6 @@ export function chooseCombatAiAction(combat, stack) {
     const d = hexDistance(stack, e);
     if (d < bestGoalDist) { bestGoalDist = d; goal = e; }
   }
-  // If walker attacker in siege and wall intact, aim for gate (col 6, row 4)
   if (combat.siege && stack.side === 'attacker' && !stack.def.flying) {
     const gate = combat.siege.segments.find(s => s.type === 'gate' && s.hp > 0);
     if (gate) goal = { col: gate.col - 1, row: gate.row };
@@ -967,6 +1197,25 @@ export function chooseCombatAiAction(combat, stack) {
 export function stepCombatAi(combat) {
   const stack = getActiveStack(combat);
   if (!stack) return null;
+
+  // AI Hero casts a high-utility spell before the stack acts (once per round)
+  const spellPlan = chooseCombatAiSpell(combat, stack.side);
+  if (spellPlan) {
+    const sRes = castCombatSpell(combat, stack.side, spellPlan.spellId, spellPlan.target);
+    if (sRes.ok) {
+      if (combat.status !== 'active') return { act: { type: 'spell', spellId: spellPlan.spellId }, res: sRes };
+      const afterStack = getActiveStack(combat);
+      if (!afterStack) return { act: { type: 'spell', spellId: spellPlan.spellId }, res: sRes };
+      const act = chooseCombatAiAction(combat, afterStack);
+      let res;
+      if (act.type === 'shoot') res = performRangedAttack(combat, afterStack, act.targetId);
+      else if (act.type === 'melee') res = performMeleeAttack(combat, afterStack, act.targetId, act.moveHex);
+      else if (act.type === 'move') res = performMove(combat, afterStack, act.col, act.row);
+      else res = performDefend(combat, afterStack);
+      return { act: { ...act, castSpell: spellPlan.spellId }, res };
+    }
+  }
+
   const act = chooseCombatAiAction(combat, stack);
   if (act.type === 'shoot') return { act, res: performRangedAttack(combat, stack, act.targetId) };
   if (act.type === 'melee') return { act, res: performMeleeAttack(combat, stack, act.targetId, act.moveHex) };
@@ -975,16 +1224,35 @@ export function stepCombatAi(combat) {
 }
 
 // ============ APPLY OUTCOME TO WORLD STATE ============
-function syncArmyFromCombat(stacks, targetList) {
+function syncArmyFromCombat(stacks, targetList, extra = []) {
   if (!Array.isArray(targetList)) return;
   const surviving = stacks.filter(s => s.qty > 0).map(s => ({ unitId: s.unitId, qty: s.qty, upgraded: s.upgraded }));
+  for (const e of extra) {
+    if (e && e.qty > 0) surviving.push({ unitId: e.unitId, qty: e.qty, upgraded: Boolean(e.upgraded) });
+  }
   targetList.length = 0;
   for (const item of surviving.slice(0, 5)) targetList.push(item);
+}
+
+function syncDefenderStacks(combat) {
+  const defStacks = combat.stacks.filter(s => s.side === 'defender');
+  if (combat.defenderHero && combat.defenderCastle) {
+    syncArmyFromCombat(defStacks.filter(s => s.origin !== 'garrison'), combat.defenderHero.army);
+    syncArmyFromCombat(defStacks.filter(s => s.origin === 'garrison'), combat.defenderCastle.garrison, combat.overflowGarrison || []);
+  } else if (combat.defenderHero) {
+    syncArmyFromCombat(defStacks, combat.defenderHero.army);
+  } else if (combat.defenderCastle) {
+    syncArmyFromCombat(defStacks, combat.defenderCastle.garrison, combat.overflowGarrison || []);
+  }
 }
 
 export function applyCombatOutcomeToGame(gameState, combat, context = {}) {
   const atk = combat.attackerHero;
   const def = combat.defenderHero;
+
+  // Reset one-battle temporary morale/luck buffs!
+  if (atk) { atk.tempMorale = 0; atk.tempLuck = 0; }
+  if (def) { def.tempMorale = 0; def.tempLuck = 0; }
 
   if (combat.status === 'attackerWin') {
     if (atk) {
@@ -1013,17 +1281,21 @@ export function applyCombatOutcomeToGame(gameState, combat, context = {}) {
     if (atk) updateFog(gameState, atk.owner);
   } else if (combat.status === 'defenderWin') {
     if (atk) { atk.alive = false; atk.army = []; }
-    if (def) {
-      syncArmyFromCombat(combat.stacks.filter(s => s.side === 'defender'), def.army);
-      grantHeroXp(gameState, def, combat.xpEarned);
-    } else if (combat.defenderCastle) {
-      syncArmyFromCombat(combat.stacks.filter(s => s.side === 'defender'), combat.defenderCastle.garrison);
-    }
+    syncDefenderStacks(combat);
+    if (def) grantHeroXp(gameState, def, combat.xpEarned);
   } else if (combat.status === 'fled') {
-    if (atk) { atk.alive = false; atk.army = []; }
-    if (def) { syncArmyFromCombat(combat.stacks.filter(s => s.side === 'defender'), def.army); }
+    if (combat.fledSide === 'defender') {
+      if (def) { def.alive = false; def.army = []; }
+      if (atk) syncArmyFromCombat(combat.stacks.filter(s => s.side === 'attacker'), atk.army);
+      if (combat.defenderCastle) {
+        syncArmyFromCombat(combat.stacks.filter(s => s.side === 'defender' && s.origin === 'garrison'), combat.defenderCastle.garrison, combat.overflowGarrison || []);
+      }
+    } else {
+      if (atk) { atk.alive = false; atk.army = []; }
+      syncDefenderStacks(combat);
+    }
   } else if (combat.status === 'surrendered') {
-    if (atk) { syncArmyFromCombat(combat.stacks.filter(s => s.side === 'attacker'), atk.army); }
-    if (def) { syncArmyFromCombat(combat.stacks.filter(s => s.side === 'defender'), def.army); }
+    if (atk) syncArmyFromCombat(combat.stacks.filter(s => s.side === 'attacker'), atk.army);
+    syncDefenderStacks(combat);
   }
 }
