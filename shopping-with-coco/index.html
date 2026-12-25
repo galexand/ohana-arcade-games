@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Shopping with Coco • 2.5D Hypermarket</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="gameCanvas" aria-label="Shopping with Coco 2.5D supermarket canvas"></canvas>
+
+  <!-- Top HUD -->
+  <header id="hudTop" class="hud-top" hidden>
+    <div class="hud-left">
+      <a class="hud-pill hud-home" href="../index.html" title="Ohana Arcade">🏠</a>
+      <div class="hud-pill hud-store" id="hudStore">Lidl Express • L1</div>
+    </div>
+    <div class="hud-center">
+      <div class="hud-pill hud-score">⭐ <span id="hudScore">0</span></div>
+      <div class="hud-pill hud-timer" id="hudTimer">∞</div>
+      <div class="hud-pill hud-streak" id="hudStreak" hidden>🔥 ×2</div>
+    </div>
+    <div class="hud-right">
+      <button type="button" class="hud-btn" id="btnMute" aria-label="Toggle sound">🔊</button>
+      <button type="button" class="hud-btn" id="btnPause" aria-label="Pause">⏸</button>
+    </div>
+  </header>
+
+  <!-- Collapsible Paper Shopping List -->
+  <aside id="listPanel" class="list-panel" hidden>
+    <button type="button" class="list-header" id="listToggle">
+      <span id="listTitle">📋 Shopping List</span>
+      <span class="list-count" id="listCount">0/3</span>
+    </button>
+    <ul id="listItems" class="list-items"></ul>
+  </aside>
+
+  <!-- Stamina Bar -->
+  <div id="staminaWrap" class="stamina-wrap" hidden>
+    <div class="stamina-track">
+      <div id="staminaFill" class="stamina-fill" style="width:100%"></div>
+    </div>
+  </div>
+
+  <!-- Contextual Interact Prompt -->
+  <button type="button" id="actionHint" class="action-hint" hidden></button>
+
+  <!-- Toast Notifications -->
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <!-- Touch Controls (strictly hidden on desktop / modals) -->
+  <div id="touchJoystick" class="touch-joystick" hidden aria-label="Movement joystick">
+    <div id="joyKnob" class="joy-knob"></div>
+  </div>
+  <div id="touchActions" class="touch-actions" hidden>
+    <button type="button" id="btnTouchSprint" class="touch-btn sprint">⚡ Sprint</button>
+    <button type="button" id="btnTouchAction" class="touch-btn action">🛒 Action</button>
+  </div>
+
+  <!-- Shelf Drawer -->
+  <section id="shelfDrawer" class="modal-backdrop" hidden>
+    <div class="shelf-sheet" role="dialog" aria-modal="true">
+      <div class="shelf-head">
+        <h2 id="shelfTitle">🥖 Bakery</h2>
+        <button type="button" id="btnShelfClose" class="icon-close" aria-label="Close">✕</button>
+      </div>
+      <div id="shelfItems" class="shelf-grid"></div>
+      <div class="shelf-foot">
+        <span id="shelfTip" class="shelf-tip">Tap an item or press 1–4</span>
+        <button type="button" id="btnReturnExtras" class="btn-secondary btn-sm" hidden></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Title Overlay (live animated isometric store runs behind it!) -->
+  <section id="titleOverlay" class="title-overlay">
+    <div class="title-card">
+      <div class="title-top-row">
+        <a id="hubLink" class="hub-link" href="../index.html">← Ohana Arcade</a>
+        <div class="lang-switch">
+          <button type="button" id="btnLangEn" class="lang-btn active">EN</button>
+          <button type="button" id="btnLangRo" class="lang-btn">RO</button>
+        </div>
+      </div>
+
+      <div class="brand-badge">🛒 2.5D ISOMETRIC</div>
+      <h1 id="titleMain" class="title-main">Shopping with Coco</h1>
+      <p id="titleSub" class="title-sub">2.5D Isometric Hypermarket Adventure</p>
+      <p id="titleTagline" class="title-tagline">Lidl &amp; Kaufland Quest • A* Tap-to-Walk • 10 Evolving Stores</p>
+
+      <div class="picker-block">
+        <div id="shopperLabel" class="picker-label">Choose Shopper</div>
+        <div id="shopperGrid" class="shopper-grid"></div>
+      </div>
+
+      <div class="picker-block">
+        <div id="levelLabel" class="picker-label">Choose Store</div>
+        <div id="levelGrid" class="level-grid"></div>
+      </div>
+
+      <div class="title-cta">
+        <button type="button" id="btnPlay" class="btn-primary">▶ Play Level 1</button>
+        <button type="button" id="btnLeaderboard" class="btn-secondary">🏆 Leaderboard</button>
+      </div>
+
+      <p id="controlsTip" class="controls-tip"></p>
+    </div>
+  </section>
+
+  <!-- Pause Modal -->
+  <section id="pauseModal" class="modal-backdrop" hidden>
+    <div class="dialog-card">
+      <h2 id="pauseTitle">Paused</h2>
+      <p id="pauseSub" class="dialog-sub"></p>
+      <div class="dialog-actions">
+        <button type="button" id="btnResume" class="btn-primary">▶ Resume</button>
+        <button type="button" id="btnRestartPause" class="btn-secondary">🔄 Restart</button>
+        <button type="button" id="btnMenuPause" class="btn-ghost">🏠 Main Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Level Complete Modal -->
+  <section id="winModal" class="modal-backdrop" hidden>
+    <div class="dialog-card">
+      <div id="winStars" class="win-stars">⭐⭐⭐</div>
+      <h2 id="winTitle">Receipt Paid!</h2>
+      <p id="winSub" class="dialog-sub"></p>
+      <div id="winBreakdown" class="stat-box"></div>
+      <div id="winSaveForm" class="save-row">
+        <input type="text" id="winNameInput" maxlength="18" autocomplete="off">
+        <button type="button" id="btnWinSave" class="btn-secondary">Save</button>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" id="btnNextLevel" class="btn-primary">Next Store →</button>
+        <button type="button" id="btnWinReplay" class="btn-secondary">🔄 Restart</button>
+        <button type="button" id="btnWinMenu" class="btn-ghost">🏠 Main Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Game Over Modal -->
+  <section id="overModal" class="modal-backdrop" hidden>
+    <div class="dialog-card">
+      <div class="over-emoji">⏰</div>
+      <h2 id="overTitle">Store Closed!</h2>
+      <p id="overSub" class="dialog-sub"></p>
+      <div id="overScore" class="over-score"></div>
+      <div class="save-row">
+        <input type="text" id="overNameInput" maxlength="18" autocomplete="off">
+        <button type="button" id="btnOverSave" class="btn-secondary">Save</button>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" id="btnTryAgain" class="btn-primary">🔄 Try Again</button>
+        <button type="button" id="btnOverMenu" class="btn-ghost">🏠 Main Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Leaderboard Modal -->
+  <section id="lbModal" class="modal-backdrop" hidden>
+    <div class="dialog-card">
+      <h2 id="lbTitle">🏆 Leaderboard</h2>
+      <div id="lbBody" class="lb-body"></div>
+      <div class="dialog-actions">
+        <button type="button" id="btnLbClose" class="btn-primary">Close</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

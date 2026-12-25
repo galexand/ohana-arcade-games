@@ -24,7 +24,7 @@ drop a new `.html` file in the folder and add one entry to the `GAMES` array in 
 | **Super Jumper** | `super-jumper/index.html` | Ground-up modular 12-world platform adventure: play Stitch, Lilo, or 2P Co-Op across 12 parallax biomes with 6 Ohana friend powers, Plasma Pistol, Rideable Galactic Spacecraft, 3 Act Bosses & Golden Medal Ceremony |
 | **Super Rings** | `super-rings/index.html` | Ground-up modular 3D behind-the-ball platformer: swept landing physics, Double-Jump, Launch/Bounce/Speed/Crumble pads, raycast drop shadow, Golden Ring combos, 20 validated levels & 8 skins |
 | **Super Roll** | `v1/super-roll.html` | 20-level rolling-ball platformer: steer Stitch-the-ball with your finger, jump through the rings, reach the goal |
-| **Shopping with Coco** | `v1/shopping-with-coco.html` | Isometric 2.5D supermarket shopping adventure (Lidl & Kaufland quest): push your cart down aisles of 3D shelves, grab products into the cart, scan items at the checkout across 10 progressive levels |
+| **Shopping with Coco** | `shopping-with-coco/index.html` | Ground-up modular 2.5D isometric hypermarket: play Bunicul, Coco, or Stitch across 10 evolving Lidl & Kaufland stores with A* tap-to-walk, cart inertia & sprint, NPC shoppers, wet-floor spills, Golden Flash Sales & animated conveyor checkout |
 | **Shopping with Coco 3D** | `shopping-with-coco-3d/index.html` | Ground-up modular behind-the-cart 3D hypermarket quest: play Bunicul, Coco, or Stitch across 10 branching Lidl & Kaufland levels with Golden Promo deals, streaks, barcode laser checkout & 3-star progress |
 | **Whack Hämsterviel** | `v1/whack-hamsterviel.html` | Whack-a-mole: bonk Hämsterviel with your finger, spare the friends, beat the clock |
 
