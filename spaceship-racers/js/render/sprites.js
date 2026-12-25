@@ -47,26 +47,64 @@ export function drawStarfighter(ctx, ship, sx, sy, scale, timeMs) {
     ctx.rotate(ship.bankAngle || 0);
   }
 
-  // Twin plasma engine flames
-  const fl = (ship.warpT > 0 ? 34 : 18) + Math.sin(timeMs * 0.06) * 6;
+  // Twin plasma engine flames + wingtip plasma ribbon trails when boosting/warping
+  const fl = (ship.warpT > 0 ? 36 : ship.boosting ? 28 : 18) + Math.sin(timeMs * 0.06) * 6;
   [-15, 15].forEach(ex => {
-    ctx.fillStyle = ship.warpT > 0 ? '#fde047' : def.glow;
+    ctx.fillStyle = ship.warpT > 0 ? '#fde047' : ship.boosting ? '#38bdf8' : def.glow;
     ctx.beginPath(); ctx.ellipse(ex * s, 10 * s, 7 * s, fl * 0.45 * s, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.ellipse(ex * s, 7 * s, 3.5 * s, fl * 0.25 * s, 0, 0, Math.PI * 2); ctx.fill();
   });
+  if (ship.boosting || ship.warpT > 0) {
+    ctx.strokeStyle = ship.warpT > 0 ? 'rgba(253,224,71,0.7)' : 'rgba(56,189,248,0.6)';
+    ctx.lineWidth = Math.max(1.5, 3 * s);
+    [-46, 46].forEach(wx => {
+      ctx.beginPath(); ctx.moveTo(wx * s, 12 * s); ctx.lineTo(wx * s * 1.04, (28 + Math.random() * 14) * s); ctx.stroke();
+    });
+  }
 
-  // Swept delta wings
+  // 4 bespoke starfighter silhouettes!
   ctx.fillStyle = def.wing;
-  ctx.beginPath();
-  ctx.moveTo(0, -24 * s);
-  ctx.lineTo(54 * s, 12 * s);
-  ctx.lineTo(34 * s, 18 * s);
-  ctx.lineTo(0, 4 * s);
-  ctx.lineTo(-34 * s, 18 * s);
-  ctx.lineTo(-54 * s, 12 * s);
-  ctx.closePath();
-  ctx.fill();
+  if (def.id === 'lilo') {
+    // Swept crescent hibiscus wings
+    ctx.beginPath();
+    ctx.moveTo(0, -28 * s);
+    ctx.quadraticCurveTo(58 * s, -8 * s, 50 * s, 18 * s);
+    ctx.lineTo(24 * s, 10 * s);
+    ctx.lineTo(0, 14 * s);
+    ctx.lineTo(-24 * s, 10 * s);
+    ctx.lineTo(-50 * s, 18 * s);
+    ctx.quadraticCurveTo(-58 * s, -8 * s, 0, -28 * s);
+    ctx.closePath(); ctx.fill();
+  } else if (def.id === 'angel') {
+    // Sleek twin-blade forward-swept interceptor
+    ctx.beginPath();
+    ctx.moveTo(0, -30 * s); ctx.lineTo(26 * s, -4 * s); ctx.lineTo(56 * s, -16 * s);
+    ctx.lineTo(42 * s, 16 * s); ctx.lineTo(0, 4 * s); ctx.lineTo(-42 * s, 16 * s);
+    ctx.lineTo(-56 * s, -16 * s); ctx.lineTo(-26 * s, -4 * s);
+    ctx.closePath(); ctx.fill();
+  } else if (def.id === 'jumba') {
+    // Heavy armored twin-pod cruiser
+    ctx.beginPath();
+    ctx.moveTo(-26 * s, -22 * s); ctx.lineTo(26 * s, -22 * s);
+    ctx.lineTo(52 * s, 0); ctx.lineTo(48 * s, 20 * s);
+    ctx.lineTo(18 * s, 18 * s); ctx.lineTo(-18 * s, 18 * s);
+    ctx.lineTo(-48 * s, 20 * s); ctx.lineTo(-52 * s, 0);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#312e81';
+    ctx.fillRect(-44 * s, -10 * s, 14 * s, 24 * s);
+    ctx.fillRect(30 * s, -10 * s, 14 * s, 24 * s);
+  } else {
+    // Stitch: twin forward canards + swept delta wings
+    ctx.beginPath();
+    ctx.moveTo(0, -24 * s); ctx.lineTo(54 * s, 12 * s); ctx.lineTo(34 * s, 18 * s);
+    ctx.lineTo(0, 4 * s); ctx.lineTo(-34 * s, 18 * s); ctx.lineTo(-54 * s, 12 * s);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-10 * s, -24 * s); ctx.lineTo(-28 * s, -14 * s); ctx.lineTo(-12 * s, -8 * s);
+    ctx.moveTo(10 * s, -24 * s); ctx.lineTo(28 * s, -14 * s); ctx.lineTo(12 * s, -8 * s);
+    ctx.closePath(); ctx.fill();
+  }
 
   // Main fuselage hull
   ctx.fillStyle = def.hull;
@@ -84,6 +122,13 @@ export function drawStarfighter(ctx, ship, sx, sy, scale, timeMs) {
   ctx.beginPath(); ctx.ellipse(0, -8 * s, 11 * s, 15 * s, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.6)';
   ctx.beginPath(); ctx.ellipse(-3 * s, -12 * s, 3 * s, 6 * s, -0.3, 0, Math.PI * 2); ctx.fill();
+
+  // Stun ring
+  if ((ship.stunT || 0) > 0) {
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = Math.max(1.5, 3 * s);
+    ctx.beginPath(); ctx.arc(0, -2 * s, 46 * s, 0, Math.PI * 2); ctx.stroke();
+  }
 
   // Barrel Roll deflect halo!
   if ((ship.rollT || 0) > 0) {
@@ -111,9 +156,19 @@ export function drawLeroyInterceptor(ctx, leroy, sx, sy, scale, timeMs) {
   if (s < 0.05) return;
   ctx.save();
   ctx.translate(sx, sy - 32 * s);
-  if (leroy.flashT > 0) ctx.filter = 'brightness(2.2)';
-  // Menacing crimson wings
-  ctx.fillStyle = '#991b1b';
+
+  // Lock-on laser telegraph warning glow (zero ctx.filter for iOS speed!)
+  if ((leroy.telegraphT || 0) > 0) {
+    const pulse = 0.45 + 0.45 * Math.sin(timeMs * 0.04);
+    ctx.strokeStyle = `rgba(239, 68, 68, ${pulse})`;
+    ctx.lineWidth = Math.max(2, 5 * s);
+    ctx.beginPath(); ctx.moveTo(0, 8 * s); ctx.lineTo(0, 120 * s); ctx.stroke();
+    ctx.fillStyle = `rgba(254, 202, 202, ${pulse})`;
+    ctx.beginPath(); ctx.arc(0, 10 * s, 16 * s, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Menacing crimson wings (direct white hit-flash fill!)
+  ctx.fillStyle = leroy.flashT > 0 ? '#ffffff' : '#991b1b';
   ctx.beginPath();
   ctx.moveTo(0, -24 * s); ctx.lineTo(66 * s, -4 * s); ctx.lineTo(44 * s, 20 * s);
   ctx.lineTo(0, 8 * s); ctx.lineTo(-44 * s, 20 * s); ctx.lineTo(-66 * s, -4 * s);
@@ -127,7 +182,6 @@ export function drawLeroyInterceptor(ctx, leroy, sx, sy, scale, timeMs) {
     ctx.fillStyle = i < leroy.hp ? '#ef4444' : 'rgba(255,255,255,0.25)';
     ctx.fillRect((-22 + i * 16) * s, -38 * s, 12 * s, 5 * s);
   }
-  ctx.filter = 'none';
   ctx.restore();
 }
 
@@ -190,9 +244,14 @@ export function drawChampionCeremony(canvas, shipId, timeMs) {
   bg.addColorStop(0, '#09001f'); bg.addColorStop(0.55, '#3b0764'); bg.addColorStop(1, '#db2777');
   ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
 
-  for (let i = 0; i < 36; i++) {
+  // Hash-scattered confetti (no diagonal lattice!)
+  for (let i = 0; i < 42; i++) {
+    const rx = Math.abs(Math.sin(i * 127.1 + 311.7) * 43758.5453) % 1;
+    const ry = Math.abs(Math.sin(i * 269.5 + 183.3) * 43758.5453) % 1;
+    const cx = (rx * w + Math.sin(timeMs * 0.002 + i) * 14 + w) % w;
+    const cy = (ry * h + timeMs * (0.028 + (i % 4) * 0.012)) % h;
     ctx.fillStyle = ['#fde047', '#38bdf8', '#f472b6', '#4ade80'][i % 4];
-    ctx.fillRect((i * 53 + timeMs * 0.03) % w, (i * 37 + timeMs * 0.05) % h, 6, 4);
+    ctx.fillRect(cx, cy, 6, 4);
   }
   const my = h * 0.28 + Math.sin(timeMs * 0.004) * 4;
   drawStar(ctx, w * 0.5, my, 10, 34, 18, '#facc15');

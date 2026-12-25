@@ -1,5 +1,5 @@
-// 60Hz anti-gravity flight physics: auto-accel, banking lateral velocity,
-// 360° Barrel Roll (evade + deflect!), Warp Rings, Shield Recharge strips.
+// 60Hz anti-gravity flight physics: Afterburner Boost/Heat gauge, Emergency Shield Reboot,
+// swept segment triggers, frame-rate-independent rail bounce, 360° Barrel Roll & perks.
 
 import { getSegmentAt } from '../data/levels.js';
 
@@ -14,31 +14,62 @@ export function triggerWarp(ship, dur = 1.4, power = 1.45) {
 
 export function stepShipPhysics(ship, input, level, dt, callbacks = {}) {
   const seg = getSegmentAt(level, ship.z);
+  const perk = ship.def?.perkId || '';
 
   if (ship.invulnT > 0) ship.invulnT = Math.max(0, ship.invulnT - dt);
   if (ship.fireCd > 0) ship.fireCd = Math.max(0, ship.fireCd - dt);
   if (ship.rollCd > 0) ship.rollCd = Math.max(0, ship.rollCd - dt);
   if (ship.rollT > 0) ship.rollT = Math.max(0, ship.rollT - dt);
   if (ship.shakeT > 0) ship.shakeT = Math.max(0, ship.shakeT - dt);
+  if (ship.railSfxCd > 0) ship.railSfxCd = Math.max(0, ship.railSfxCd - dt);
+  if (ship.stunT > 0) ship.stunT = Math.max(0, ship.stunT - dt);
+  if (ship.overheatT > 0) ship.overheatT = Math.max(0, ship.overheatT - dt);
   if (ship.warpT > 0) ship.warpT = Math.max(0, ship.warpT - dt);
   else ship.warpPower = 1;
 
-  // Trigger Barrel Roll evade + shot deflection!
+  ship.boostEnergy = ship.boostEnergy ?? 100;
+  ship.outOfCombatT = (ship.outOfCombatT ?? 5) + dt;
+
+  // Emergency Shield Reboot (never permanently crippled at 65% speed!) + Angel passive regen
+  if (ship.shield <= 0 && ship.outOfCombatT >= 3.5) {
+    ship.shield = Math.min(ship.maxShield * 0.30, ship.shield + 12 * dt);
+  } else if (perk === 'siren_shield' && ship.outOfCombatT >= 2.0 && ship.shield < ship.maxShield) {
+    ship.shield = Math.min(ship.maxShield, ship.shield + 3.5 * dt);
+  }
+
+  // Trigger Barrel Roll evade + shot deflection (Angel gets faster 1.05s cooldown!)
   if (input.roll && ship.rollCd <= 0 && ship.rollT <= 0) {
     ship.rollT = ROLL_DURATION;
-    ship.rollCd = ROLL_COOLDOWN;
+    ship.rollCd = perk === 'siren_shield' ? 1.05 : ROLL_COOLDOWN;
     ship.rollDir = input.steer < 0 ? -1 : 1;
     ship.vx += ship.rollDir * 1.45;
     callbacks.onRoll?.(ship);
   }
 
-  // Base speed scaled by ship stats + manual boost / brake
+  // Afterburner Boost / Heat Energy system (shared fairly by keyboard & touch!)
+  const wantsBoost = Boolean(input.gas) && !input.brake && (ship.stunT || 0) <= 0;
+  if (wantsBoost && ship.boostEnergy > 0 && (ship.overheatT || 0) <= 0) {
+    ship.boosting = true;
+    ship.boostEnergy = Math.max(0, ship.boostEnergy - 34 * dt);
+    if (ship.boostEnergy === 0) {
+      ship.overheatT = 1.8;
+      ship.boosting = false;
+      callbacks.onOverheat?.(ship);
+    }
+  } else {
+    ship.boosting = false;
+    const regenRate = (ship.overheatT || 0) > 0 ? 18 : 24;
+    ship.boostEnergy = Math.min(100, ship.boostEnergy + regenRate * dt);
+  }
+
+  // Base speed scaled by ship stats + Afterburner / brake / stun / shield state
   const baseSpd = 4600 + (ship.def.speed - 85) * 48;
-  let targetSpd = baseSpd * (input.gas ? 1.12 : input.brake ? 0.62 : 1.0);
+  let targetSpd = baseSpd * (ship.boosting ? 1.22 : input.brake ? 0.62 : 1.0);
   if (ship.warpT > 0) targetSpd *= (ship.warpPower || 1.45);
   if (ship.shield <= 0) targetSpd *= 0.65;
+  if ((ship.stunT || 0) > 0) targetSpd *= 0.72;
 
-  ship.speed += (targetSpd - ship.speed) * Math.min(1, dt * (ship.warpT > 0 ? 5.5 : 3.2));
+  ship.speed += (targetSpd - ship.speed) * Math.min(1, dt * (ship.warpT > 0 ? 5.5 : 3.4));
 
   // Smooth banking lateral control
   const handle = 2.45 + (ship.def.handling - 85) * 0.032;
@@ -53,38 +84,65 @@ export function stepShipPhysics(ship, input, level, dt, callbacks = {}) {
     ship.x -= seg.curve * ratio * ratio * 0.34 * dt;
   }
 
-  // Neon energy guardrails
-  if (ship.x < -1.18) { ship.x = -1.18; ship.vx = Math.max(0, ship.vx); ship.speed *= 0.96; }
-  if (ship.x > 1.18) { ship.x = 1.18; ship.vx = Math.min(0, ship.vx); ship.speed *= 0.96; }
-
-  // Smooth FOV kick
-  const targetFov = ship.warpT > 0 ? 0.11 : (input.gas ? 0.04 : 0.015);
-  ship.fovKick = (ship.fovKick || 0) + (targetFov - (ship.fovKick || 0)) * Math.min(1, dt * 6);
-
-  // Warp Ring trigger
-  if (seg.warpRingLane !== null && Math.abs(ship.x - seg.warpRingLane) < 0.38) {
-    if (ship.lastWarpSeg !== seg.index) {
-      ship.lastWarpSeg = seg.index;
-      triggerWarp(ship, 1.5, 1.48);
-      callbacks.onWarpGate?.(ship);
+  // Frame-rate-independent neon energy guardrails with elastic rebound!
+  if (ship.x < -1.18) {
+    ship.x = -1.18;
+    ship.vx = Math.max(0.85, ship.vx);
+    ship.speed *= Math.pow(0.78, dt);
+    if ((ship.railSfxCd || 0) <= 0) {
+      ship.railSfxCd = 0.28;
+      callbacks.onRailScrape?.(ship);
     }
-  } else if (seg.index !== ship.lastWarpSeg) {
-    ship.lastWarpSeg = -1;
+  } else if (ship.x > 1.18) {
+    ship.x = 1.18;
+    ship.vx = Math.min(-0.85, ship.vx);
+    ship.speed *= Math.pow(0.78, dt);
+    if ((ship.railSfxCd || 0) <= 0) {
+      ship.railSfxCd = 0.28;
+      callbacks.onRailScrape?.(ship);
+    }
   }
 
-  // Shield recharge pad
-  if (seg.hasRecharge && Math.abs(ship.x - seg.rechargeLane) < 0.38) {
-    if (ship.lastShieldSeg !== seg.index) {
-      ship.lastShieldSeg = seg.index;
-      ship.shield = Math.min(ship.maxShield, ship.shield + 35);
-      callbacks.onShieldUp?.(ship);
+  // Smooth FOV kick
+  const targetFov = ship.warpT > 0 ? 0.11 : (ship.boosting ? 0.055 : 0.015);
+  ship.fovKick = (ship.fovKick || 0) + (targetFov - (ship.fovKick || 0)) * Math.min(1, dt * 6);
+
+  // Advance forward & sweep EVERY crossed segment so high-Mach ships never tunnel past rings/pads!
+  const prevZ = ship.z;
+  const nextZ = Math.min(level.totalLength, ship.z + ship.speed * dt);
+  const segLen = level.segmentLength;
+  const maxIdx = level.segments.length - 1;
+  const prevSegIdx = Math.max(0, Math.min(maxIdx, Math.floor(prevZ / segLen)));
+  const newSegIdx = Math.max(prevSegIdx, Math.min(maxIdx, Math.floor(Math.max(0, nextZ - 1) / segLen)));
+  const ringRadius = perk === 'ohana_slip' ? 0.54 : 0.38;
+
+  for (let sIdx = prevSegIdx; sIdx <= newSegIdx; sIdx++) {
+    const s = level.segments[sIdx];
+    if (s.warpRingLane !== null && Math.abs(ship.x - s.warpRingLane) < ringRadius) {
+      if (ship.lastWarpSeg !== s.index) {
+        ship.lastWarpSeg = s.index;
+        triggerWarp(ship, 1.5, 1.48);
+        ship.boostEnergy = Math.min(100, ship.boostEnergy + 25);
+        ship.overheatT = 0;
+        callbacks.onWarpGate?.(ship);
+      }
     }
-  } else if (seg.index !== ship.lastShieldSeg) {
+    if (s.hasRecharge && Math.abs(ship.x - s.rechargeLane) < ringRadius) {
+      if (ship.lastShieldSeg !== s.index) {
+        ship.lastShieldSeg = s.index;
+        ship.shield = Math.min(ship.maxShield, ship.shield + 35);
+        callbacks.onShieldUp?.(ship);
+      }
+    }
+  }
+  if (newSegIdx !== ship.lastWarpSeg && level.segments[newSegIdx].warpRingLane === null) {
+    ship.lastWarpSeg = -1;
+  }
+  if (newSegIdx !== ship.lastShieldSeg && !level.segments[newSegIdx].hasRecharge) {
     ship.lastShieldSeg = -1;
   }
 
-  // Advance forward
-  ship.z = Math.min(level.totalLength, ship.z + ship.speed * dt);
+  ship.z = nextZ;
   ship.progress = Math.max(0, Math.min(1, ship.z / level.finishDist));
   ship.raceTime += dt;
 }

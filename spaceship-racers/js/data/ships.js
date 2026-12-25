@@ -1,8 +1,9 @@
-// 4 playable anti-gravity starfighters with unique stats and liveries.
+// 4 playable anti-gravity starfighters with unique stats, perks, silhouettes, and liveries.
 
 export const SHIPS = [
   {
     id: 'stitch',
+    perkId: 'twin_blaster',
     speed: 90,
     handling: 88,
     maxShield: 100,
@@ -14,6 +15,7 @@ export const SHIPS = [
   },
   {
     id: 'lilo',
+    perkId: 'ohana_slip',
     speed: 86,
     handling: 94,
     maxShield: 100,
@@ -25,6 +27,7 @@ export const SHIPS = [
   },
   {
     id: 'angel',
+    perkId: 'siren_shield',
     speed: 88,
     handling: 96,
     maxShield: 90,
@@ -36,6 +39,7 @@ export const SHIPS = [
   },
   {
     id: 'jumba',
+    perkId: 'heavy_cannon',
     speed: 96,
     handling: 78,
     maxShield: 130,
