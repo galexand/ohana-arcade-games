@@ -2,6 +2,7 @@
 
 const UNLOCK_KEY = 'superJumper2Unlocked';
 const STARS_KEY = 'superJumper2Stars';
+const FRIENDS_KEY = 'superJumper2Friends';
 const SCORES_KEY = 'superJumper2Scores';
 const NAME_KEY = 'superJumper2LastName';
 
@@ -37,6 +38,17 @@ export function saveWorldStars(worldIndex, stars) {
     map[worldIndex] = Math.min(3, stars);
     writeJSON(STARS_KEY, map);
   }
+}
+
+export function getWorldFriends() {
+  return readJSON(FRIENDS_KEY, {});
+}
+
+export function saveWorldFriend(worldIndex, code) {
+  if (!code) return;
+  const map = getWorldFriends();
+  map[worldIndex] = code;
+  writeJSON(FRIENDS_KEY, map);
 }
 
 export function getScores() {

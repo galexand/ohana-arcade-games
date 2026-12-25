@@ -50,6 +50,9 @@ import { hurtPlayer } from './js/engine/player.js';
 import { drawHeroSprite, drawFriendSprite, drawBossSprite, drawCeremonyCanvas } from './js/render/sprites.js';
 import { drawWorldBackdrop } from './js/render/backgrounds.js';
 import { renderWorldFrame } from './js/render/worldRenderer.js';
+import { SONGS } from './js/audio.js';
+import { renderHud } from './js/ui/hud.js';
+import { stepPlayer } from './js/engine/player.js';
 
 const results = [];
 let passed = 0, failed = 0;
@@ -132,14 +135,159 @@ const w2p = new SuperJumperWorld(0, { mode: '2p' });
 assert('2P Co-Op', 'Spawns both Stitch and Lilo together',
   w2p.players.length === 2 && w2p.players[0].heroId === 'stitch' && w2p.players[1].heroId === 'lilo');
 
-// 9. Experiment debuffs
+// 9. Experiment debuffs (reset invulnT between distinct sequential checks!)
 const we = new SuperJumperWorld(7, { mode: 'stitch' });
-we.applyEnemyEffect(we.players[0], { code: '3' }, {});
-assert('Experiments', 'Amnesio applies brief confused controls', we.players[0].confusedT > 0);
-we.applyEnemyEffect(we.players[0], { code: '2' }, {});
-assert('Experiments', 'Sample applies hyper-speed burst', we.players[0].hyperT > 0);
-we.applyEnemyEffect(we.players[0], { code: '4' }, {});
-assert('Experiments', 'Dupe applies half-power split', we.players[0].halfPowerT > 0);
+we.applyEnemyEffect(we.players[0], { code: '3', x: we.players[0].x + 20 }, {});
+assert('Experiments', 'Amnesio applies brief confused controls', we.players[0].confusedT > 0 && we.players[0].invulnT > 0);
+we.players[0].invulnT = 0;
+we.applyEnemyEffect(we.players[0], { code: '2', x: we.players[0].x + 20 }, {});
+assert('Experiments', 'Sample applies hyper-speed burst', we.players[0].hyperT > 0 && we.players[0].invulnT > 0);
+we.players[0].invulnT = 0;
+we.applyEnemyEffect(we.players[0], { code: '4', x: we.players[0].x + 20 }, {});
+assert('Experiments', 'Dupe applies half-power split', we.players[0].halfPowerT > 0 && we.players[0].invulnT > 0);
+
+// 10. v3 Deterministic Regression & Feature Tests
+// 10a. Debuff anti-spam (60Hz spam blocked by invulnT + Jumba shield blocks debuff) & Babyfier mini-shrink
+const wSpam = new SuperJumperWorld(5, { mode: 'stitch' });
+let hurtCount = 0;
+const spP = wSpam.players[0];
+spP.invulnT = 0; spP.shield = false;
+for (let i = 0; i < 10; i++) {
+  wSpam.applyEnemyEffect(spP, { code: 'T', x: spP.x + 10 }, { onScream() { hurtCount++; } });
+}
+assert('v3 Anti-Spam', 'Mertle debuff triggers only once across 10 consecutive frames', hurtCount === 1, `hits=${hurtCount}`);
+
+spP.invulnT = 0; spP.shield = true;
+let shieldBroke = false;
+const sRes = wSpam.applyEnemyEffect(spP, { code: '3', x: spP.x + 10 }, { onShieldBreak() { shieldBroke = true; } });
+assert('v3 Anti-Spam', 'Jumba shield absorbs experiment debuff', sRes === 'shielded' && shieldBroke && spP.shield === false);
+
+spP.invulnT = 0; spP.shield = false;
+wSpam.applyEnemyEffect(spP, { code: '1', x: spP.x + 10 }, {});
+assert('v3 Experiments', 'Babyfier shrinks hero (miniT > 0) and updates hitbox',
+  spP.miniT > 4 && (stepPlayer(spP, {}, wSpam, 1/60), spP.w === 22 && spP.h === 26), `miniT=${spP.miniT.toFixed(1)} w=${spP.w}`);
+
+// 10b. Spring bounce apex with input.jump = false (variable jump-cut must NOT chop springs!)
+const wSpr = new SuperJumperWorld(0, { mode: 'stitch' });
+const sprP = wSpr.players[0];
+const sprCol = 6;
+for (let r = 0; r < 7; r++) wSpr.level.grid[r][sprCol] = TILES.EMPTY;
+wSpr.level.grid[7][sprCol] = TILES.SPRING;
+sprP.x = sprCol * TILE_SIZE + 22;
+sprP.y = 7 * TILE_SIZE - sprP.h * 0.5 - 2;
+sprP.vy = 100; sprP.grounded = false; sprP.jumping = false;
+const startSprY = sprP.y;
+let minSprY = sprP.y;
+for (let i = 0; i < 60; i++) {
+  stepPlayer(sprP, { left: false, right: false, jump: false, down: false, fire: false }, wSpr, 1/60);
+  if (sprP.y < minSprY) minSprY = sprP.y;
+}
+const springRise = startSprY - minSprY;
+assert('v3 Physics', 'Spring bounce reaches full > 175px apex without holding Jump',
+  springRise > 175, `rise=${Math.round(springRise)}px`);
+
+// 10c. Walk-off-ledge caps air jumps to 1 once coyoteT expires
+const wEdge = new SuperJumperWorld(0, { mode: 'stitch' });
+const edP = wEdge.players[0];
+edP.grounded = false; edP.coyoteT = 0; edP.jumpsLeft = 2;
+stepPlayer(edP, { left: false, right: false, jump: false, down: false, fire: false }, wEdge, 1/60);
+assert('v3 Physics', 'Walking off ledge past coyoteT caps jumpsLeft to 1', edP.jumpsLeft === 1, `jumpsLeft=${edP.jumpsLeft}`);
+
+// 10d. All 12 worlds structural fairness (safe checkpoints, non-embedded friends, row-6 stepping bricks)
+let fairOk = true;
+let fairDetail = 'all 12 clean';
+for (let wi = 0; wi < 12; wi++) {
+  const wd = buildWorldData(wi);
+  const cp = wd.checkpoints[0];
+  const cpC = Math.floor(cp.x / TILE_SIZE);
+  if (wd.grid[8][cpC] !== TILES.GROUND || wd.grid[7][cpC] === TILES.SPIKE || wd.grid[8][cpC - 1] !== TILES.GROUND) {
+    fairOk = false; fairDetail = `W${wi + 1} unsafe cp col=${cpC}`; break;
+  }
+  const frPk = wd.pickups.find(pk => pk.type === 'friend');
+  const fc = Math.floor(frPk.x / TILE_SIZE);
+  const frRow = Math.floor(frPk.y / TILE_SIZE);
+  if (wd.grid[frRow]?.[fc] !== TILES.EMPTY) {
+    fairOk = false; fairDetail = `W${wi + 1} friend embedded at (${fc},${frRow})`; break;
+  }
+  let hasStep = false;
+  for (let c = 0; c < wd.cols; c++) {
+    if (wd.grid[6][c] === TILES.BRICK) { hasStep = true; break; }
+  }
+  if (!hasStep) { fairOk = false; fairDetail = `W${wi + 1} missing row-6 stepping stone`; break; }
+}
+assert('v3 Worlds', 'All 12 worlds have safe checkpoints, clear friends & stepping bricks', fairOk, fairDetail);
+
+// 10e. M-block sprout lands solidly on ground instead of phasing through world
+const wSp = new SuperJumperWorld(0, { mode: 'stitch' });
+wSp.sprouts.push({ kind: 'panini', x: 5 * TILE_SIZE + 22, y: 5 * TILE_SIZE, vy: -80, life: 14, collected: false });
+for (let i = 0; i < 120; i++) {
+  wSp.step([{ left: false, right: false, jump: false, down: false, fire: false }], 1/60);
+}
+const spAfter = wSp.sprouts[0];
+assert('v3 Physics', 'M-block sprout lands on ground and does not fall into void',
+  spAfter && spAfter.y < wSp.level.heightPx && Math.abs(spAfter.y - (8 * TILE_SIZE - 12)) < 4,
+  `y=${Math.round(spAfter?.y || -1)} groundTop=${8 * TILE_SIZE - 12}`);
+
+// 10f. Solid tile stops playerShots & enemyShots
+const wSh = new SuperJumperWorld(0, { mode: 'stitch' });
+wSh.level.grid[6][10] = TILES.BRICK;
+wSh.playerShots.push({ x: 9.8 * TILE_SIZE, y: 6.5 * TILE_SIZE, vx: 600, life: 1, color: '#38bdf8' });
+wSh.enemyShots.push({ kind: 'plasma', x: 9.8 * TILE_SIZE, y: 6.5 * TILE_SIZE, vx: 600, vy: 0, life: 1 });
+for (let i = 0; i < 6; i++) wSh.step([{ left: false, right: false, jump: false, down: false, fire: false }], 1/60);
+assert('v3 Combat', 'Solid tiles block both playerShots and enemyShots',
+  wSh.playerShots.length === 0 && wSh.enemyShots.length === 0);
+
+// 10g. Stitch double-jump spin + Lilo hibiscus glide + stomp combo multiplier
+const wSt = new SuperJumperWorld(0, { mode: 'stitch' });
+const stHero = wSt.players[0];
+stHero.grounded = false; stHero.coyoteT = 0; stHero.jumpsLeft = 1; stHero.wasJumpHeld = false;
+stepPlayer(stHero, { left: false, right: false, jump: true, down: false, fire: false }, wSt, 1/60);
+const stSpun = stHero.spinT > 0.3;
+
+const wLi = new SuperJumperWorld(0, { mode: 'lilo' });
+const liHero = wLi.players[0];
+liHero.grounded = false; liHero.coyoteT = 0; liHero.jumpsLeft = 0; liHero.wasJumpHeld = true; liHero.vy = 400; liHero.y = 100;
+stepPlayer(liHero, { left: false, right: false, jump: true, down: false, fire: false }, wLi, 1/60);
+assert('v3 Perks', 'Stitch double-jump spins & Lilo hibiscus glides (vy <= 140)',
+  stSpun && liHero.gliding === true && liHero.vy <= 140, `spinT=${stHero.spinT.toFixed(2)} liloVy=${Math.round(liHero.vy)}`);
+
+// 10h. Boss arena trigger (false at spawn, true upon entering arena)
+const wBt = new SuperJumperWorld(3, { mode: 'stitch' });
+wBt.step([{ left: false, right: false, jump: false, down: false, fire: false }], 1/60);
+const preTrig = wBt.bossTriggered;
+wBt.players[0].x = wBt.boss.arenaLeft - 100;
+let entered = false;
+wBt.step([{ left: false, right: false, jump: false, down: false, fire: false }], 1/60, { onBossEnter() { entered = true; } });
+assert('v3 Boss', 'Boss stays idle until arena entry then triggers bossIncoming',
+  preTrig === false && wBt.bossTriggered === true && entered);
+
+// 10i. 2P Co-Op checkpoint revives fallen partner & HUD renders both P1 + P2
+const wRev = new SuperJumperWorld(0, { mode: '2p' });
+const [rp1, rp2] = wRev.players;
+const cp0 = wRev.checkpoints[0];
+rp2.alive = false; rp2.hearts = 0;
+rp1.x = cp0.x; rp1.y = cp0.y - 24;
+wRev.step([{ left: false, right: false, jump: false, down: false, fire: false }, { left: false, right: false, jump: false, down: false, fire: false }], 1/60);
+assert('v3 Co-Op', 'Lighting checkpoint revives fallen 2P partner with 2 hearts',
+  rp2.alive === true && rp2.hearts === 2 && cp0.lit === true);
+
+// 10j. Memoized renderHud skips redundant DOM writes & renders both P1+P2 strips
+const hudProbe = document.createElement('div');
+const bossProbe = document.createElement('div');
+renderHud(hudProbe, bossProbe, wRev);
+const refLeft1 = hudProbe.querySelector('.hud-left');
+const bothPlayers = hudProbe.querySelectorAll('.hud-player').length === 2;
+renderHud(hudProbe, bossProbe, wRev);
+const refLeft2 = hudProbe.querySelector('.hud-left');
+assert('v3 UI', 'Memoized renderHud preserves DOM nodes & shows P1+P2 in 2P',
+  bothPlayers && refLeft1 && refLeft1 === refLeft2);
+
+// 10k. 32-step 4-voice SONGS (island, mystic, boss)
+const songsOk = ['island', 'mystic', 'boss'].every(k => {
+  const s = SONGS[k];
+  return s && s.lead.length === 32 && s.harmony.length === 32 && s.bass.length === 32 && s.drums.length === 32;
+});
+assert('v3 Audio', '3 music themes each have 32 steps x 4 voices', songsOk);
 
 // Visual Showcase Canvases
 const castCv = document.getElementById('castCv').getContext('2d');

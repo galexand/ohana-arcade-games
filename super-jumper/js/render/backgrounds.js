@@ -1,4 +1,8 @@
-// Rich multi-layer parallax backdrops for all 12 Super Jumper 2 worlds.
+// Rich multi-layer parallax backdrops for all 12 Super Jumper 3 worlds.
+
+function hash01(i, salt = 0) {
+  return Math.abs(Math.sin(i * 127.1 + salt * 311.7) * 43758.5453) % 1;
+}
 
 export function drawWorldBackdrop(ctx, meta, camX, w, h, timeMs) {
   const sky = ctx.createLinearGradient(0, 0, 0, h);
@@ -12,9 +16,12 @@ export function drawWorldBackdrop(ctx, meta, camX, w, h, timeMs) {
     const mx = w * 0.78, my = h * 0.22;
     ctx.fillStyle = meta.biome === 'crater' ? '#fb923c' : '#fef3c7';
     ctx.beginPath(); ctx.arc(mx, my, 32, 0, Math.PI * 2); ctx.fill();
-    for (let i = 0; i < 22; i++) {
-      ctx.fillStyle = `rgba(255,255,255,${0.3 + 0.6 * Math.abs(Math.sin(timeMs * 0.002 + i))})`;
-      ctx.fillRect((i * 89) % w, (i * 47) % (h * 0.5), 2, 2);
+    for (let i = 0; i < 28; i++) {
+      const sx = hash01(i, 1) * w;
+      const sy = hash01(i, 2) * h * 0.5;
+      const sz = i % 5 === 0 ? 2.6 : 1.8;
+      ctx.fillStyle = `rgba(255,255,255,${0.3 + 0.6 * Math.abs(Math.sin(timeMs * 0.002 + i * 1.3))})`;
+      ctx.fillRect(sx, sy, sz, sz);
     }
   } else {
     const sx = w * 0.82, sy = h * 0.2;
@@ -31,18 +38,31 @@ export function drawWorldBackdrop(ctx, meta, camX, w, h, timeMs) {
       ctx.fillRect(wx + 40, h * 0.18, 120, h * 0.34);
     }
   } else if (meta.biome === 'school') {
-    // Giant green chalkboard in background!
-    ctx.fillStyle = 'rgba(6, 78, 59, 0.58)';
-    ctx.fillRect(w * 0.08, h * 0.16, w * 0.84, h * 0.42);
-    ctx.strokeStyle = '#d97706'; ctx.lineWidth = 6;
-    ctx.strokeRect(w * 0.08, h * 0.16, w * 0.84, h * 0.42);
+    // Giant green chalkboard with parallax Stitch chalk doodles scaled to viewport!
+    const boardShift = -((camX * 0.04) % (w * 0.16));
+    const bx = w * 0.08, by = h * 0.16, bw = w * 0.84, bh = h * 0.42;
+    ctx.fillStyle = 'rgba(6, 78, 59, 0.68)';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeStyle = '#d97706'; ctx.lineWidth = Math.max(3, Math.round(h * 0.025));
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(bx + 4, by + 4, bw - 8, bh - 8); ctx.clip();
+    const fSize = Math.max(7, Math.min(20, Math.round(bh * 0.28)));
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.font = `bold ${fSize}px "Comic Sans MS", cursive, sans-serif`;
+    ctx.textBaseline = 'middle';
+    ctx.fillText('OHANA = FAMILY ♥', bx + bw * 0.08 + boardShift, by + bh * 0.34);
+    ctx.fillText('626 + 01 = ★', bx + bw * 0.46 + boardShift, by + bh * 0.72);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)'; ctx.lineWidth = Math.max(1, h * 0.01);
+    ctx.beginPath(); ctx.arc(bx + bw * 0.82 + boardShift, by + bh * 0.42, bh * 0.18, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
   } else if (meta.biome === 'reef') {
-    // Floating underwater bubbles
-    ctx.fillStyle = 'rgba(224, 242, 254, 0.38)';
-    for (let i = 0; i < 20; i++) {
-      const bx = (((i * 97 - camX * 0.18) % w) + w) % w;
-      const by = (((i * 63 - timeMs * 0.03) % h) + h) % h;
-      ctx.beginPath(); ctx.arc(bx, by, 4 + (i % 4) * 3, 0, Math.PI * 2); ctx.fill();
+    // Hash-scattered underwater bubbles
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.36)';
+    for (let i = 0; i < 24; i++) {
+      const bx = (((hash01(i, 3) * w - camX * 0.18) % w) + w) % w;
+      const by = (((hash01(i, 4) * h - timeMs * (0.025 + hash01(i, 5) * 0.02)) % h) + h) % h;
+      ctx.beginPath(); ctx.arc(bx, by, 3.5 + (i % 4) * 2.8, 0, Math.PI * 2); ctx.fill();
     }
   } else {
     // Fluffy drifting clouds
