@@ -3,8 +3,15 @@
 
 import { tr } from '../i18n.js';
 import { WORLD_META } from '../data/worlds.js';
-import { getWorldStars, getScores, saveScore, getLastPlayerName } from '../storage.js';
+import { FRIEND_BY_CODE } from '../data/characters.js';
+import { getWorldStars, getWorldFriends, getScores, saveScore, getLastPlayerName } from '../storage.js';
 import { drawCeremonyCanvas } from '../render/sprites.js';
+
+function escHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, ch => (
+    ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : ch === '"' ? '&quot;' : '&#39;'
+  ));
+}
 
 export function renderTitleScreen(container, callbacks) {
   container.classList.remove('hidden');
@@ -45,23 +52,28 @@ export function renderTitleScreen(container, callbacks) {
 export function renderWorldMapScreen(container, currentIdx, callbacks) {
   container.classList.remove('hidden');
   const starsMap = getWorldStars();
+  const friendsMap = getWorldFriends();
+  const totalStars = WORLD_META.reduce((acc, m) => acc + (starsMap[m.idx] || 0), 0);
   container.innerHTML = `
     <div class="screen-card map-card">
       <div class="map-head">
         <button type="button" class="ghost-btn" id="mapBackBtn">← ${tr('backBtn')}</button>
         <h2>🌍 ${tr('selectWorldTitle')}</h2>
-        <span></span>
+        <span class="badge-pill total-stars-pill">⭐ ${totalStars} / 36</span>
       </div>
       <div class="world-grid">
         ${WORLD_META.map(m => {
           const st = starsMap[m.idx] || 0;
           const starsTxt = '⭐'.repeat(st) + '☆'.repeat(3 - st);
+          const fCode = friendsMap[m.idx];
+          const fIcon = fCode && FRIEND_BY_CODE[fCode] ? FRIEND_BY_CODE[fCode].icon : '';
           return `
             <button type="button" class="world-tile ${m.idx === currentIdx ? 'active' : ''}" data-world="${m.idx}"
               style="background:linear-gradient(180deg, ${m.skyA}, ${m.skyB})">
               <span class="wt-num">${m.idx + 1}</span>
               <strong>${tr(`world_${m.idx}`)}</strong>
               <span class="wt-stars">${starsTxt}</span>
+              ${fIcon ? `<span class="wt-friend">${fIcon}</span>` : ''}
               ${m.boss ? '<span class="wt-boss">👑</span>' : ''}
             </button>
           `;
@@ -102,7 +114,7 @@ export function renderScoresModal(container, onClose, pending = null) {
       <h2>${tr('leaderboardBtn')}</h2>
       ${pending ? `
         <div class="save-row">
-          <input id="scName" maxlength="12" placeholder="${tr('enterNamePlaceholder')}" value="${getLastPlayerName()}">
+          <input id="scName" maxlength="12" placeholder="${escHtml(tr('enterNamePlaceholder'))}" value="${escHtml(getLastPlayerName())}">
           <button type="button" class="primary-btn" id="scSave">${tr('saveBtn')}</button>
         </div>
       ` : ''}
@@ -110,7 +122,7 @@ export function renderScoresModal(container, onClose, pending = null) {
         ${list.length === 0 ? `<p class="muted">${tr('noScores')}</p>` : list.map((s, i) => `
           <div class="sc-row">
             <span>#${i + 1}</span>
-            <strong>${s.name}</strong>
+            <strong>${escHtml(s.name)}</strong>
             <small>W${s.world}</small>
             <span>⭐ ${s.score}</span>
           </div>
@@ -153,11 +165,19 @@ export function renderOutcomeModal(container, world, callbacks) {
       </div>
     </div>
   `;
+  let cerRaf = 0;
   if (isVictory) {
-    drawCeremonyCanvas(container.querySelector('#ceremonyCv'), performance.now());
+    const cv = container.querySelector('#ceremonyCv');
+    const tick = (ts) => {
+      if (!cv || !document.body.contains(cv)) return;
+      drawCeremonyCanvas(cv, ts);
+      cerRaf = requestAnimationFrame(tick);
+    };
+    cerRaf = requestAnimationFrame(tick);
   }
-  container.querySelector('#oNext')?.addEventListener('click', callbacks.onNext);
-  container.querySelector('#oSave')?.addEventListener('click', () => callbacks.onSaveScore());
-  container.querySelector('#oRestart')?.addEventListener('click', callbacks.onRestart);
-  container.querySelector('#oMenu')?.addEventListener('click', callbacks.onMenu);
+  const stopCer = () => cancelAnimationFrame(cerRaf);
+  container.querySelector('#oNext')?.addEventListener('click', () => { stopCer(); callbacks.onNext(); });
+  container.querySelector('#oSave')?.addEventListener('click', () => { stopCer(); callbacks.onSaveScore(); });
+  container.querySelector('#oRestart')?.addEventListener('click', () => { stopCer(); callbacks.onRestart(); });
+  container.querySelector('#oMenu')?.addEventListener('click', () => { stopCer(); callbacks.onMenu(); });
 }

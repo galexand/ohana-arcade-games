@@ -3,7 +3,7 @@
 
 import { FRIEND_BY_CODE } from '../data/characters.js';
 import { TILES, TILE_SIZE, buildWorldData } from '../data/worlds.js';
-import { createPlayer, stepPlayer, hurtPlayer } from './player.js';
+import { createPlayer, stepPlayer, hurtPlayer, isSolidTile } from './player.js';
 import { createEnemy, createBoss, stepEnemy, stepBoss } from './enemies.js';
 import { tr } from '../i18n.js';
 
@@ -23,6 +23,10 @@ export class SuperJumperWorld {
     this.playerShots = [];
     this.enemyShots = [];
     this.sprouts = []; // panini / ice cream emerging from M blocks
+    this.bonkOffsets = []; // visual block bounce timers
+    this.springAnims = []; // visual spring squash/rebound timers
+    this.bossTriggered = false;
+    this.bossAmmoCd = 0;
 
     this.movingPlatforms = this.level.movingPlatforms.map(mp => ({ ...mp, dx: 0 }));
     this.checkpoints = this.level.checkpoints.map(cp => ({ ...cp }));
@@ -68,11 +72,30 @@ export class SuperJumperWorld {
     if (player.shipT > 0) this.playerShots.push(mkShot(10));
   }
 
+  triggerBonkAnim(col, row) {
+    this.bonkOffsets.push({ col, row, t: 0.18 });
+  }
+
+  triggerSpringAnim(col, row) {
+    this.springAnims.push({ col, row, t: 0.24 });
+  }
+
+  smashBrick(col, row) {
+    if (this.level.grid[row]?.[col] !== TILES.BRICK) return;
+    this.level.grid[row][col] = TILES.EMPTY;
+    this.score += 40;
+    const bx = col * TILE_SIZE + TILE_SIZE * 0.5;
+    const by = row * TILE_SIZE + TILE_SIZE * 0.5;
+    this.spawnBurst(bx, by, '#b45309', 10);
+    this.addPopup(bx, by - 14, '+40', '#fbbf24');
+  }
+
   bonkBlock(col, row, tileType, player) {
     const grid = this.level.grid;
     const bx = col * TILE_SIZE + TILE_SIZE * 0.5;
     const by = row * TILE_SIZE;
     grid[row][col] = TILES.USED;
+    this.triggerBonkAnim(col, row);
     if (tileType === TILES.QBLOCK) {
       this.coins += 1;
       this.score += 50;
@@ -81,7 +104,7 @@ export class SuperJumperWorld {
       this.callbacks?.onCoin?.();
     } else if (tileType === TILES.MBLOCK) {
       const kind = player.hearts < player.maxHearts ? 'panini' : 'icecream';
-      this.sprouts.push({ kind, x: bx, y: by - 14, vy: -140, collected: false });
+      this.sprouts.push({ kind, x: bx, y: by - 14, vy: -140, life: 14.0, collected: false });
       this.spawnBurst(bx, by, '#fb923c', 8);
       this.callbacks?.onPowerup?.();
     }
@@ -105,35 +128,65 @@ export class SuperJumperWorld {
     this.callbacks?.onFriend?.(fr);
   }
 
-  applyEnemyEffect(player, en, callbacks) {
+  applyEnemyEffect(player, en, callbacks = {}) {
+    // Anti-spam guard: ignore if invincible or riding Spacecraft!
+    if (player.invulnT > 0 || player.shipT > 0) return 'immune';
+
+    const negDebuff = en.code === '3' || en.code === '4' || en.code === 'T' || en.code === '1';
+    if (negDebuff && player.shield) {
+      player.shield = false;
+      player.invulnT = 1.1;
+      callbacks.onShieldBreak?.(player);
+      return 'shielded';
+    }
+
+    const pushDir = player.x < (en.x ?? player.x + 1) ? -1 : 1;
     switch (en.code) {
+      case '1': // Babyfier temporary mini-shrink!
+        player.miniT = 5.0;
+        player.invulnT = 1.15;
+        player.vx = pushDir * 180;
+        player.vy = Math.min(player.vy, -180);
+        this.addPopup(player.x, player.y - 36, tr('babyfierMsg'), '#c084fc');
+        callbacks.onHurt?.(player);
+        return 'debuff';
       case '3': // Amnesio dizzy controls
         player.confusedT = 4.0;
+        player.invulnT = 1.15;
+        player.vx = pushDir * 180;
+        player.vy = Math.min(player.vy, -180);
         this.addPopup(player.x, player.y - 36, tr('amnesioMsg'), '#38bdf8');
         callbacks.onHurt?.(player);
-        break;
+        return 'debuff';
       case '2': // Sample hyper speed
         player.hyperT = 4.5;
+        player.invulnT = 1.15;
+        player.vx = pushDir * 160;
+        player.vy = Math.min(player.vy, -140);
         this.addPopup(player.x, player.y - 36, tr('sampleMsg'), '#f97316');
         callbacks.onPowerup?.();
-        break;
+        return 'debuff';
       case '4': // Dupe split power halved
         player.halfPowerT = 4.2;
+        player.invulnT = 1.15;
+        player.vx = pushDir * 180;
+        player.vy = Math.min(player.vy, -180);
         this.addPopup(player.x, player.y - 36, tr('dupeMsg'), '#a78bfa');
         callbacks.onHurt?.(player);
-        break;
+        return 'debuff';
       case 'T': // Mertle scream nap
         player.napT = 1.6;
+        player.invulnT = 1.85;
+        player.vx = pushDir * 150;
+        player.vy = Math.min(player.vy, -140);
         this.addPopup(player.x, player.y - 36, tr('mertleMsg'), '#f472b6');
         callbacks.onScream?.();
-        break;
+        return 'debuff';
       case '0': // Fibber costs 2 hearts!
         this.addPopup(player.x, player.y - 36, tr('fibberMsg'), '#ef4444');
-        hurtPlayer(player, 2, callbacks);
-        break;
+        return hurtPlayer(player, 2, callbacks);
       default:
-        hurtPlayer(player, 1, callbacks);
-        break;
+        return hurtPlayer(player, 1, callbacks);
     }
   }
 
@@ -159,6 +212,14 @@ export class SuperJumperWorld {
     if (this.status !== 'playing') return;
     this.time += dt;
     if (this.shakeT > 0) this.shakeT = Math.max(0, this.shakeT - dt);
+    for (let i = this.bonkOffsets.length - 1; i >= 0; i--) {
+      this.bonkOffsets[i].t -= dt;
+      if (this.bonkOffsets[i].t <= 0) this.bonkOffsets.splice(i, 1);
+    }
+    for (let i = this.springAnims.length - 1; i >= 0; i--) {
+      this.springAnims[i].t -= dt;
+      if (this.springAnims[i].t <= 0) this.springAnims.splice(i, 1);
+    }
 
     // Moving platforms
     for (const mp of this.movingPlatforms) {
@@ -173,12 +234,24 @@ export class SuperJumperWorld {
       const inp = inputs[p.index] || { left: false, right: false, jump: false, down: false, fire: false };
       stepPlayer(p, inp, this, dt, callbacks);
 
-      // Checkpoints
+      // Checkpoints (update respawn for all players & revive fallen 2P partner!)
       for (const cp of this.checkpoints) {
         if (!cp.lit && Math.abs(p.x - cp.x) < 34 && Math.abs(p.y - (cp.y - 24)) < 54) {
           cp.lit = true;
-          p.respawnX = cp.x;
-          p.respawnY = cp.y - 26;
+          for (const pl of this.players) {
+            pl.respawnX = cp.x;
+            pl.respawnY = cp.y - 26;
+            if (!pl.alive) {
+              pl.alive = true;
+              pl.hearts = 2;
+              pl.x = cp.x;
+              pl.y = cp.y - 28;
+              pl.vx = 0;
+              pl.vy = 0;
+              pl.invulnT = 2.0;
+              this.addPopup(cp.x, cp.y - 78, tr('reviveMsg'), '#38bdf8');
+            }
+          }
           this.addPopup(cp.x, cp.y - 54, tr('checkpointMsg'), '#4ade80');
           callbacks.onCheckpoint?.();
         }
@@ -214,6 +287,8 @@ export class SuperJumperWorld {
             callbacks.onPowerup?.();
           } else if (pk.type === 'ship') {
             p.shipT = 12.0;
+            p.shipWarned = false;
+            p.jumpsLeft = Math.max(p.jumpsLeft, 1);
             this.addPopup(p.x, p.y - 34, tr('shipMsg'), '#fde047');
             callbacks.onShip?.();
           }
@@ -232,24 +307,50 @@ export class SuperJumperWorld {
       }
     }
 
-    // 2P partner catch-up if far behind
+    // Safe 2P partner catch-up leash (always behind leader on solid ground, never into pits/bricks!)
     if (this.players.length === 2 && this.players[0].alive && this.players[1].alive) {
       const [p1, p2] = this.players;
       if (Math.abs(p1.x - p2.x) > 540) {
         const lead = p1.x >= p2.x ? p1 : p2;
         const lag = p1.x >= p2.x ? p2 : p1;
-        lag.x = lead.x - lead.facing * 50;
-        lag.y = lead.y - 20;
+        const leadCol = Math.floor(lead.x / TILE_SIZE);
+        let safeX = Math.max(TILE_SIZE, lead.x - 52);
+        let safeY = lead.y - 12;
+        for (let off = 1; off <= 5; off++) {
+          const c = leadCol - off;
+          if (c < 1 || c >= this.level.cols - 1) continue;
+          if (this.level.grid[8][c] === TILES.GROUND && !isSolidTile(this.level.grid[7][c])) {
+            safeX = c * TILE_SIZE + TILE_SIZE * 0.5;
+            safeY = 7 * TILE_SIZE + 12;
+            break;
+          }
+        }
+        lag.x = safeX;
+        lag.y = safeY;
+        lag.vx = 0;
+        lag.vy = 0;
+        lag.invulnT = Math.max(lag.invulnT, 1.0);
       }
     }
 
-    // Block sprouts (Panini / Ice Cream)
+    // Block sprouts (Panini / Ice Cream) with solid floor landing & lifetime
     for (let i = this.sprouts.length - 1; i >= 0; i--) {
       const sp = this.sprouts[i];
       if (sp.collected) { this.sprouts.splice(i, 1); continue; }
-      sp.y += sp.vy * dt;
+      sp.life = (sp.life ?? 14.0) - dt;
+      if (sp.life <= 0) { this.sprouts.splice(i, 1); continue; }
       sp.vy += 480 * dt;
-      if (sp.vy > 80) sp.vy = 0;
+      sp.y += sp.vy * dt;
+      const sc = Math.floor(sp.x / TILE_SIZE);
+      const sr = Math.floor((sp.y + 12) / TILE_SIZE);
+      if (sr >= 0 && sr < this.level.rows && sc >= 0 && sc < this.level.cols && isSolidTile(this.level.grid[sr][sc])) {
+        sp.y = sr * TILE_SIZE - 12;
+        sp.vy = 0;
+      }
+      if (sp.y > this.level.heightPx + 40) {
+        this.sprouts.splice(i, 1);
+        continue;
+      }
       for (const p of this.players) {
         if (!p.alive) continue;
         if (Math.hypot(p.x - sp.x, p.y - sp.y) < 34) {
@@ -266,23 +367,30 @@ export class SuperJumperWorld {
       }
     }
 
-    // Player plasma shots vs enemies & boss
+    // Player plasma shots vs solid tiles, enemies & boss
     for (let i = this.playerShots.length - 1; i >= 0; i--) {
       const s = this.playerShots[i];
       s.x += s.vx * dt;
       s.life -= dt;
       if (s.life <= 0) { this.playerShots.splice(i, 1); continue; }
+      const tc = Math.floor(s.x / TILE_SIZE);
+      const trw = Math.floor(s.y / TILE_SIZE);
+      if (tc >= 0 && tc < this.level.cols && trw >= 0 && trw < this.level.rows && isSolidTile(this.level.grid[trw][tc])) {
+        this.spawnBurst(s.x, s.y, s.color || '#38bdf8', 5);
+        this.playerShots.splice(i, 1);
+        continue;
+      }
       let hit = false;
       for (const en of this.enemies) {
         if (!en.alive) continue;
         if (Math.abs(s.x - en.x) < 24 && Math.abs(s.y - en.y) < 26) {
-          en.hp -= 1; en.flashT = 0.16; hit = true;
+          en.hp -= 1; en.flashT = 0.16; en.hurtCd = 0.12; hit = true;
           if (en.hp <= 0) {
             en.alive = false;
             this.score += en.score;
             this.spawnBurst(en.x, en.y, '#fde047', 10);
           }
-          callbacks.onStomp?.();
+          (callbacks.onLaserHit || callbacks.onStomp)?.();
           break;
         }
       }
@@ -295,7 +403,7 @@ export class SuperJumperWorld {
       if (hit) this.playerShots.splice(i, 1);
     }
 
-    // Enemies
+    // Enemies (with stomp combo ladder & multi-HP hurt cooldown!)
     for (const en of this.enemies) {
       if (!en.alive) continue;
       stepEnemy(en, this, dt);
@@ -304,14 +412,25 @@ export class SuperJumperWorld {
         if (Math.abs(p.x - en.x) < (p.w + en.w) * 0.44 && Math.abs(p.y - en.y) < (p.h + en.h) * 0.44) {
           const isStomp = p.vy > 0 && p.y < en.y - 6;
           if (isStomp || p.shipT > 0) {
-            en.hp -= 1; en.flashT = 0.15;
-            if (!p.shipT) p.vy = -420;
-            callbacks.onStomp?.();
+            if (en.hurtCd > 0) continue;
+            en.hp -= 1; en.flashT = 0.15; en.hurtCd = 0.28;
+            if (!p.shipT) {
+              p.stompCombo = (p.stompCombo || 0) + 1;
+              p.jumping = false;
+              p.vy = p.heroId === 'stitch' ? -455 : -420;
+            }
+            const mult = Math.min(4, Math.max(1, p.stompCombo || 1));
+            callbacks.onStomp?.(mult);
             if (en.hp <= 0) {
               en.alive = false;
-              this.score += en.score;
+              const pts = en.score * mult;
+              this.score += pts;
               this.spawnBurst(en.x, en.y, '#38bdf8', 10);
-              this.addPopup(en.x, en.y - 20, `+${en.score}`, '#fde047');
+              this.addPopup(en.x, en.y - 20, mult > 1 ? `+${pts} (${mult}x)` : `+${pts}`, '#fde047');
+              if (p.stompCombo === 5 && p.hearts < p.maxHearts) {
+                p.hearts += 1;
+                this.addPopup(p.x, p.y - 42, tr('comboMsg'), '#4ade80');
+              }
             }
           } else {
             this.applyEnemyEffect(p, en, callbacks);
@@ -320,13 +439,39 @@ export class SuperJumperWorld {
       }
     }
 
-    // Boss
+    // Boss (triggers only when entering arena + regenerating ammo pod!)
     if (this.boss && this.boss.alive) {
-      stepBoss(this.boss, this, dt);
+      if (!this.bossTriggered && this.players.some(p => p.alive && p.x >= this.boss.arenaLeft - 220)) {
+        this.bossTriggered = true;
+        this.addPopup(this.boss.x, this.boss.y - 54, tr('bossIncoming'), '#f43f5e');
+        callbacks.onBossEnter?.();
+      }
+      if (this.bossTriggered) {
+        stepBoss(this.boss, this, dt);
+        // Regenerate a Plasma Pistol pod if all alive players are out of ammo
+        if (this.level.bossAmmoSpot && this.players.every(p => !p.alive || (p.pistolAmmo <= 0 && p.shipT <= 0))) {
+          const hasPod = this.level.pickups.some(pk => pk.type === 'pistol' && !pk.collected && pk.x >= this.boss.arenaLeft);
+          if (!hasPod) {
+            this.bossAmmoCd += dt;
+            if (this.bossAmmoCd >= 9.0) {
+              this.bossAmmoCd = 0;
+              this.level.pickups.push({
+                type: 'pistol',
+                x: this.level.bossAmmoSpot.x,
+                y: this.level.bossAmmoSpot.y,
+                collected: false,
+              });
+            }
+          }
+        } else {
+          this.bossAmmoCd = 0;
+        }
+      }
       for (const p of this.players) {
         if (!p.alive) continue;
         if (Math.abs(p.x - this.boss.x) < 52 && Math.abs(p.y - this.boss.y) < 48) {
           if (p.vy > 0 && p.y < this.boss.y - 16) {
+            p.jumping = false;
             p.vy = -480;
             this.damageBoss(2, callbacks);
           } else {
@@ -336,21 +481,42 @@ export class SuperJumperWorld {
       }
     }
 
-    // Enemy shots
+    // Enemy shots (with solid tile collision + wave bolt motion!)
     for (let i = this.enemyShots.length - 1; i >= 0; i--) {
       const sh = this.enemyShots[i];
       sh.x += sh.vx * dt;
-      sh.y += sh.vy * dt;
+      if (sh.kind === 'wave') {
+        sh.waveT = (sh.waveT || 0) + dt * 7;
+        sh.y = (sh.baseY ?? sh.y) + Math.sin(sh.waveT) * 34;
+      } else {
+        sh.y += sh.vy * dt;
+      }
       if (sh.kind === 'sandwich') sh.vy += 420 * dt;
       sh.life -= dt;
       if (sh.life <= 0) { this.enemyShots.splice(i, 1); continue; }
+      const sc = Math.floor(sh.x / TILE_SIZE);
+      const sr = Math.floor(sh.y / TILE_SIZE);
+      if (sc >= 0 && sc < this.level.cols && sr >= 0 && sr < this.level.rows && isSolidTile(this.level.grid[sr][sc])) {
+        this.spawnBurst(sh.x, sh.y, sh.kind === 'sonic' ? '#f472b6' : '#ef4444', 5);
+        this.enemyShots.splice(i, 1);
+        continue;
+      }
       for (const p of this.players) {
         if (!p.alive) continue;
         if (Math.abs(p.x - sh.x) < 22 && Math.abs(p.y - sh.y) < 22) {
           if (sh.kind === 'sonic') {
-            p.napT = 1.4;
-            this.addPopup(p.x, p.y - 32, tr('mertleMsg'), '#f472b6');
-            callbacks.onScream?.();
+            if (p.invulnT <= 0 && p.shipT <= 0) {
+              if (p.shield) {
+                p.shield = false;
+                p.invulnT = 1.1;
+                callbacks.onShieldBreak?.(p);
+              } else {
+                p.napT = 1.4;
+                p.invulnT = 1.65;
+                this.addPopup(p.x, p.y - 32, tr('mertleMsg'), '#f472b6');
+                callbacks.onScream?.();
+              }
+            }
           } else {
             hurtPlayer(p, 1, callbacks);
           }

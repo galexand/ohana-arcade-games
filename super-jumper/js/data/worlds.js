@@ -99,6 +99,10 @@ export function buildWorldData(worldIdx) {
       grid[platRow][c + 1] = TILES.QBLOCK;
       grid[platRow][c + 2] = c % 24 === 10 ? TILES.MBLOCK : TILES.QBLOCK;
       grid[platRow][c + 3] = TILES.BRICK;
+      // Reachable stepping-stone brick before high rows (even under Dupe halfPowerT!)
+      if (platRow === 4 && c - 2 > 5 && grid[7][c - 2] === TILES.EMPTY && grid[6][c - 2] === TILES.EMPTY) {
+        grid[6][c - 2] = TILES.BRICK;
+      }
       // Coins floating above platform
       for (let k = 0; k < 4; k++) {
         coins.push({
@@ -110,7 +114,7 @@ export function buildWorldData(worldIdx) {
     }
   }
 
-  // Add stepping stones before high rows + floor coins
+  // Floor coin arcs
   for (let c = 8; c < cols - 16; c += 15) {
     const isGap = grid[8][c] === TILES.EMPTY;
     if (!isGap) {
@@ -120,39 +124,90 @@ export function buildWorldData(worldIdx) {
     }
   }
 
-  // Ground spike hazard strips on later worlds (never right next to gaps or start)
+  // Ground spike hazard strips on later worlds with >=2 tiles of solid ground buffer on both sides
   if (idx >= 2) {
-    const sc = Math.min(cols - 28, 35 + (idx % 3) * 8);
-    if (grid[8][sc] === TILES.GROUND && grid[8][sc + 1] === TILES.GROUND) {
-      grid[7][sc] = TILES.SPIKE;
-      grid[7][sc + 1] = TILES.SPIKE;
-      // Help spring nearby!
-      if (grid[7][sc - 2] === TILES.EMPTY && grid[8][sc - 2] === TILES.GROUND) {
-        grid[7][sc - 2] = TILES.SPRING;
+    const targetSc = Math.min(cols - 28, 35 + (idx % 3) * 8);
+    let placedSc = -1;
+    for (let off = 0; off <= 16; off++) {
+      for (const dir of off === 0 ? [1] : [1, -1]) {
+        const sc = targetSc + off * dir;
+        if (sc < 10 || sc > cols - 28) continue;
+        let ok = true;
+        for (let check = sc - 2; check <= sc + 3; check++) {
+          if (grid[8][check] !== TILES.GROUND) { ok = false; break; }
+        }
+        if (ok && grid[7][sc] === TILES.EMPTY && grid[7][sc + 1] === TILES.EMPTY) {
+          placedSc = sc;
+          break;
+        }
+      }
+      if (placedSc !== -1) break;
+    }
+    if (placedSc !== -1) {
+      grid[7][placedSc] = TILES.SPIKE;
+      grid[7][placedSc + 1] = TILES.SPIKE;
+      if (grid[7][placedSc - 2] === TILES.EMPTY && grid[8][placedSc - 2] === TILES.GROUND) {
+        grid[7][placedSc - 2] = TILES.SPRING;
       }
     }
   }
 
-  // Checkpoint halfway through the level
-  const cpCol = Math.floor(cols * 0.48);
-  const safeCpCol = grid[8][cpCol] === TILES.GROUND ? cpCol : cpCol + 3;
+  // Safe Checkpoint halfway through the level (never over gaps or spikes!)
+  const cpTarget = Math.floor(cols * 0.48);
+  let safeCpCol = -1;
+  for (let off = 0; off <= 20; off++) {
+    for (const dir of off === 0 ? [1] : [1, -1]) {
+      const c = cpTarget + off * dir;
+      if (c < 8 || c > cols - 22) continue;
+      if (
+        grid[8][c] === TILES.GROUND &&
+        grid[8][c - 1] === TILES.GROUND &&
+        grid[8][c + 1] === TILES.GROUND &&
+        grid[7][c] === TILES.EMPTY
+      ) {
+        safeCpCol = c;
+        break;
+      }
+    }
+    if (safeCpCol !== -1) break;
+  }
+  if (safeCpCol === -1) safeCpCol = 10;
   checkpoints.push({ x: safeCpCol * TILE_SIZE + 22, y: 8 * TILE_SIZE, lit: false });
 
-  // Collectible Ohana Friend placed prominently
-  const friendCol = 16 + (idx % 3) * 4;
+  // Collectible Ohana Friend placed prominently in guaranteed empty space (never embedded in solid blocks!)
+  let friendCol = 16 + (idx % 3) * 4;
+  let friendRow = 4;
+  if (grid[friendRow][friendCol] !== TILES.EMPTY) {
+    if (grid[3][friendCol] === TILES.EMPTY) {
+      friendRow = 3;
+    } else {
+      for (let off = 1; off <= 6; off++) {
+        if (friendCol + off < cols - 22 && grid[4][friendCol + off] === TILES.EMPTY) {
+          friendCol += off;
+          break;
+        }
+        if (friendCol - off > 6 && grid[4][friendCol - off] === TILES.EMPTY) {
+          friendCol -= off;
+          break;
+        }
+      }
+    }
+  }
   pickups.push({
     type: 'friend',
     friendCode: spec.friend,
     x: friendCol * TILE_SIZE + 22,
-    y: 4 * TILE_SIZE,
+    y: friendRow * TILE_SIZE + (friendRow === 3 ? 22 : 0),
     collected: false,
   });
 
-  // Plasma Pistol pickups
+  // Plasma Pistol pickups (shifted clear of solid tiles/spikes if needed)
   for (const pc of spec.pistols) {
+    let pCol = Math.min(cols - 22, pc);
+    if (grid[7][pCol] !== TILES.EMPTY) pCol += 1;
     pickups.push({
       type: 'pistol',
-      x: Math.min(cols - 22, pc) * TILE_SIZE + 22,
+      x: pCol * TILE_SIZE + 22,
       y: 6.4 * TILE_SIZE,
       collected: false,
     });
@@ -160,9 +215,11 @@ export function buildWorldData(worldIdx) {
 
   // Rideable Galactic Spacecraft pickups
   for (const sc of spec.ships) {
+    let sCol = Math.min(cols - 24, sc);
+    if (grid[6][sCol] !== TILES.EMPTY) sCol += 1;
     pickups.push({
       type: 'ship',
-      x: Math.min(cols - 24, sc) * TILE_SIZE + 22,
+      x: sCol * TILE_SIZE + 22,
       y: 5.8 * TILE_SIZE,
       collected: false,
     });
@@ -172,7 +229,7 @@ export function buildWorldData(worldIdx) {
   const spanCols = cols - 26 - 14;
   spec.enemies.forEach((code, eIdx) => {
     let ec = Math.floor(14 + ((eIdx + 0.5) / spec.enemies.length) * spanCols);
-    while (ec < cols - 20 && (grid[8][ec] !== TILES.GROUND || grid[7][ec] === TILES.SPIKE)) ec++;
+    while (ec < cols - 20 && (grid[8][ec] !== TILES.GROUND || grid[7][ec] !== TILES.EMPTY)) ec++;
     enemies.push({
       code,
       x: ec * TILE_SIZE + 22,
@@ -181,8 +238,17 @@ export function buildWorldData(worldIdx) {
     });
   });
 
-  // Goal Ohana House / Flag
+  // Goal Ohana House / Flag + Boss arena helper platforms & regenerating ammo spot
   const goalCol = spec.boss ? cols - 8 : cols - 6;
+  let bossAmmoSpot = null;
+  if (spec.boss) {
+    for (const bc of [cols - 21, cols - 20, cols - 12, cols - 11]) {
+      if (bc > 6 && bc < cols - 8 && grid[6][bc] === TILES.EMPTY) {
+        grid[6][bc] = TILES.BRICK;
+      }
+    }
+    bossAmmoSpot = { x: (cols - 18) * TILE_SIZE + 22, y: 7.2 * TILE_SIZE };
+  }
   const bossSpawn = spec.boss ? {
     kind: spec.boss,
     x: (cols - 15) * TILE_SIZE,
@@ -207,5 +273,6 @@ export function buildWorldData(worldIdx) {
     spawn: { x: 3 * TILE_SIZE, y: 6.5 * TILE_SIZE },
     goal: { x: goalCol * TILE_SIZE, y: 8 * TILE_SIZE },
     bossSpawn,
+    bossAmmoSpot,
   };
 }
