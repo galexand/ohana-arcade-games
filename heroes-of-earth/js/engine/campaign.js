@@ -173,15 +173,40 @@ function applyBonus(state, hero, castle, bonus) {
   }
 }
 
+function getReachableTileSet(map, startX, startY) {
+  const key = (x, y) => `${x},${y}`;
+  const seen = new Set([key(startX, startY)]);
+  const queue = [{ x: startX, y: startY }];
+  let head = 0;
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  while (head < queue.length) {
+    const cur = queue[head++];
+    for (const [dx, dy] of dirs) {
+      const nx = cur.x + dx;
+      const ny = cur.y + dy;
+      if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) continue;
+      const k = key(nx, ny);
+      if (seen.has(k)) continue;
+      if (!TERRAINS[map.tiles[ny][nx]].passable) continue;
+      seen.add(k);
+      queue.push({ x: nx, y: ny });
+    }
+  }
+  return seen;
+}
+
 function placePodsOnMap(map, count, seed) {
   const rng = createRng(seed + 555);
   const occ = new Set(map.objects.map(o => `${o.x},${o.y}`));
+  const home = map.castles[0];
+  const reachable = getReachableTileSet(map, home.entranceX, home.entranceY);
   const candidates = [];
   for (let y = 3; y < map.height - 3; y++) {
     for (let x = 3; x < map.width - 3; x++) {
       if (!TERRAINS[map.tiles[y][x]].passable) continue;
+      if (!reachable.has(`${x},${y}`)) continue;
       if (occ.has(`${x},${y}`)) continue;
-      const distHome = Math.hypot(x - map.castles[0].x, y - map.castles[0].y);
+      const distHome = Math.hypot(x - home.x, y - home.y);
       if (distHome < 4) continue;
       candidates.push({ x, y });
     }
@@ -194,6 +219,41 @@ function placePodsOnMap(map, count, seed) {
     placed++;
   }
   return placed;
+}
+
+function ensureMinimumObelisks(map, minCount, seed) {
+  const existing = map.objects.filter(o => o.type === 'obelisk');
+  if (existing.length >= minCount) {
+    map.totalObelisks = existing.length;
+    return existing.length;
+  }
+  const rng = createRng(seed + 888);
+  const occ = new Set(map.objects.map(o => `${o.x},${o.y}`));
+  const home = map.castles[0];
+  const reachable = getReachableTileSet(map, home.entranceX, home.entranceY);
+  const candidates = [];
+  for (let y = 2; y < map.height - 2; y++) {
+    for (let x = 2; x < map.width - 2; x++) {
+      if (!reachable.has(`${x},${y}`) || occ.has(`${x},${y}`)) continue;
+      if (Math.hypot(x - home.x, y - home.y) < 5) continue;
+      candidates.push({ x, y });
+    }
+  }
+  const shuffled = rng.shuffle(candidates);
+  let count = existing.length;
+  for (const pt of shuffled) {
+    if (count >= minCount) break;
+    count++;
+    map.objects.push({
+      id: `obelisk_extra_${count}`,
+      type: 'obelisk',
+      x: pt.x,
+      y: pt.y,
+      visitedPlayers: [],
+    });
+  }
+  map.totalObelisks = count;
+  return count;
 }
 
 export function createCampaignMissionGame(missionIndex, bonusIndex = 0, progress = null) {
@@ -272,9 +332,9 @@ export function createCampaignMissionGame(missionIndex, bonusIndex = 0, progress
     placedPods = placePodsOnMap(map, mission.targetPods || 5, mission.seed);
   }
 
-  // Ensure Mission 5 has at least 3 obelisks
-  if (mission.objective === 'findCrown' && map.totalObelisks < 3) {
-    map.totalObelisks = 3;
+  // Ensure Mission 5 has at least 3 reachable obelisk objects placed on the map
+  if (mission.objective === 'findCrown') {
+    ensureMinimumObelisks(map, 3, mission.seed);
   }
 
   const state = {

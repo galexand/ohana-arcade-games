@@ -31,6 +31,9 @@ export function renderHud(state, els, callbacks) {
       `;
     }).join('')}
     <span class="res-calendar">${t('calendarShort', { m: state.month, w: state.week, d: state.day })}</span>
+    <button type="button" class="mini-icon-btn" id="hudMusicBtn" title="${callbacks.isMusicMuted?.() ? t('musicOff') : t('musicOn')}" style="margin-left:4px;font-size:13px;">${callbacks.isMusicMuted?.() ? '🔇' : '🎵'}</button>
+    <button type="button" class="mini-icon-btn" id="hudZoomInBtn" title="+" style="font-size:12px;">+</button>
+    <button type="button" class="mini-icon-btn" id="hudZoomOutBtn" title="−" style="font-size:12px;">−</button>
   `;
 
   // Bottom bar
@@ -106,6 +109,9 @@ export function renderHud(state, els, callbacks) {
   els.bottomBar.querySelector('#hudHeroSheetBtn')?.addEventListener('click', () => {
     if (hero) callbacks.onOpenHeroSheet(hero);
   });
+  els.resourceBar.querySelector('#hudMusicBtn')?.addEventListener('click', () => callbacks.onToggleMusic?.());
+  els.resourceBar.querySelector('#hudZoomInBtn')?.addEventListener('click', () => callbacks.onZoom?.(1.18));
+  els.resourceBar.querySelector('#hudZoomOutBtn')?.addEventListener('click', () => callbacks.onZoom?.(0.85));
   els.bottomBar.querySelector('#hudDigBtn')?.addEventListener('click', () => callbacks.onDig?.());
   els.bottomBar.querySelector('#hudSaveBtn')?.addEventListener('click', () => callbacks.onOpenSaveLoad?.());
   els.bottomBar.querySelector('#hudMapToggleBtn')?.addEventListener('click', callbacks.onToggleMinimap);

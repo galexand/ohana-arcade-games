@@ -6,9 +6,13 @@ import { pixelToHex, hexKey, hexDistance } from '../engine/hex.js';
 import {
   getActiveStack,
   getStackAtHex,
+  getDeadStackAtHex,
   getStackById,
   getStackReachable,
   canStackShoot,
+  getEffectiveAttack,
+  getEffectiveDefense,
+  getEffectiveSpeed,
   performMove,
   performMeleeAttack,
   performRangedAttack,
@@ -77,26 +81,70 @@ export function renderActiveCombatFrame(nowMs) {
 export function closeCombatScreen() {
   if (!activeCombat) return;
   clearTimeout(activeCombat.aiTimer);
+  if (activeCombat.keyHandler) window.removeEventListener('keydown', activeCombat.keyHandler);
   const ov = activeCombat.overlay;
+  activeCombat.callbacks.onCloseScene?.();
   activeCombat = null;
   closeModal(ov);
 }
 
 export function openCombatScreen(overlay, gameState, combat, context, callbacks = {}) {
+  const keyHandler = (e) => {
+    if (!activeCombat || activeCombat.combat.status !== 'active' || isCurrentStackAI(activeCombat)) return;
+    if (e.code === 'Escape') {
+      if (activeCombat.aimingSpell || activeCombat.spellPickerOpen || activeCombat.inspectedStack) {
+        activeCombat.aimingSpell = null;
+        activeCombat.spellPickerOpen = false;
+        activeCombat.inspectedStack = null;
+        renderCombatDom();
+      }
+      return;
+    }
+    const active = getActiveStack(activeCombat.combat);
+    if (!active) return;
+    if (e.code === 'KeyW' && !active.waited) {
+      performWait(activeCombat.combat, active);
+      activeCombat.callbacks.onClick?.();
+      renderCombatDom();
+      maybeScheduleAiStep();
+    } else if (e.code === 'KeyD') {
+      performDefend(activeCombat.combat, active);
+      drainEventsToFx(activeCombat);
+      activeCombat.callbacks.onClick?.();
+      renderCombatDom();
+      maybeScheduleAiStep();
+    } else if (e.code === 'KeyS') {
+      activeCombat.spellPickerOpen = !activeCombat.spellPickerOpen;
+      activeCombat.aimingSpell = null;
+      activeCombat.callbacks.onClick?.();
+      renderCombatDom();
+    } else if (e.code === 'KeyA') {
+      activeCombat.combat.autoBattle = !activeCombat.combat.autoBattle;
+      activeCombat.callbacks.onClick?.();
+      renderCombatDom();
+      maybeScheduleAiStep();
+    }
+  };
+  window.addEventListener('keydown', keyHandler);
+
   activeCombat = {
     overlay,
     gameState,
     combat,
     context,
     callbacks,
+    keyHandler,
     layout: null,
     hoverHex: null,
     aimingSpell: null,
     spellPickerOpen: false,
+    inspectedStack: null,
+    logExpanded: false,
     activeFx: [],
     lastNow: performance.now(),
     aiTimer: null,
   };
+  callbacks.onOpenScene?.();
   renderCombatDom();
   maybeScheduleAiStep();
 }
@@ -118,9 +166,14 @@ function maybeScheduleAiStep() {
   ac.aiTimer = setTimeout(() => {
     if (!activeCombat || activeCombat !== ac) return;
     if (ac.combat.status !== 'active' || !isCurrentStackAI(ac)) return;
-    stepCombatAi(ac.combat);
+    const stepRes = stepCombatAi(ac.combat);
     drainEventsToFx(ac);
-    ac.callbacks.onStep?.();
+    const actType = stepRes?.act?.type;
+    if (stepRes?.act?.castSpell) ac.callbacks.onSpell?.(stepRes.act.castSpell);
+    if (actType === 'shoot') ac.callbacks.onShoot?.();
+    else if (actType === 'melee') ac.callbacks.onHit?.();
+    else if (actType === 'spell') ac.callbacks.onSpell?.(stepRes.act.spellId);
+    else if (actType === 'move') ac.callbacks.onStep?.();
     renderCombatDom();
     maybeScheduleAiStep();
   }, 360);
@@ -232,18 +285,61 @@ function renderEndOverlayHtml(ac) {
   `;
 }
 
+function getHumanActingSide(ac) {
+  const c = ac.combat;
+  const active = getActiveStack(c);
+  if (active && !(active.side === 'attacker' ? c.attackerIsAI : c.defenderIsAI)) return active.side;
+  if (!c.attackerIsAI) return 'attacker';
+  if (!c.defenderIsAI) return 'defender';
+  return 'attacker';
+}
+
+function renderInspectorHtml(ac) {
+  const st = ac.inspectedStack;
+  if (!st) return '';
+  const c = ac.combat;
+  const atk = getEffectiveAttack(c, st);
+  const def = getEffectiveDefense(c, st);
+  const spd = getEffectiveSpeed(st, c);
+  const traits = (st.def.traits || []).map(tr => `<span class="info-tag">${t(`trait_${tr}`)}</span>`).join('');
+  const buffs = Object.entries(st.buffs || {})
+    .filter(([, v]) => v > 0)
+    .map(([k, v]) => `<span class="info-tag">${k} (${v})</span>`).join('');
+  return `
+    <div class="combat-spell-drawer" style="max-width:300px;right:10px;left:auto;">
+      <div class="combat-spell-head">
+        <strong>ℹ️ ${t(`unit_${st.def.id}`)} (${st.qty}/${st.startQty})</strong>
+        <button type="button" class="mini-icon-btn" id="cmbInspectClose">✕</button>
+      </div>
+      <div style="font-size:12px;line-height:1.5;color:#e2e8f0;margin-bottom:6px;">
+        ATK ${atk} · DEF ${def} · DMG ${st.def.minDmg}–${st.def.maxDmg}<br>
+        HP ${st.hpTop}/${st.def.hp} · SPD ${spd}${st.def.ranged ? ` · AMMO ${st.ammo}` : ''}
+      </div>
+      ${traits ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px;">${traits}</div>` : ''}
+      ${buffs ? `<div style="display:flex;flex-wrap:wrap;gap:4px;">${buffs}</div>` : ''}
+    </div>
+  `;
+}
+
 function renderCombatDom() {
   if (!activeCombat) return;
   const ac = activeCombat;
   const c = ac.combat;
   const active = getActiveStack(c);
+  const humanSide = getHumanActingSide(ac);
   const canWait = Boolean(active && !active.waited && c.status === 'active' && !isCurrentStackAI(ac));
   const canAct = Boolean(active && c.status === 'active' && !isCurrentStackAI(ac));
-  const surrenderCost = getSurrenderCost(c);
+  const canFlee = c.status === 'active' && !(humanSide === 'defender' && c.defenderCastle);
+  const surrenderCost = getSurrenderCost(c, humanSide);
   const atk = c.attackerHero;
   const def = c.defenderHero;
   const latestLog = c.log[0];
   const logText = latestLog ? t(latestLog.key, latestLog.params) : t('combatReady');
+  const historyHtml = ac.logExpanded
+    ? `<div style="font-size:11px;color:#cbd5e1;max-height:76px;overflow-y:auto;padding:4px 8px;background:rgba(15,23,42,0.85);border-radius:8px;margin-bottom:4px;">
+        ${c.log.slice(0, 6).map(l => `<div>• R${l.round}: ${t(l.key, l.params)}</div>`).join('')}
+       </div>`
+    : '';
 
   const queueHtml = c.turnQueue.slice(0, 7).map((id, i) => {
     const st = getStackById(c, id);
@@ -284,17 +380,20 @@ function renderCombatDom() {
           </div>
         ` : ''}
         ${ac.spellPickerOpen ? renderSpellPickerHtml(ac) : ''}
+        ${ac.inspectedStack ? renderInspectorHtml(ac) : ''}
         ${renderEndOverlayHtml(ac)}
       </div>
 
       <div class="combat-bottom">
-        <div class="combat-log-line">${logText}</div>
+        ${historyHtml}
+        <div class="combat-log-line" id="cmbLogToggle" style="cursor:pointer" title="${t('logToggle')}">${logText} ▾</div>
         <div class="combat-controls">
           <button type="button" class="hud-btn btn-accent" id="cmbSpellBtn" ${!canAct ? 'disabled' : ''}>🔮 <span class="btn-label">${t('spellsBtn')}</span></button>
           <button type="button" class="hud-btn" id="cmbWaitBtn" ${!canWait ? 'disabled' : ''}>⏳ <span class="btn-label">${t('waitBtn')}</span></button>
           <button type="button" class="hud-btn" id="cmbDefendBtn" ${!canAct ? 'disabled' : ''}>🛡️ <span class="btn-label">${t('defendBtn')}</span></button>
+          <button type="button" class="hud-btn" id="cmbInspectBtn" ${!active ? 'disabled' : ''}>ℹ️</button>
           <button type="button" class="hud-btn ${c.autoBattle ? 'btn-move' : ''}" id="cmbAutoBtn">🤖 <span class="btn-label">${t('autoBtn')}</span></button>
-          <button type="button" class="hud-btn btn-red" id="cmbFleeBtn" ${c.status !== 'active' ? 'disabled' : ''}>🏃 <span class="btn-label">${t('fleeBtn')}</span></button>
+          <button type="button" class="hud-btn btn-red" id="cmbFleeBtn" ${!canFlee ? 'disabled' : ''} title="${humanSide === 'defender' && c.defenderCastle ? t('cannotFleeCastle') : ''}">🏃 <span class="btn-label">${t('fleeBtn')}</span></button>
           <button type="button" class="hud-btn" id="cmbSurrenderBtn" ${c.status !== 'active' ? 'disabled' : ''} title="${surrenderCost}🪙">🏳️ <span class="btn-label">${t('surrenderBtn')} (${surrenderCost})</span></button>
         </div>
       </div>
@@ -311,6 +410,31 @@ function renderCombatDom() {
     ac.hoverHex = pixelToHex(e.clientX - rect.left, e.clientY - rect.top, ac.layout.radius, ac.layout.originX, ac.layout.originY);
   });
   canvas.addEventListener('pointerleave', () => { ac.hoverHex = null; });
+  canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (!ac.layout) return;
+    const rect = canvas.getBoundingClientRect();
+    const hex = pixelToHex(e.clientX - rect.left, e.clientY - rect.top, ac.layout.radius, ac.layout.originX, ac.layout.originY);
+    if (!hex) return;
+    const st = getStackAtHex(ac.combat, hex.col, hex.row);
+    if (st) {
+      ac.inspectedStack = st;
+      renderCombatDom();
+    }
+  });
+  ac.overlay.querySelector('#cmbInspectBtn')?.addEventListener('click', () => {
+    if (!active) return;
+    ac.inspectedStack = ac.inspectedStack?.id === active.id ? null : active;
+    renderCombatDom();
+  });
+  ac.overlay.querySelector('#cmbInspectClose')?.addEventListener('click', () => {
+    ac.inspectedStack = null;
+    renderCombatDom();
+  });
+  ac.overlay.querySelector('#cmbLogToggle')?.addEventListener('click', () => {
+    ac.logExpanded = !ac.logExpanded;
+    renderCombatDom();
+  });
   canvas.addEventListener('click', (e) => {
     if (!ac.layout || ac.combat.status !== 'active' || isCurrentStackAI(ac)) return;
     const rect = canvas.getBoundingClientRect();
@@ -375,11 +499,12 @@ function renderCombatDom() {
     maybeScheduleAiStep();
   });
   ac.overlay.querySelector('#cmbFleeBtn')?.addEventListener('click', () => {
-    performFlee(ac.combat);
+    const res = performFlee(ac.combat, humanSide);
+    if (!res.ok) ac.callbacks.onError?.(res.reason);
     renderCombatDom();
   });
   ac.overlay.querySelector('#cmbSurrenderBtn')?.addEventListener('click', () => {
-    const res = performSurrender(ac.combat, ac.gameState);
+    const res = performSurrender(ac.combat, ac.gameState, humanSide);
     if (!res.ok) ac.callbacks.onError?.(res.reason);
     renderCombatDom();
   });
@@ -411,13 +536,16 @@ function handleHexClick(ac, hex) {
       if ((sp.target === 'enemy' && isEnemy) || (sp.target === 'ally' && !isEnemy) || sp.target === 'any') {
         targetPayload = tgtStack;
       }
+    } else if (sp.effect === 'resurrect') {
+      const dead = getDeadStackAtHex(c, active.side, hex.col, hex.row);
+      if (dead) targetPayload = dead;
     }
     if (!targetPayload) { ac.callbacks.onError?.('invalidTarget'); return; }
     const res = castCombatSpell(c, active.side, sp.id, targetPayload);
     if (res.ok) {
       ac.aimingSpell = null;
       drainEventsToFx(ac);
-      ac.callbacks.onSpell?.();
+      ac.callbacks.onSpell?.(sp.id);
       renderCombatDom();
       maybeScheduleAiStep();
     } else {
@@ -431,7 +559,7 @@ function handleHexClick(ac, hex) {
     if (canStackShoot(c, active)) {
       performRangedAttack(c, active, clickedStack.id);
       drainEventsToFx(ac);
-      ac.callbacks.onHit?.();
+      (ac.callbacks.onShoot || ac.callbacks.onHit)?.();
       renderCombatDom();
       maybeScheduleAiStep();
       return;

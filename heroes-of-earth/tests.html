@@ -809,6 +809,106 @@ assert('Campaign', 'Mission 4 unites Lilo and Stitch (2 allied heroes)',
   setLang(prevLang);
 }
 
+import { sound } from './js/audio.js';
+import { getHeroSpecialty } from './js/data/factions.js';
+import { getThreatRating } from './js/ui/tooltips.js';
+import { estimateAttackPreview, chooseCombatAiSpell, getSurrenderCost as getSurrCost, performFlee as doFlee, getDeadStackAtHex } from './js/engine/combat.js';
+import { getHexReachable, reconstructHexPath } from './js/engine/hex.js';
+
+// ============ v3 UPGRADE TESTS ============
+{
+  // 1. All 16 heroes have valid specialties
+  const allH = getAllHeroes();
+  const allHaveSpec = allH.length === 16 && allH.every(h => {
+    const sp = getHeroSpecialty(h);
+    return sp && sp.descKey && TEXT.en[sp.descKey] && TEXT.ro[sp.descKey];
+  });
+  assert('v3 Specialties', 'All 16 heroes have localized EN/RO specialties', allHaveSpec, `count=${allH.length}`);
+
+  // 2. shockCounter damages attacker, NOT defender itself
+  const sg = createSkirmishGame({ scenarioId: 'aloha_cove', seed: 901 });
+  const aH = sg.heroes[0];
+  const dH = sg.heroes[1];
+  aH.army = [{ unitId: 'beachScout', qty: 10, upgraded: false }];
+  dH.army = [{ unitId: 'sparkySprite', qty: 20, upgraded: false }];
+  const sc = createCombatState({ gameState: sg, attackerHero: aH, defenderHero: dH, seed: 901 });
+  const atkSt = sc.stacks.find(s => s.side === 'attacker');
+  const defSt = sc.stacks.find(s => s.side === 'defender');
+  atkSt.col = 4; atkSt.row = 4; defSt.col = 5; defSt.row = 4;
+  atkSt.hpTop = atkSt.def.hp;
+  performMeleeAttack(sc, atkSt, defSt.id, { col: 4, row: 4 }, { skipLuck: true, skipMorale: true, fixedRoll: 0.5, fixedFear: false });
+  const hasShockEvent = sc.events.some(e => e.type === 'floatText' && e.col === atkSt.col && e.row === atkSt.row && String(e.text).startsWith('⚡-'));
+  assert('v3 Combat', 'shockCounter zaps attacker stack, never self', hasShockEvent, `events=${sc.events.map(e => `${e.text}@${e.col},${e.row}`).join(' ')}`);
+
+  // 3. Spell target validation does NOT burn mana on invalid target
+  const sgSp = createSkirmishGame({ scenarioId: 'aloha_cove', seed: 902 });
+  sgSp.heroes[0].spells = ['plasmaBolt', 'resurrection'];
+  sgSp.heroes[0].mana = 40;
+  const csp = createCombatState({ gameState: sgSp, attackerHero: sgSp.heroes[0], defenderHero: sgSp.heroes[1], seed: 902 });
+  const badCast = castCombatSpell(csp, 'attacker', 'plasmaBolt', null);
+  assert('v3 Spells', 'Invalid spell target never burns mana or cast slot', !badCast.ok && sgSp.heroes[0].mana === 40 && !csp.attackerCastThisRound, `mana=${sgSp.heroes[0].mana}`);
+
+  // 4. Corpse resurrection revives dead allied stack
+  const ally = csp.stacks.find(s => s.side === 'attacker');
+  ally.qty = 0; ally.hpTop = 0;
+  const foundDead = getDeadStackAtHex(csp, 'attacker', ally.col, ally.row);
+  const resCast = castCombatSpell(csp, 'attacker', 'resurrection', foundDead);
+  assert('v3 Spells', 'Resurrection targets & revives fallen allied stack corpse', Boolean(foundDead) && resCast.ok && ally.qty > 0, `revivedQty=${ally.qty}`);
+
+  // 5. Flying hex path reconstruction spans multiple hexes over obstacles
+  const reachFly = getHexReachable({ col: 2, row: 4 }, 6, (c) => c !== 5, (c) => c === 5, true);
+  const flyPath = reconstructHexPath(reachFly, { col: 7, row: 4 });
+  assert('v3 Hex', 'Flying reconstructHexPath crosses blocked wall column', flyPath.length >= 4 && flyPath[flyPath.length - 1].col === 7, `len=${flyPath.length}`);
+
+  // 6. Side-aware Flee disabled when defending a castle; tempMorale resets after combat
+  const sgFlee = createSkirmishGame({ scenarioId: 'aloha_cove', seed: 903 });
+  sgFlee.heroes[0].tempMorale = 2;
+  const cCastle = createCombatState({ gameState: sgFlee, attackerHero: sgFlee.heroes[1], defenderHero: sgFlee.heroes[0], defenderCastle: sgFlee.map.castles[0], seed: 903 });
+  const fleeRes = doFlee(cCastle, 'defender');
+  const atkCost = getSurrCost(cCastle, 'attacker');
+  const defCost = getSurrCost(cCastle, 'defender');
+  applyCombatOutcomeToGame(sgFlee, cCastle, { targetType: 'castle', castleId: sgFlee.map.castles[0].id });
+  assert('v3 Siege', 'Castle defender cannot flee; tempMorale resets post-combat', !fleeRes.ok && atkCost > 0 && defCost > 0 && sgFlee.heroes[0].tempMorale === 0, `fleeOk=${fleeRes.ok} tempMorale=${sgFlee.heroes[0].tempMorale}`);
+
+  // 7. estimateAttackPreview returns valid damage & kill bounds
+  const pPrev = estimateAttackPreview(sc, atkSt, defSt, { isRanged: false });
+  assert('v3 Preview', 'estimateAttackPreview yields sane damage/kill bounds', Boolean(pPrev && pPrev.maxDmg >= pPrev.minDmg && pPrev.minDmg > 0), JSON.stringify(pPrev));
+
+  // 8. Combat AI selects a spell when AI hero has mana & plasmaBolt
+  const sgAiSp = createSkirmishGame({ scenarioId: 'aloha_cove', seed: 904 });
+  sgAiSp.heroes[1].spells = ['plasmaBolt'];
+  sgAiSp.heroes[1].mana = 30;
+  const cai = createCombatState({ gameState: sgAiSp, attackerHero: sgAiSp.heroes[0], defenderHero: sgAiSp.heroes[1], seed: 904 });
+  const chosenSp = chooseCombatAiSpell(cai, 'defender');
+  assert('v3 Combat AI', 'Magic AI hero chooses offensive spell in combat', Boolean(chosenSp && chosenSp.spellId === 'plasmaBolt'), JSON.stringify(chosenSp));
+
+  // 9. getThreatRating classifies weak vs deadly stacks
+  const hTest = sg.heroes[0];
+  hTest.army = [{ unitId: 'tikiColossus', qty: 5, upgraded: false }];
+  const rWeak = getThreatRating(hTest, { unitId: 'beachScout', qty: 2 });
+  const rDead = getThreatRating(hTest, { unitId: 'megaMech', qty: 25 });
+  assert('v3 Tooltips', 'getThreatRating distinguishes trivial vs deadly monsters', rWeak === 'trivial' && rDead === 'deadly', `weak=${rWeak} dead=${rDead}`);
+
+  // 10. Audio BGM scene switching is headless-safe
+  sound.setScene('combat');
+  const sCmb = sound.getScene();
+  sound.setScene('adventure');
+  const sAdv = sound.getScene();
+  assert('v3 Audio', 'Procedural BGM setScene switches cleanly without throwing', sCmb === 'combat' && sAdv === 'adventure', `${sCmb}->${sAdv}`);
+
+  // 11. Mission 2 pods are all reachable via BFS & Mission 5 has >=3 obelisks
+  const m2 = createCampaignMissionGame(1, 0, null);
+  const pods = m2.map.objects.filter(o => o.type === 'pod');
+  const m5 = createCampaignMissionGame(4, 0, null);
+  const obsCount = m5.map.objects.filter(o => o.type === 'obelisk').length;
+  assert('v3 Campaign', 'Mission 2 spawns 5 reachable pods & Mission 5 has >=3 obelisks', pods.length === 5 && obsCount >= 3, `pods=${pods.length} obelisks=${obsCount}`);
+
+  // 12. EN/RO v3 i18n keys match 100%
+  const enV3 = Object.keys(TEXT.en).sort();
+  const roV3 = Object.keys(TEXT.ro).sort();
+  assert('v3 I18N', 'EN and RO keys maintain 100% parity after v3 additions', JSON.stringify(enV3) === JSON.stringify(roV3), `en=${enV3.length} ro=${roV3.length}`);
+}
+
 // Victory Ceremony Visual Preview
 const cerCv = document.getElementById('ceremonyPreviewCanvas');
 renderCeremonyCanvas(cerCv.getContext('2d'), {

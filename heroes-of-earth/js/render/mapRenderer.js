@@ -482,6 +482,19 @@ export function renderAdventureMap(ctx, state, camera, uiState, timeMs) {
         continue;
       }
       drawTerrainTile(ctx, tiles[y][x], x, y, px, py, BASE_TILE_SIZE, timeSec);
+      // 3-state Fog of War shroud: dim explored-but-not-visible tiles!
+      if (!isTileVisible(state, activePlayerId, x, y)) {
+        ctx.fillStyle = 'rgba(10, 18, 36, 0.34)';
+        ctx.fillRect(px, py, BASE_TILE_SIZE + 0.5, BASE_TILE_SIZE + 0.5);
+      }
+      // Subtle sandy shoreline rim next to water tiles
+      if (tiles[y][x] !== 'water') {
+        ctx.fillStyle = 'rgba(253, 230, 138, 0.32)';
+        if (y + 1 < h && tiles[y + 1][x] === 'water') ctx.fillRect(px, py + BASE_TILE_SIZE - 4, BASE_TILE_SIZE, 4);
+        if (y - 1 >= 0 && tiles[y - 1][x] === 'water') ctx.fillRect(px, py, BASE_TILE_SIZE, 4);
+        if (x + 1 < w && tiles[y][x + 1] === 'water') ctx.fillRect(px + BASE_TILE_SIZE - 4, py, 4, BASE_TILE_SIZE);
+        if (x - 1 >= 0 && tiles[y][x - 1] === 'water') ctx.fillRect(px, py, 4, BASE_TILE_SIZE);
+      }
       // Subtle grid line for readability
       ctx.strokeStyle = 'rgba(0,0,0,0.08)';
       ctx.lineWidth = 1;
@@ -490,11 +503,49 @@ export function renderAdventureMap(ctx, state, camera, uiState, timeMs) {
   }
 
   // 2. Map objects (monsters hidden unless in active Line of Sight)
+  const selHeroForBadges = getHeroById(state, state.selectedHeroId);
   for (const obj of state.map.objects) {
     if (obj.x < bounds.minX || obj.x > bounds.maxX || obj.y < bounds.minY || obj.y > bounds.maxY) continue;
     if (!isTileExplored(state, activePlayerId, obj.x, obj.y)) continue;
     if (obj.type === 'monster' && !isTileVisible(state, activePlayerId, obj.x, obj.y)) continue;
-    drawMapObject(ctx, state, obj, obj.x * BASE_TILE_SIZE, obj.y * BASE_TILE_SIZE, BASE_TILE_SIZE, timeSec);
+    const ox = obj.x * BASE_TILE_SIZE;
+    const oy = obj.y * BASE_TILE_SIZE;
+    drawMapObject(ctx, state, obj, ox, oy, BASE_TILE_SIZE, timeSec);
+
+    // Twinkling sparkle on uncollected loot / artifacts / pods
+    if (obj.type === 'artifact' || obj.type === 'chest' || obj.type === 'resource' || obj.type === 'pod') {
+      const sp = 0.5 + 0.5 * Math.sin(timeSec * 4.5 + obj.x * 1.7 + obj.y * 2.3);
+      if (sp > 0.65) {
+        const sx = ox + BASE_TILE_SIZE * 0.72;
+        const sy = oy + BASE_TILE_SIZE * 0.24;
+        ctx.save();
+        ctx.fillStyle = `rgba(254, 249, 195, ${(sp * 0.9).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.2 + sp * 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Visited / Available micro-badge for structures
+    let badge = null;
+    if (obj.type === 'windmill') badge = obj.visitedWeek === state.totalWeeks ? '✓' : '✨';
+    else if (obj.type === 'shrine' && selHeroForBadges) badge = (obj.visitedHeroIds || []).includes(selHeroForBadges.id) ? '✓' : '✨';
+    else if (obj.type === 'obelisk') badge = (obj.visitedPlayers || []).includes(activePlayerId) ? '✓' : '✨';
+    else if (obj.type === 'stables' && selHeroForBadges) badge = selHeroForBadges.stablesWeek === state.totalWeeks ? '✓' : '✨';
+    if (badge) {
+      ctx.save();
+      ctx.fillStyle = badge === '✓' ? 'rgba(15,23,42,0.75)' : 'rgba(20,83,45,0.82)';
+      ctx.beginPath();
+      ctx.arc(ox + BASE_TILE_SIZE - 8, oy + 9, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = badge === '✓' ? '#94a3b8' : '#fde047';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badge, ox + BASE_TILE_SIZE - 8, oy + 9.5);
+      ctx.restore();
+    }
   }
 
   // 3. Two-tap path breadcrumbs for selected hero
