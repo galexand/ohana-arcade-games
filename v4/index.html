@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1d4a62">
+<title>Ohana Arcade</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="kit.css">
+<style>
+  body { min-height: 100vh; min-height: 100dvh; background: #1d4a62; }
+  #scene { position: fixed; inset: 0; z-index: 0; }
+  main { position: relative; z-index: 1; min-height: 100vh; min-height: 100dvh; max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; padding: calc(14px + var(--st)) calc(18px + var(--sr)) calc(20px + var(--sb)) calc(18px + var(--sl)); }
+  .bar { display: flex; justify-content: flex-end; align-items: center; gap: 9px; }
+  .bar .kit-btn { min-width: 50px; min-height: 50px; padding: 0; --bg: var(--night); --fg: var(--cream); --lip: var(--night-2); box-shadow: none; }
+  .bar .kit-btn[aria-pressed="false"] { color: #9db4bf; }
+  .bar .kit-btn:active { transform: scale(.94); box-shadow: none; }
+  .bar .kit-seg { background: var(--night); border-radius: 16px; } .bar .kit-seg button { color: var(--cream); } .bar .kit-seg button[aria-pressed="true"] { background: var(--sun); color: var(--ink); }
+  h1 { margin: clamp(14px, 7vh, 74px) 0 0; font-size: clamp(47px, 11.5vw, 116px); font-weight: 900; line-height: .88; letter-spacing: -.045em; color: var(--cream); text-shadow: 0 .045em 0 var(--hibiscus-d); }
+  .lead { margin: 16px 0 0; font-size: clamp(17px, 2.2vw, 22px); font-weight: 700; color: #fff; max-width: 25em; line-height: 1.3; text-shadow: 0 1px 8px rgba(60,20,20,.6); text-wrap: balance; }
+  #games { list-style: none; margin: clamp(20px, 7vh, 78px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 268px), 1fr)); gap: 22px; }
+  .card { position: relative; display: flex; flex-direction: column; height: 100%; border-radius: 26px; overflow: hidden; background: var(--cream); color: var(--ink); text-decoration: none; box-shadow: 0 8px 0 #c98d56, 0 20px 34px rgba(40,14,20,.38); transition: transform .16s cubic-bezier(.2,1.5,.4,1); animation: kit-rise .5s both; animation-delay: calc(var(--i) * 70ms); }
+  .card:active { transform: translateY(5px); }
+  @media (hover: hover) { .card:hover { transform: translateY(-6px) rotate(-.5deg); } }
+  .kit-keynav .card:focus { outline: 6px solid var(--sun); outline-offset: 4px; transform: translateY(-4px); }
+  .thumb { position: relative; aspect-ratio: 16 / 9.6; background: var(--tone); overflow: hidden; } .thumb canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; object-fit: cover; }
+  .meta { flex: 1; display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; align-items: center; padding: 14px 17px 17px; }
+  .meta h2 { margin: 0; font-size: 25px; font-weight: 900; letter-spacing: -.02em; line-height: 1.1; }
+  .meta p { margin: 0; font-size: 15px; line-height: 1.35; font-weight: 600; color: var(--ink-2); }
+  .best { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; font-weight: 800; font-size: 14px; color: #8d4e06; } .best .kit-icon { width: 18px; height: 18px; }
+  .go { grid-row: 1 / span 3; grid-column: 2; width: 54px; height: 54px; border-radius: 17px; display: grid; place-items: center; background: var(--hibiscus); color: #fff; box-shadow: 0 4px 0 var(--hibiscus-d); font-size: 21px; }
+  .meta > div { grid-column: 1; }
+  @media (max-width: 599px) { #games { gap: 17px; margin-top: 23px; } h1 { margin-top: 26px; } .lead { margin-top: 13px; } .thumb { aspect-ratio: 16 / 8; } .meta { padding: 12px 14px 15px; } .meta h2 { font-size: 23px; } }
+  @media (max-height: 480px) and (min-width: 600px) {
+    main { padding-top: calc(10px + var(--st)); } .bar { position: absolute; right: calc(18px + var(--sr)); top: calc(10px + var(--st)); } h1 { margin: 2px 0 0; font-size: 42px; } .lead { font-size: 16px; margin-top: 7px; max-width: 30em; }
+    #games { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 15px; margin-top: 17px; } .thumb { aspect-ratio: 16 / 8; } .meta { padding: 9px 12px 11px; } .meta h2 { font-size: 19px; } .meta p { font-size: 13.5px; } .go { width: 46px; height: 46px; border-radius: 14px; } .best { margin-top: 2px; font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+<main id="main">
+  <div class="bar" id="bar"></div>
+  <h1>Ohana<br>Arcade</h1>
+  <p class="lead" data-t="menu.lead"></p>
+  <ul id="games"></ul>
+</main>
+<script src="kit.js"></script>
+<script>
+'use strict';
+Kit.addText({
+  en: { 'menu.lead': 'Island games for one player or two, on phone, tablet or computer.', 'menu.best': 'Best: {v}' },
+  ro: { 'menu.lead': 'Jocuri de pe insulă, pentru unul sau doi jucători, pe telefon, tabletă sau computer.', 'menu.best': 'Record: {v}' },
+});
+
+const TAU = Math.PI * 2, D = Kit.draw;
+const portrait = (x, id, px, py, s, o) => { x.drawImage(Kit.chars3d.portrait(id, Object.assign({ size: 256, dpr: 1 }, o)), px - s / 2, py - s / 2, s, s); };
+const blob = (x, c, ...e) => { x.fillStyle = c; for (const [a, b, r, q] of e) { x.beginPath(); x.ellipse(a, b, r, q || r, 0, 0, TAU); x.fill(); } };
+
+// To add a game: append an entry. `save` is the id given to Kit.save(); set ready: true when the file exists.
+// thumb(ctx) draws on a 320 x 192 area.
+const GAMES = [
+  { href: 'snake-battle.html', save: 'snake', ready: true, tone: '#12636a', title: { en: 'Snake Battle', ro: 'Bătălia șerpilor' }, desc: { en: 'Eat, grow, and make the others crash into you.', ro: 'Mănâncă, crești și fă-i pe ceilalți să se izbească de tine.' }, thumb(x) {
+    const g = x.createRadialGradient(160, 90, 20, 160, 96, 210); g.addColorStop(0, '#1f8f8c'); g.addColorStop(1, '#0c4653'); x.fillStyle = g; x.fillRect(0, 0, 320, 192);
+    x.fillStyle = 'rgba(255,255,255,.055)'; for (let j = 0; j < 8; j++) for (let i = 0; i < 11; i++) { x.beginPath(); for (let k = 0; k < 6; k++) x.lineTo(i * 32 + (j % 2) * 16 + Math.cos(k * TAU / 6 + 0.52) * 15, j * 28 + Math.sin(k * TAU / 6 + 0.52) * 15); x.fill(); }
+    const r = Kit.rng(9), cols = ['#ffbe3c', '#ff7f5a', '#ffe6c2', '#6fd08a', '#ff5f7a']; for (let i = 0; i < 30; i++) { const a = r() * 320, b = r() * 192, q = 2.5 + r() * 3.5, c = cols[i % 5]; blob(x, D.css(c, 0.25), [a, b, q * 2.1]); blob(x, c, [a, b, q]); blob(x, 'rgba(255,255,255,.8)', [a - q * 0.3, b - q * 0.3, q * 0.3]); }
+    const snake = (pts, w, a, b, eye) => { const P = []; for (let i = 0; i <= 90; i++) { const t = i / 90 * (pts.length - 1), k = Math.min(pts.length - 2, Math.floor(t)), u = t - k, q = j => pts[Math.max(0, Math.min(pts.length - 1, j))]; P.push([0, 1].map(d => { const [p0, p1, p2, p3] = [q(k - 1)[d], q(k)[d], q(k + 1)[d], q(k + 2)[d]]; return 0.5 * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (3 * p1 - p0 - 3 * p2 + p3) * u ** 3); })); }
+      const R = i => w * Math.min(1, 0.32 + i / 34); P.forEach(([m, n], i) => blob(x, 'rgba(6,34,42,.35)', [m + 3, n + 7, R(i)])); P.forEach(([m, n], i) => blob(x, '#0b3038', [m, n, R(i) + 2])); P.forEach(([m, n], i) => { blob(x, Math.floor(i / 7) % 2 ? a : b, [m, n, R(i)]); }); P.forEach(([m, n], i) => blob(x, 'rgba(255,255,255,.05)', [m - R(i) * 0.25, n - R(i) * 0.35, R(i) * 0.42]));
+      const [hx, hy] = P[90], [bx, by] = P[84], an = Math.atan2(hy - by, hx - bx); x.save(); x.translate(hx, hy); x.rotate(an); blob(x, '#0b3038', [4, 0, w * 1.28 + 2, w * 1.14 + 2]); blob(x, a, [4, 0, w * 1.28, w * 1.14]); for (const s of [-1, 1]) { blob(x, '#fff', [w * 0.5, s * w * 0.58, w * 0.46]); blob(x, '#241a20', [w * 0.66, s * w * 0.56, w * 0.24]); blob(x, '#fff', [w * 0.72, s * w * 0.56 - 2, w * 0.08]); } x.strokeStyle = eye; x.lineWidth = 3; x.lineCap = 'round'; x.beginPath(); x.moveTo(w * 1.3, 0); x.lineTo(w * 1.75, 0); x.lineTo(w * 2, -4); x.moveTo(w * 1.75, 0); x.lineTo(w * 2, 4); x.stroke(); x.restore(); };
+    snake([[345, 24], [280, 30], [228, 62], [262, 104], [312, 128], [290, 172], [226, 168]], 13, '#ffbe3c', '#e8862a', '#d8323f'); snake([[-26, 150], [38, 168], [92, 138], [76, 84], [30, 58], [58, 22], [122, 30], [160, 78]], 19, '#ff6a6f', '#d8323f', '#ffe6c2');
+  } },
+  { href: 'ohana-karts.html', save: 'karts', ready: true, tone: '#f0956c', title: { en: 'Ohana Karts', ro: 'Ohana Karts' }, desc: { en: 'Drift around the island, alone or split-screen.', ro: 'Derapează în jurul insulei, singur sau pe ecran împărțit.' }, thumb(x) {
+    const g = x.createLinearGradient(0, 0, 0, 100); g.addColorStop(0, '#2b6a86'); g.addColorStop(0.6, '#f58f66'); g.addColorStop(1, '#ffc27a'); x.fillStyle = g; x.fillRect(0, 0, 320, 192); blob(x, '#ffe3a6', [226, 66, 25]);
+    x.fillStyle = '#8c4a55'; x.beginPath(); x.moveTo(0, 88); x.lineTo(48, 54); x.lineTo(84, 32); x.lineTo(106, 34); x.lineTo(150, 68); x.lineTo(196, 88); x.fill(); x.fillStyle = '#1f8f96'; x.fillRect(0, 84, 320, 20); x.fillStyle = '#efbd7e'; x.fillRect(0, 98, 320, 94);
+    const road = (w, c) => { x.fillStyle = c; x.beginPath(); x.moveTo(196 - w * 0.03, 98); x.bezierCurveTo(170 - w * 0.12, 118, 70 - w * 0.55, 130, 60 - w, 200); x.lineTo(262 + w, 200); x.bezierCurveTo(230 + w * 0.6, 140, 220 + w * 0.12, 118, 206 + w * 0.03, 98); x.fill(); }; road(26, '#fff1dc'); x.save(); x.setLineDash([13, 13]); x.restore(); road(12, '#5f4a59');
+    for (let i = 0; i < 4; i++) { const t = (i + 0.5) / 4, y = 100 + t * t * 92; x.fillStyle = 'rgba(255,241,220,.75)'; D.roundRect(x, 199 - t * 40 - t * 3, y, 2 + t * 7, 3 + t * 13, 2); x.fill(); }
+    const palm = (px, py, s) => { x.save(); x.translate(px, py); x.scale(s, s); x.strokeStyle = '#6b3f34'; x.lineWidth = 7; x.lineCap = 'round'; x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(3, -40, 15, -72); x.stroke(); for (let i = 0; i < 6; i++) { const a = -3.0 + i * 0.572; x.fillStyle = i % 2 ? '#1f7f57' : '#2f9a5e'; x.beginPath(); x.moveTo(15, -73); x.quadraticCurveTo(15 + Math.cos(a) * 26, -88 + Math.sin(a) * 24, 15 + Math.cos(a) * 48, -66 + Math.sin(a) * 18); x.quadraticCurveTo(15 + Math.cos(a) * 22, -72 + Math.sin(a) * 12, 15, -73); x.fill(); } x.restore(); }; palm(286, 136, 1.05); palm(20, 118, 0.62);
+    const kart = (px, py, s, c, id) => { x.save(); x.translate(px, py); x.scale(s, s); blob(x, 'rgba(60,25,40,.35)', [0, 27, 47, 9]); portrait(x, id, 0, -29, 108, { pose: 'drive', angle: 0.35 }); x.fillStyle = '#2b2228'; for (const [a, b, w, q] of [[-45, -1, 17, 30], [27, -1, 17, 30]]) { D.roundRect(x, a, b, w, q, 6); x.fill(); } x.fillStyle = c; D.roundRect(x, -33, -7, 65, 30, 12); x.fill(); x.fillStyle = 'rgba(255,255,255,.28)'; D.roundRect(x, -27, -4, 53, 7, 4); x.fill(); x.fillStyle = '#ffe6c2'; for (const a of [-22, 21]) blob(x, '#fff3c8', [a, 10, 5]); x.fillStyle = '#2b2228'; D.roundRect(x, -39, 19, 77, 8, 4); x.fill(); x.restore(); };
+    kart(214, 118, 0.52, '#22405e', 'pinch'); kart(130, 149, 1.02, '#ff7a45', 'kimo');
+  } },
+  { href: 'goals.html', save: 'goals', ready: true, tone: '#2f9a5e', title: { en: 'Goals', ro: 'Goluri' }, desc: { en: 'Bend the ball past the wall and the keeper.', ro: 'Trimite mingea cu efect pe lângă zid și portar.' }, thumb(x) {
+    const g = x.createLinearGradient(0, 0, 0, 90); g.addColorStop(0, '#123f55'); g.addColorStop(1, '#2d7f8e'); x.fillStyle = g; x.fillRect(0, 0, 320, 192); const r = Kit.rng(3), cols = ['#ffbe3c', '#ff7f5a', '#ffe6c2', '#6fd08a', '#d8323f', '#5fb7c9'];
+    for (let j = 0; j < 5; j++) { x.fillStyle = j % 2 ? '#1b4f63' : '#174658'; x.fillRect(0, 28 + j * 12, 320, 12); for (let i = 0; i < 40; i++) { const px = i * 8.2 + r() * 4, py = 27 + j * 12 + r() * 3; blob(x, cols[r.int(0, 5)], [px, py + 6, 3.6, 4.5]); blob(x, r.pick(['#8a5a3c', '#e8b48a', '#c98a5e']), [px, py, 2.6]); } }
+    for (const lx of [40, 280]) { const q = x.createRadialGradient(lx, 10, 1, lx, 10, 60); q.addColorStop(0, 'rgba(255,245,210,.95)'); q.addColorStop(1, 'rgba(255,245,210,0)'); x.fillStyle = q; x.fillRect(lx - 60, -50, 120, 120); }
+    for (let i = 0; i < 7; i++) { x.fillStyle = i % 2 ? '#38a565' : '#2f9558'; const y0 = 88 + i * i * 2.6, y1 = 88 + (i + 1) ** 2 * 2.6; x.fillRect(0, y0, 320, y1 - y0 + 1); }
+    x.strokeStyle = 'rgba(255,255,255,.3)'; x.lineWidth = 1; x.beginPath(); for (let i = 0; i <= 18; i++) { x.moveTo(66 + i * 10.45, 36); x.lineTo(76 + i * 9.3, 98); } for (let i = 0; i <= 6; i++) { x.moveTo(66 + i * 1.6, 36 + i * 10.3); x.lineTo(254 - i * 1.6, 36 + i * 10.3); } x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 6; x.lineJoin = 'round'; x.beginPath(); x.moveTo(64, 104); x.lineTo(64, 34); x.lineTo(256, 34); x.lineTo(256, 104); x.stroke();
+    blob(x, 'rgba(10,60,40,.35)', [140, 107, 28, 5]); x.save(); x.translate(134, 70); x.rotate(-0.42); portrait(x, 'nalu', 0, 0, 96, { pose: 'dive', angle: 0.15 }); x.restore();
+    x.strokeStyle = 'rgba(255,243,200,.85)'; x.lineCap = 'round'; for (let i = 0; i < 16; i++) { const t = i / 16, a = 1 - t, px = a * a * 92 + 2 * a * t * 330 + t * t * 226, py = a * a * 186 + 2 * a * t * 128 + t * t * 56; blob(x, `rgba(255,243,200,${0.12 + t * 0.6})`, [px, py, 6 - t * 2]); }
+    x.save(); x.translate(226, 56); blob(x, '#241a20', [0, 0, 14.5]); blob(x, '#fffaf0', [0, 0, 13]); x.fillStyle = '#d8323f'; for (let i = 0; i < 5; i++) { const a = i / 5 * TAU - 0.4; x.beginPath(); x.ellipse(Math.cos(a) * 8, Math.sin(a) * 8, 4.6, 2.5, a, 0, TAU); x.fill(); } blob(x, '#ffbe3c', [0, 0, 3]); x.restore();
+  } },
+];
+
+// ---- cards
+const list = document.getElementById('games'), h = Kit.ui.el, live = Kit.ui.live;
+GAMES.filter(g => g.ready).forEach((g, i) => {
+  const a = h('a', 'card'), th = h('div', 'thumb'), go = h('span', 'go'), best = Kit.save(g.save, { lowerIsBetter: !!g.lower });
+  a.href = g.href; a.style.setProperty('--i', i); a.style.setProperty('--tone', g.tone); go.innerHTML = Kit.ui.icon('play');
+  const c = document.createElement('canvas'), k = Math.min(3, (window.devicePixelRatio || 1) * 1.25); c.width = 320 * k; c.height = 192 * k; th.appendChild(c);
+  const meta = h('div', 'meta', [live(h('h2'), g.title), live(h('p'), g.desc)]); meta.appendChild(go);
+  if (best.best() !== null) { const b = h('div', 'best'), t = live(h('span'), () => Kit.t('menu.best', { v: best.bestText() })), ic = h('span'); ic.innerHTML = Kit.ui.icon('trophy'); b.append(ic, t); meta.appendChild(b); }
+  a.append(th, meta);
+  a.addEventListener('click', e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); Kit.audio.play('go'); Kit.goto(g.href); });
+  if (!i) a.dataset.focus = ''; // first stop for arrows and gamepads
+  list.appendChild(h('li', '', a));
+  setTimeout(() => { const x = c.getContext('2d'); x.scale(k, k * 1); try { g.thumb(x); } catch (e) { Kit.reportError('thumb', e); } if (i === GAMES.length - 1) window.menuReady = true; }, 30 + i * 30);
+});
+Kit.applyText(document);
+
+// ---- top bar
+const bar = document.getElementById('bar');
+const soundBtn = (icon, off, aria, get, toggle) => { const b = Kit.ui.button({ icon, aria, onClick: () => { toggle(); draw(); } }); const draw = () => { b.setAttribute('aria-pressed', get()); b.firstChild.innerHTML = Kit.ui.icon(get() ? icon : off); }; draw(); return b; };
+bar.append(soundBtn('sound', 'soundOff', 'kit.sound', () => Kit.audio.sfxOn, Kit.audio.toggleSfx), soundBtn('music', 'musicOff', 'kit.music', () => Kit.audio.musicOn, Kit.audio.toggleMusic), Kit.ui.languagePicker());
+Kit.ui.navScope = document.getElementById('main');
+Kit.audio.music('menu', { intensity: 0.5 });
+
+// ---- background: sun going down behind the island
+const cv = Kit.canvas2d({ el: document.getElementById('scene'), maxDpr: 2, alpha: false }), rng = Kit.rng(21);
+const stars = Array.from({ length: 46 }, () => [rng(), rng() * 0.3, 0.6 + rng(), rng() * 6]), clouds = Array.from({ length: 5 }, (_, i) => ({ x: rng(), y: 0.13 + i * 0.062 + rng() * 0.02, s: 0.6 + rng() * 0.8, v: 0.002 + rng() * 0.003 })), flies = Array.from({ length: 14 }, () => [rng(), 0.72 + rng() * 0.25, rng() * 6, 0.5 + rng()]);
+let back = null, backKey = '';
+function drawBack(w, q) { // static layers, cached
+  const key = w + 'x' + q + cv.dpr; if (key === backKey) return back; backKey = key;
+  return (back = Kit.sprite('', w, q, x => {
+    const hz = q * 0.6, g = x.createLinearGradient(0, 0, 0, hz); g.addColorStop(0, '#1d4a62'); g.addColorStop(0.42, '#a8636a'); g.addColorStop(0.75, '#f58a5e'); g.addColorStop(1, '#ffc67c'); x.fillStyle = g; x.fillRect(0, 0, w, hz + 1);
+    const sx = w * 0.7, sr = Math.min(w, q) * 0.15 + 22, gl = x.createRadialGradient(sx, hz, sr * 0.6, sx, hz, sr * 4.2); gl.addColorStop(0, 'rgba(255,232,170,.75)'); gl.addColorStop(1, 'rgba(255,200,130,0)'); x.fillStyle = gl; x.fillRect(0, 0, w, hz); blob(x, '#ffedb8', [sx, hz - sr * 0.35, sr]);
+    const s = Math.max(w, q * 0.9), isl = (c, pts) => { x.fillStyle = c; x.beginPath(); x.moveTo(pts[0][0] * s, hz + 2); pts.forEach(p => x.lineTo(p[0] * s, hz - p[1] * s)); x.lineTo(pts[pts.length - 1][0] * s, hz + 2); x.fill(); };
+    isl('#a85a5f', [[-0.1, 0], [0.06, 0.055], [0.17, 0.13], [0.225, 0.163], [0.24, 0.152], [0.268, 0.158], [0.29, 0.14], [0.36, 0.072], [0.47, 0.03], [0.58, 0]]); isl('#7d4655', [[-0.1, 0.05], [0.03, 0.09], [0.075, 0.075], [0.13, 0.092], [0.2, 0.045], [0.31, 0.02], [0.4, 0]]);
+    const o = x.createLinearGradient(0, hz, 0, q); o.addColorStop(0, '#f0956c'); o.addColorStop(0.1, '#b3737a'); o.addColorStop(0.45, '#2f6d80'); o.addColorStop(1, '#163f54'); x.fillStyle = o; x.fillRect(0, hz, w, q - hz);
+  }, cv.dpr));
+}
+function palm(x, px, py, s, lean, t) {
+  const sway = Math.sin(t * 0.8 + px) * 0.03; x.save(); x.translate(px, py); x.scale(s, s); x.fillStyle = '#2c1f2c'; const tx = lean * 95 + sway * 120, ty = -262; x.beginPath(); x.moveTo(-13, 6); x.quadraticCurveTo(lean * 8 - 9, -140, tx - 5, ty); x.lineTo(tx + 5, ty); x.quadraticCurveTo(lean * 8 + 9, -130, 13, 6); x.fill();
+  for (let i = 0; i < 8; i++) { const a = -Math.PI - 0.12 + i * (Math.PI + 0.24) / 7 + Math.sin(t * 0.9 + i) * 0.025 + sway, L = 112 + (i % 3) * 14, ex = tx + Math.cos(a) * L, ey = ty + Math.sin(a) * L * 0.62 + 42, mx = tx + Math.cos(a) * L * 0.55, my = ty + Math.sin(a) * L * 0.95 - 14; x.beginPath(); x.moveTo(tx, ty); x.quadraticCurveTo(mx, my, ex, ey);
+    for (let k = 8; k >= 0; k--) { const u = k / 9, v = 1 - u, bx = v * v * tx + 2 * v * u * mx + u * u * ex, by = v * v * ty + 2 * v * u * my + u * u * ey; x.lineTo(bx + Math.cos(a) * 5, by + 9 + Math.sin(u * Math.PI) * 19); x.lineTo(bx, by + 3); } x.fill(); }
+  blob(x, '#4a2c33', [tx - 7, ty + 8, 9], [tx + 9, ty + 10, 9]); x.restore();
+}
+let still = false;
+Kit.loop({ hz: 60, render(_, L) {
+  if (Kit.reducedMotion) { const k = cv.w + 'x' + cv.h; if (still === k) return; still = k; }
+  const x = cv.begin(false), w = cv.w, q = cv.h, t = L.time, hz = q * 0.6; x.drawImage(drawBack(w, q), 0, 0, w, q);
+  for (const [a, b, s, p] of stars) blob(x, `rgba(255,244,223,${(0.35 + 0.3 * Math.sin(t * 1.4 + p)) * (1 - b * 3)})`, [a * w, b * q, s]);
+  for (const c of clouds) { const s = c.s * Math.max(60, w * 0.085), cx = ((c.x + t * c.v) % 1.3 - 0.15) * w, cy = c.y * q + q * 0.1; x.fillStyle = 'rgba(255,205,170,.5)'; D.roundRect(x, cx - s, cy, s * 2, s * 0.17, s); x.fill(); D.roundRect(x, cx - s * 0.5, cy - s * 0.13, s * 1.15, s * 0.18, s); x.fill(); }
+  const sx = w * 0.7, n = 15; for (let i = 0; i < n; i++) { const u = i / n, y = hz + 3 + u * u * (q - hz), ww = (26 + u * 130) * (0.75 + 0.25 * Math.sin(t * 1.3 + i * 1.9)); x.fillStyle = `rgba(255,228,165,${0.62 * (1 - u)})`; D.roundRect(x, sx - ww + Math.sin(t * 0.7 + i) * 7, y, ww * 2, 2 + u * 6, 5); x.fill(); }
+  for (let j = 0; j < 3; j++) { const y = q * (0.8 + j * 0.075); x.fillStyle = ['rgba(23,133,138,.35)', 'rgba(20,92,108,.55)', '#123848'][j]; x.beginPath(); x.moveTo(0, q); for (let i = 0; i <= 24; i++) x.lineTo(i / 24 * w, y + Math.sin(i * (0.62 - j * 0.1) + t * (0.7 + j * 0.2) + j * 2) * (5 + j * 3)); x.lineTo(w, q); x.fill(); }
+  const ps = Math.min(1.9, Math.max(0.85, q / 560)); palm(x, w - 34 * ps, w < 600 ? q + 60 : q + 8, ps * (w < 600 ? 0.95 : 1.12), w < 600 ? -0.2 : -0.75, t); if (w > 700) palm(x, w - 150 * ps, q + 34, ps * 0.8, -0.3, t + 2);
+  x.strokeStyle = '#4a2c3a'; x.lineWidth = 2.4; x.lineCap = 'round'; for (let i = 0; i < 4; i++) { const bx = ((t * 0.018 + i * 0.035 + 0.3) % 1.3 - 0.1) * w, by = q * 0.29 + (i % 2) * 15 + Math.sin(t + i) * 5, f = Math.sin(t * 6 + i) * 4; x.beginPath(); x.moveTo(bx - 9, by - 3 - f); x.quadraticCurveTo(bx - 4, by - 5, bx, by); x.quadraticCurveTo(bx + 4, by - 5, bx + 9, by - 3 - f); x.stroke(); }
+  for (const [a, b, p, v] of flies) { const fx = a * w + Math.sin(t * 0.5 * v + p) * 30, fy = b * q + Math.cos(t * 0.7 * v + p) * 16, al = 0.5 + 0.5 * Math.sin(t * 2 * v + p); blob(x, `rgba(255,214,110,${al * 0.18})`, [fx, fy, 9]); blob(x, `rgba(255,236,170,${al})`, [fx, fy, 2]); }
+} });
+</script>
+</body>
+</html>

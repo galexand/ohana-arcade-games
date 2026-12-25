@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kit tests</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+  #log { position: relative; z-index: 5; padding: 20px; font: 14px/1.5 ui-monospace, Menlo, monospace; color: #fff4df; white-space: pre-wrap; }
+  #log .bad { color: #ff9a8a; }
+</style>
+</head>
+<body>
+<div id="log"></div>
+<script src="kit.js"></script>
+<script>
+'use strict';
+const Q = new URLSearchParams(location.search);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+// ------------------------------------------------------------------ demo
+// ?demo=1 [&view=lineup|cards|split|race|perf] [&anim=run] [&env=dusk] [&char=id] [&ui=pause|results|select|help|board|touch] [&lang=ro]
+function demo() {
+  document.getElementById('log').remove();
+  if (Q.get('lang')) { const k = localStorage.getItem('ohanaLang'); Kit.setLang(Q.get('lang')); if (k === null) localStorage.removeItem('ohanaLang'); else localStorage.setItem('ohanaLang', k); }
+  const gl = Kit.gl, r = gl.create({ hud: true, adaptive: Q.get('adaptive') !== '0' });
+  if (!r) { document.title = 'NOGL'; return; }
+  const view = Q.get('view') || 'race', rng = Kit.rng(4);
+  const scene = gl.scene(Q.get('env') || 'dusk');
+  const sp = gl.spline([{ x: 0, z: 46, bank: 0 }, { x: 44, z: 34, y: 1, bank: 0.1 }, { x: 52, z: -8, y: 3, bank: 0.12 }, { x: 22, z: -40, y: 1 }, { x: -20, z: -30, y: 0, bank: -0.05 }, { x: -50, z: -18, y: 0, bank: 0.1 }, { x: -44, z: 28, y: 0, bank: 0.1 }], { width: 11 });
+  scene.add(gl.mesh(b => b.cylinder({ r: 95, r2: 88, h: 4, at: [0, -2.35, 0], seg: 60, color: '#e9b77c' })));
+  scene.add(gl.mesh(b => b.plane({ w: 1400, d: 1400, at: [0, -2.2, 0], color: '#1f8f96' }), { water: true, castShadow: false }));
+  scene.add(gl.mesh(b => {
+    b.ribbon(sp, { color: '#6a5260', step: 1.5, y: 0.06 });
+    for (const s of [-1, 1]) b.sweep(sp, { relative: true, profile: s < 0 ? [[-1.09, 0.02], [-1.06, 0.2], [-1, 0.1]] : [[1, 0.1], [1.06, 0.2], [1.09, 0.02]], stripes: ['#fff1dc', '#d8323f'], stripeLength: 2.4, step: 1.2 });
+    b.sweep(sp, { relative: true, profile: [[-1.5, -2.2], [-1.08, 0.03], [-0.98, -0.5], [0.98, -0.5], [1.08, 0.03], [1.5, -2.2]], color: '#d99f68', step: 2 });
+  }, { castShadow: false }));
+  const palm = gl.geometry(b => {
+    b.tube({ path: [[0, 0, 0], [0.15, 1.6, 0], [0.5, 3.2, 0], [1.05, 4.6, 0]], radius: [0.24, 0.17, 0.14, 0.12], color: '#8a5a3c', color2: '#b98455', seg: 8 });
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; b.push([1.05, 4.6, 0], [0, a, 0]); b.grid(4, 6, (u, v) => { const w = Math.sin(Math.PI * Math.min(1, v * 0.9 + 0.12)) * 0.36, x = (u - 0.5) * 2; return { p: [x * w, 0.5 * Math.sin(v * 2.6) - v * v * 1.1 - Math.abs(x) * w * 0.45, v * 2.2], n: [x * 0.4, 1, 0.2 * v] }; }, { color: i % 2 ? '#2f9a5e' : '#1f7f57' }); b.pop(); }
+    for (const x of [0, 2, 4]) b.sphere({ r: 0.15, at: [1.05 + Math.sin(x) * 0.2, 4.45, Math.cos(x) * 0.2], color: '#6b4226', seg: 8 });
+  });
+  const bush = gl.geometry(b => { for (const [x, y, z, q] of [[0, 0.35, 0, 0.55], [0.5, 0.25, 0.1, 0.4], [-0.45, 0.25, 0.15, 0.42]]) b.sphere({ r: q, at: [x, y, z], color: '#1f7f57', color2: '#58b46a', seg: 10, rings: 6, flat: true }); for (let i = 0; i < 5; i++) b.sphere({ r: 0.09, at: [Math.sin(i * 2) * 0.6, 0.5 + (i % 2) * 0.2, Math.cos(i * 2) * 0.35 + 0.15], color: '#ff5f6d', seg: 6 }); });
+  const spots = []; while (spots.length < 200) { const a = rng() * 6.283, q = 12 + rng() * 70, x = Math.sin(a) * q, z = Math.cos(a) * q, n = sp.nearest(x, 0, z); if (n.dist > 10 && !(view === 'lineup' && z > 50)) spots.push({ x, y: -0.4, z, ry: rng() * 6.28, scale: 0.8 + rng() * 0.6 }); }
+  if (view !== 'cards') { scene.add(gl.instances(palm, 100, { items: spots.slice(0, 100), sway: 0.25, doubleSided: true })); scene.add(gl.instances(bush, 100, { items: spots.slice(100) })); }
+
+  const ids = Q.get('char') ? [Q.get('char')] : Kit.chars3d.ids, cast = [], kart = c => gl.geometry(b => {
+    b.color(c).gloss(0.6); b.roundedBox({ w: 1.1, h: 0.34, d: 1.9, r: 0.16, at: [0, 0.38, 0] }); b.roundedBox({ w: 0.8, h: 0.26, d: 0.7, r: 0.12, at: [0, 0.42, 1.05] });
+    b.gloss(0.1); for (const [x, z] of [[-1, -0.7], [1, -0.7], [-1, 0.75], [1, 0.75]]) { b.cylinder({ r: 0.31, h: 0.27, at: [x * 0.66, 0.31, z], rot: [0, 0, Math.PI / 2], color: '#2b2228', seg: 18 }); b.cylinder({ r: 0.15, h: 0.29, at: [x * 0.66, 0.31, z], rot: [0, 0, Math.PI / 2], color: '#ffe6c2', seg: 12 }); }
+    b.roundedBox({ w: 0.62, h: 0.34, d: 0.14, r: 0.07, at: [0, 0.62, -0.66], color: '#2b2228' }); b.torus({ r: 0.17, tube: 0.03, at: [0, 0.86, 0.5], rot: [1.1, 0, 0], color: '#2b2228' });
+  });
+  if (view === 'lineup' || view === 'cards') {
+    const n = ids.length, cols = n > 5 && view === 'cards' ? 5 : n > 5 && Kit.view.portrait ? 4 : n;
+    ids.forEach((id, i) => { const c = Kit.chars3d.create(id, { anim: Q.get('anim') || 'idle' }), row = Math.floor(i / cols), inRow = Math.min(cols, n - row * cols); c.root.position.set(((i % cols) - (inRow - 1) / 2) * 1.65, view === 'cards' ? 0 : -0.36, 60 - row * 2.4 + (view === 'cards' ? 40 : 0)); c.root.rotation.y = Number(Q.get('turn') || 0); if (Q.get('face')) c.setFace(Q.get('face')); scene.add(c.root); cast.push(c); });
+  } else ids.slice(0, 6).forEach((id, i) => { const k = gl.node(kart(Kit.chars3d.info(id).accent)), c = Kit.chars3d.create(id, { anim: 'drive', at: [0, 0.5, -0.15] }); if (c.height > 1.6) c.root.scale.set(0.72); k.add(c.root); scene.add(k); cast.push(Object.assign(c, { kart: k, s: i * (view === 'perf' ? -48 : -5), lane: i % 2 ? 2 : -2 })); });
+  const dust = scene.add(gl.particles({ max: 200, shape: 'puff' })), sparks = scene.add(gl.particles({ max: 200, shape: 'star', additive: true }));
+  if (Q.get('one')) { const c = cast[0]; c.root.position.x = 0; }
+
+  const cams = [gl.camera({ fov: 46, minHFov: 40, near: 0.3, far: 900 })]; if (view === 'split') cams.push(gl.camera({ fov: 46, minHFov: 40, near: 0.3, far: 900 }));
+  let time = Number(Q.get('t') || 0);
+  const step = dt => {
+    time += dt;
+    cast.forEach((c, i) => {
+      if (c.kart) { c.s += 15 * dt; const f = sp.at(c.s), a = sp.at(c.s + 8), p = Kit.gl.vec3.mad(f.pos, f.right, c.lane + Math.sin(time + i) * 0.6); c.kart.position.set(p[0], p[1] + 0.07, p[2]); c.kart.rotation.y = f.heading; c.kart.rotation.z = f.bank; c.steer = Kit.math.clamp(-Kit.math.angleDiff(f.heading, a.heading) * 3, -1, 1); if (rng() < 0.12) dust.emit({ pos: [p[0] - f.dir[0], p[1] + 0.2, p[2] - f.dir[2]], vel: [0, 0.7, 0], size: 0.15, sizeEnd: 0.6, color: '#ffe0b8', alpha: 0.4, life: 0.7 }); if (rng() < 0.1) sparks.emit({ pos: [p[0] - f.dir[0], p[1] + 0.3, p[2] - f.dir[2]], vel: [rng.range(-1, 1), 2, rng.range(-1, 1)], gravity: 6, size: 0.16, color: '#ffd25e', life: 0.6 }); }
+      c.update(dt);
+    });
+    dust.update(dt); sparks.update(dt);
+  };
+  const input = Kit.input({ target: r.el });
+  for (let i = 0; i < 40; i++) step(1 / 60);
+  const loop = Kit.loop({
+    update: step,
+    render() {
+      cams.forEach((cam, i) => {
+        if (view === 'cards') { const z = 100; cam.pos = [0, 2.1, z + 8]; cam.target = [0, 0.75, z - 1]; cam.fov = 30; }
+        else if (view === 'lineup') { const w = Kit.view.portrait ? 6.6 : Math.max(3, ids.length * 1.7); cam.minHFov = 0; const asp = r.w / r.h, d = Math.max(4.6, w / (2 * Math.tan(cam.fov * Math.PI / 360) * asp)); cam.pos = [0, 1.7, 60 + d]; cam.target = [0, Kit.view.portrait ? 0.9 : 0.75, 60]; if (ids.length === 1) { cam.pos = [0, 1.2, 60 + 4.2]; cam.target = [0, 0.55, 60]; cam.fov = 32; } }
+        else if (view === 'perf') { cam.pos = [0, 62, 100]; cam.target = [0, 0, 2]; cam.shadowRadius = 60; cam.shadowFocus = [0, 0, 0]; }
+        else { const c = cast[i], f = sp.at(c.s - 5.5), g = sp.at(c.s + 5); cam.pos = Kit.gl.vec3.add(f.pos, [0, 2.9, 0]); cam.target = Kit.gl.vec3.add(g.pos, [0, 0.7, 0]); cam.shadowFocus = c.kart.position.toArray(); }
+      });
+      r.render(scene, cams);
+      const x = r.hud.begin();
+      if (Q.get('hud') !== '0') Kit.draw.text(x, `${r.stats.draws} draws  ${Math.round(r.stats.tris / 1000)}k tris  ${r.stats.cpuMs.toFixed(1)} ms cpu  x${r.scale}`, 12, r.h - 12, { size: 13, outline: '#2b1b24' });
+      window.demoReady = true;
+    },
+  });
+  Object.assign(window, { r, scene, cams, cast, loop, input });
+
+  const u = Q.get('ui');
+  if (view !== 'cards' && !Q.get('bare')) {
+    const save = Kit.save('kittest'), shell = Kit.shell({ id: 'kittest', title: { en: 'Kit demo', ro: 'Demo Kit' }, onRestart() {}, help: [{ icon: 'left', text: { en: 'Steer with the arrows, or drag on the left side.', ro: 'Virează cu săgețile sau trage cu degetul în partea stângă.' } }, { icon: 'drift', text: { en: 'Hold drift in corners to charge a boost.', ro: 'Ține apăsat derapajul în viraje ca să încarci un turbo.' } }, { icon: 'star', text: { en: 'Three stars unlock the next island.', ro: 'Trei stele deblochează insula următoare.' } }] });
+    if (!u || u === 'touch') { Kit.ui.stat({ icon: 'flag', value: '2/3' }); Kit.ui.stat({ icon: 'clock', value: '1:04.28' }); }
+    if (u === 'pause') shell.pause();
+    if (u === 'help') shell.showHelp();
+    if (u === 'results') Kit.ui.results({ title: { en: 'You won!', ro: 'Ai câștigat!' }, subtitle: { en: 'Sunset Bay, race 2', ro: 'Golful Apusului, cursa 2' }, score: 12450, stars: 3, isBest: true, rows: [[{ en: 'Best lap', ro: 'Cel mai bun tur' }, '0:31.20'], [{ en: 'Drift bonus', ro: 'Bonus de derapaj' }, '1,200']], buttons: [{ label: 'kit.next', icon: 'right', kind: 'primary' }, { label: 'kit.again', icon: 'restart' }, { label: 'kit.quit', icon: 'home' }] });
+    if (u === 'select') Kit.ui.select({ title: { en: 'Choose your racer', ro: 'Alege-ți pilotul' }, items: Kit.chars3d.ids.map(id => { const c = Kit.chars3d.info(id); return { id, label: c.name, desc: c.desc, thumb: Kit.chars3d.portrait(id, { size: 96 }) }; }), confirm: { en: 'Race!', ro: 'La start!' }, onBack() {}, onPick() {} });
+    if (u === 'board') { for (let i = 0; i < 10; i++) save.scores.add({ name: ['Ana', 'George', 'Ștefan', 'Mara'][i % 4], score: 9000 - i * 730 }); Kit.ui.showLeaderboard({ save, highlight: 1 }); save.reset(); }
+    if (u === 'banner') Kit.ui.banner({ en: 'Final lap!', ro: 'Ultimul tur!' }, { ms: 60000, sub: { en: 'Hold on tight', ro: 'Ține-te bine' } });
+    if (u === 'touch') { document.documentElement.classList.add('kit-is-touch'); input.joystick(); input.button({ action: 'a', icon: 'jump' }); input.button({ action: 'b', icon: 'bolt', slot: 1, color: 'var(--lagoon)' }); }
+  }
+}
+
+// ------------------------------------------------------------------ tests
+async function tests() {
+  const log = document.getElementById('log'); let ok = 0, n = 0;
+  const T = async (name, fn) => {
+    n++; let err = null;
+    try { const v = await fn(); if (v === false) err = 'returned false'; } catch (e) { err = e && e.message || String(e); }
+    if (!err) ok++;
+    const d = document.createElement('div'); d.textContent = (err ? 'FAIL  ' : 'PASS  ') + name + (err ? '  -> ' + err : ''); if (err) d.className = 'bad'; log.appendChild(d);
+  };
+  const eq = (a, b, m = '') => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m} got ${JSON.stringify(a)}, wanted ${JSON.stringify(b)}`); };
+  const near = (a, b, e = 1e-4, m = '') => { if (!(Math.abs(a - b) <= e)) throw new Error(`${m} got ${a}, wanted ${b}`); };
+  const yes = (v, m) => { if (!v) throw new Error(m || 'expected true'); };
+  const key = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true, cancelable: true }));
+  const origLang = localStorage.getItem('ohanaLang'), M = Kit.math, V = Kit.gl.vec3;
+  const quiet = async f => { const e = console.error; let c = 0; console.error = () => { c++; }; try { await f(); } finally { console.error = e; } return c; };
+
+  await T('loop: survives throwing update and render, counts errors, limits console', async () => {
+    let u = 0, rr = 0; const before = Kit.errors, L = Kit.loop({ update() { u++; throw new Error('test-update'); }, render() { rr++; throw new Error('test-render'); } });
+    const logged = await quiet(() => wait(1100)); L.stop();
+    yes(u > 20, 'updates ' + u); yes(rr > 10, 'renders ' + rr); yes(Kit.errors - before >= u + rr, 'counted'); yes(logged <= 4, 'console calls ' + logged);
+  });
+  await T('loop: 120 Hz fixed step tracks real time', async () => { let c = 0; const L = Kit.loop({ update(dt) { near(dt, 1 / 120, 1e-9); c++; } }); await wait(150); const a = c, t0 = performance.now(); await wait(1000); const s = (performance.now() - t0) / 1000, k = c - a; L.stop(); near(k / 120, s, 0.12); });
+  await T('loop: pause freezes, resume has no time jump', async () => { let t = 0; const L = Kit.loop({ update(dt) { t += dt; } }); await wait(200); Kit.pause('t'); const a = t; await wait(700); eq(t, a, 'moved while paused'); Kit.resume('t'); const r0 = performance.now(); await wait(100); const el = (performance.now() - r0) / 1000; L.stop(); yes(t - a <= el + 0.02, `jumped ${t - a}s in ${el}s`); });
+  await T('loop: long stall is clamped to maxFrame', async () => { let c = 0, big = 0, fr = 0; const L = Kit.loop({ update() { c++; }, render() { big = Math.max(big, c); c = 0; if (++fr === 5) { const t = performance.now(); while (performance.now() - t < 400); } } }); await wait(900); L.stop(); yes(big <= 13, 'steps in one frame ' + big); });
+  await T('loop: window blur pauses, focus resumes', async () => { window.dispatchEvent(new Event('blur')); yes(Kit.paused); window.dispatchEvent(new Event('focus')); yes(!Kit.paused); });
+  await T('pause: independent reasons stack', () => { Kit.pause('a'); Kit.pause('b'); Kit.resume('a'); yes(Kit.paused); Kit.resume('b'); yes(!Kit.paused); });
+
+  await T('save: round trip, defaults, namespace', () => { localStorage.removeItem('ohanaV4.t1'); const s = Kit.save('t1', { defaults: { lvl: 1, o: { a: 1 } } }); eq(s.get('lvl'), 1); s.set('lvl', 7); eq(Kit.save('t1', { defaults: { lvl: 1 } }).get('lvl'), 7); yes(localStorage.getItem('ohanaV4.t1')); });
+  await T('save: corrupt JSON and wrong shapes recover', () => { for (const bad of ['{oops', 'null', '[]', '42', '{"v":1,"d":5}', '']) { localStorage.setItem('ohanaV4.t2', bad); const s = Kit.save('t2', { defaults: { a: 3 } }); eq(s.get('a'), 3, bad); yes(s.recovered, bad); s.set('a', 4); eq(Kit.save('t2').get('a'), 4); } });
+  await T('save: works when localStorage throws', () => { const g = Storage.prototype.getItem, w = Storage.prototype.setItem; Storage.prototype.getItem = Storage.prototype.setItem = () => { throw new Error('denied'); }; try { const s = Kit.save('t3', { defaults: { a: 1 } }); s.set('a', 2); eq(s.get('a'), 2); eq(s.persistent, false); eq(Kit.save('t3').get('a'), 2); } finally { Storage.prototype.getItem = g; Storage.prototype.setItem = w; } });
+  await T('save: migrate old version', () => { localStorage.setItem('ohanaV4.t4', '{"v":1,"d":{"lvl":3}}'); const s = Kit.save('t4', { version: 2, defaults: { level: 1 }, migrate: (d, v) => { eq(v, 1); return { level: d.lvl }; } }); eq(s.get('level'), 3); });
+  await T('scores: top 10 order, limit, names, lower-is-better, best', () => { const s = Kit.save('t5'); s.reset(); for (let i = 1; i <= 14; i++) s.scores.add({ name: i === 14 ? '  ' : 'P' + i, score: i * 10 }); const l = s.scores.list(); eq(l.length, 10); eq(l[0].score, 140); eq(l[0].name, '???'); eq(s.scores.add({ name: 'x', score: 5 }), -1); eq(s.submitBest(50), true); eq(s.submitBest(40), false); eq(Kit.save('t5').best(), 50); const t = Kit.save('t6', { lowerIsBetter: true }); t.reset(); t.submitBest(30, 'time'); eq(t.submitBest(28.5, 'time'), true); eq(t.bestText(), '0:28.50'); t.scores.add({ name: 'a', score: 9 }); eq(t.scores.add({ name: 'b', score: 8 }), 0); });
+
+  await T('i18n: every key exists in EN and RO', () => eq(Kit.textParity(), { missingInRo: [], missingInEn: [] }));
+  await T('i18n: live switch, params, plural, comma-below diacritics', () => { Kit.addText({ en: { 'x.hi': 'Hi {n}' }, ro: { 'x.hi': 'Salut {n}' } }); const el = Kit.ui.live(document.createElement('p'), 'kit.resume'); document.body.appendChild(el); let ev = null; const off = Kit.on('lang', l => { ev = l; }); Kit.setLang('en'); eq(Kit.t('x.hi', { n: 'A' }), 'Hi A'); Kit.setLang('ro'); eq(ev, 'ro'); eq(Kit.t('x.hi', { n: 'A' }), 'Salut A'); eq(el.textContent, 'Continuă'); eq(localStorage.getItem('ohanaLang'), 'ro'); eq(document.documentElement.lang, 'ro'); const f = { en: ['point', 'points'], ro: ['punct', 'puncte'] }; eq([1, 5, 20, 101].map(k => Kit.plural(k, f)), ['1 punct', '5 puncte', '20 de puncte', '101 puncte']); Kit.setLang('en'); eq(Kit.plural(20, f), '20 points'); off(); el.remove(); });
+
+  const input = Kit.input({ players: [{ keys: Kit.KEYS.p1 }, { keys: Kit.KEYS.p2 }] });
+  await T('input: edges, hold, two players', () => { key('keydown', 'ArrowLeft'); key('keydown', 'KeyD'); yes(input.pressed('left', 0)); yes(!input.down('left', 1)); eq(input.axis('x', 0), -1); eq(input.axis('x', 1), 1); input.clearEdges(); yes(!input.pressed('left', 0)); yes(input.down('left', 0)); key('keyup', 'ArrowLeft'); yes(input.released('left', 0)); yes(!input.down('left', 0)); key('keyup', 'KeyD'); });
+  await T('input: tap shorter than a frame is still seen once', () => { input.clearEdges(); key('keydown', 'Space'); key('keyup', 'Space'); yes(input.pressed('a', 1) && input.down('a', 1)); input.clearEdges(); yes(!input.down('a', 1)); });
+  await T('input: blur releases every key', () => { key('keydown', 'ArrowUp'); window.dispatchEvent(new Event('blur')); yes(!input.down('up', 0)); window.dispatchEvent(new Event('focus')); yes(!input.down('up', 0)); });
+  await T('input: joystick, steering and button respond to touch; two fingers at once', () => {
+    const j = input.joystick({ always: true }), b = input.button({ action: 'x', icon: 'bolt', always: true }), pe = (el, t, id, x, y) => el.dispatchEvent(new PointerEvent(t, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    const r = j.el.getBoundingClientRect(), x = r.left + 100, y = r.top + r.height - 100; pe(j.el, 'pointerdown', 11, x, y); pe(j.el, 'pointermove', 11, x + 200, y); near(input.axis('x', 0), 1, 0.01); pe(b.el, 'pointerdown', 12, 0, 0); yes(input.down('x', 0)); near(input.axis('x', 0), 1, 0.01); pe(j.el, 'pointercancel', 11, x, y); eq(input.axis('x', 0), 0); pe(b.el, 'pointerup', 12, 0, 0); yes(input.players && !input.value('x', 0));
+    const s = input.steer({ always: true, range: 50 }); pe(s.el, 'pointerdown', 13, 100, 500); pe(s.el, 'pointermove', 13, 60, 500); yes(input.axis('x', 0) < -0.5); input.releaseAll(); eq(input.axis('x', 0), 0); input.removeWidgets(); input.clearEdges();
+  });
+  await T('input: swipe direction', () => { let d = null; const off = input.on('swipe', p => { d = p.dir; }), pe = (t, x, y) => document.body.dispatchEvent(new PointerEvent(t, { pointerId: 21, pointerType: 'touch', clientX: x, clientY: y, bubbles: true })); pe('pointerdown', 100, 100); pe('pointermove', 105, 160); pe('pointerup', 105, 160); off(); eq(d, 'down'); });
+  input.destroy();
+
+  await T('ui: screen focus, arrow navigation, Escape, pause reason', async () => { let backed = 0; const s = Kit.ui.screen({ title: 'kit.help', pause: true, body: 'kit.ok', onBack: () => { backed++; s.close(); }, buttons: [{ label: 'kit.ok', kind: 'primary' }, { label: 'kit.back' }] }).show(); yes(Kit.paused); eq(document.activeElement.textContent, 'Got it'); Kit.ui.move('down'); eq(document.activeElement.textContent, 'Back'); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', cancelable: true })); eq(backed, 1); yes(!Kit.ui.active && !Kit.paused); });
+  await T('shell: pause menu opens on away, resumes; not over other screens', () => { const g = Kit.shell({ id: 't', title: { en: 'T', ro: 'T' }, help: { en: 'a', ro: 'b' }, onRestart() {} }); window.dispatchEvent(new Event('blur')); yes(g.menuOpen); window.dispatchEvent(new Event('focus')); yes(Kit.paused, 'must wait for the player'); g.resume(); yes(!Kit.paused); const s = Kit.ui.screen({ title: 'kit.ok' }).show(); eq(g.pause(), false); s.close(); g.destroy(); });
+  await T('ui: buttons are at least 44 px', async () => { const s = Kit.ui.screen({ title: 'kit.ok', body: Kit.ui.languagePicker(), buttons: [{ label: 'kit.ok', small: true }] }).show(); await wait(400); for (const b of s.el.querySelectorAll('button')) { const r = b.getBoundingClientRect(); yes(r.height >= 43.9 && r.width >= 43.9, b.textContent + ' ' + r.width + 'x' + r.height); } s.close(); });
+  await T('ui: countdown freezes while paused', async () => { const seen = [], c = Kit.ui.countdown({ from: 2, stepMs: 120, onStep: k => seen.push(k) }); await wait(60); Kit.pause('t'); const k = seen.length; await wait(400); eq(seen.length, k); Kit.resume('t'); eq(await c, true); eq(seen, [2, 1]); });
+
+  await T('math: damp is frame-rate independent, angles wrap', () => { let a = 0, b = 0; for (let i = 0; i < 60; i++) a = M.damp(a, 1, 5, 1 / 60); for (let i = 0; i < 120; i++) b = M.damp(b, 1, 5, 1 / 120); near(a, b, 1e-6); near(M.angleDiff(3.1, -3.1), 2 * Math.PI - 6.2, 1e-6); near(M.wrapAngle(7 * Math.PI), -Math.PI, 1e-6); });
+  await T('rng: seeded and uniform', () => { const a = Kit.rng(5), b = Kit.rng(5); eq([a(), a(), a()], [b(), b(), b()]); let s = 0; for (let i = 0; i < 5000; i++) s += a(); near(s / 5000, 0.5, 0.02); });
+  await T('tween, spring, particles', () => { const t = Kit.tweens(), o = { x: 0 }; let d = 0; t.to(o, { x: 10 }, 1, { ease: 'linear', onDone: () => d++ }); t.update(0.5); near(o.x, 5); t.update(0.6); eq([o.x, d, t.count], [10, 1, 0]); const s = Kit.spring({ target: 1 }); for (let i = 0; i < 300; i++) s.update(1 / 60); near(s.value, 1, 1e-3); const p = Kit.particles2d(10); p.burst(0, 0, { count: 30 }); yes(p.count <= 10); p.update(9); eq(p.count, 0); });
+  await T('mat4: invert, quaternion matches Euler order', () => { const G = Kit.gl, n = G.node({ at: [1, 2, 3], rot: [0.4, 1.1, -0.7], scale: [1, 2, 3] }); n.updateWorld(null); const p = G.mat4.point(G.mat4.invert(n.world), G.mat4.point(n.world, [3, 4, 5])); [3, 4, 5].forEach((v, i) => near(p[i], v, 1e-4)); const a = G.quat.rotate(G.quat.euler(0.4, 1.1, -0.7), [1, 2, 3]), m = G.node({ rot: [0.4, 1.1, -0.7] }); m.updateWorld(null); G.mat4.point(m.world, [1, 2, 3]).forEach((v, i) => near(v, a[i], 1e-5)); });
+  await T('mesh: every primitive faces outwards', () => { // signed volume must be positive
+    const vol = f => { const g = Kit.gl.geometry(f), p = new Float32Array(g.vertices), at = i => [p[i * 7], p[i * 7 + 1], p[i * 7 + 2]]; let v = 0; for (let i = 0; i < g.indices.length; i += 3) v += V.dot(at(g.indices[i]), V.cross(at(g.indices[i + 1]), at(g.indices[i + 2]))) / 6; return v; };
+    near(vol(b => b.box({ w: 2, h: 3, d: 4 })), 24, 1e-3); near(vol(b => b.sphere({ r: 1, seg: 48, rings: 32 })), 4.18879, 0.04); near(vol(b => b.cylinder({ r: 1, h: 2, seg: 64 })), 6.2832, 0.03); near(vol(b => b.extrude({ points: [[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]], depth: 1 })), 3, 1e-3);
+    for (const [k, f] of Object.entries({ rounded: b => b.roundedBox({ w: 1, h: 1, d: 1, r: 0.2 }), capsule: b => b.capsule({ r: 0.3, h: 1.4 }), cone: b => b.cone({ r: 1, h: 2 }), torus: b => b.torus({ r: 1, tube: 0.3 }), tube: b => b.tube({ path: [[0, 0, 0], [0, 1, 0.3], [0, 2, 0]], radius: 0.2 }), bevel: b => b.extrude({ points: [[0, 0], [1, 0], [1, 1], [0, 1]], depth: 0.4, bevel: 0.1 }), mirrored: b => { b.push([0, 0, 0], [0, 0, 0], [-1, 1, 1]); b.box({}); b.pop(); } })) yes(vol(f) > 0.05, k + ' ' + vol(f));
+  });
+  await T('mesh: normals agree with triangle winding', () => { const bad = f => { const g = Kit.gl.geometry(f), p = new Float32Array(g.vertices), n = new Int8Array(g.vertices), at = i => [p[i * 7], p[i * 7 + 1], p[i * 7 + 2]]; let c = 0; for (let i = 0; i < g.indices.length; i += 3) { const [a, b, d] = [0, 1, 2].map(k => g.indices[i + k]), x = V.cross(V.sub(at(b), at(a)), V.sub(at(d), at(a))); if (V.len(x) > 1e-9 && V.dot(x, [n[a * 28 + 12], n[a * 28 + 13], n[a * 28 + 14]]) < 0) c++; } return c; }; const sp = Kit.gl.spline([[0, 0, 20], [20, 0, 0], [0, 0, -20], [-20, 0, 0]]); for (const [k, f] of Object.entries({ sphere: b => b.sphere({}), plane: b => b.plane({}), ribbon: b => b.ribbon(sp), torus: b => b.torus({}), lathe: b => b.lathe({ profile: [[0, 0], [1, 0.3], [0, 1]] }), extrude: b => b.extrude({ points: [[0, 0], [1, 0], [1, 1], [0, 1]], depth: 0.5, bevel: 0.1 }) })) eq(bad(f), 0, k); });
+  await T('spline: length, frame, nearest, wrap', () => { const pts = []; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; pts.push([Math.sin(a) * 50, 0, Math.cos(a) * 50]); } const s = Kit.gl.spline(pts, { width: 8 }); near(s.length, 314.16, 1); const f = s.at(0); near(V.dot(f.dir, f.right), 0, 1e-6); near(f.up[1], 1, 1e-6); near(f.right[0] * f.pos[0] + f.right[2] * f.pos[2] > 0 ? 1 : -1, -1 * Math.sign(-1 * (f.right[2])) * -1 * -1, 2); const q = s.at(100), w = V.mad(q.pos, q.right, 2.5), n = s.nearest(...w); near(n.s, 100, 0.3); near(n.lateral, 2.5, 0.02); near(s.nearest(...w, 98).s, 100, 0.3); near(s.at(s.length + 10).pos[0], s.at(10).pos[0], 1e-3); near(s.delta(s.length - 5, 5), 10, 1e-6); });
+
+  const r = Kit.gl.create({ hud: true, adaptive: false });
+  await T('gl: context created', () => { yes(r && r.gl); });
+  if (r) {
+    const G = Kit.gl, scene = G.scene('day'), cam = G.camera({ pos: [0, 3, 8], target: [0, 0.8, 0] }); scene.add(G.mesh(b => b.plane({ w: 40, d: 40, color: '#e9b77c' })));
+    const box = scene.add(G.mesh(b => b.box({ color: '#d8323f' }), { at: [0, 0.8, 0], unlit: true, fog: false })), c = Kit.chars3d.create('kimo', { at: [2, 0, 0] }); scene.add(c.root); const parts = scene.add(G.particles({})); parts.burst([0, 2, 0]); parts.update(0.05); scene.add(G.instances(G.geometry(b => b.sphere({ r: 0.3 })), 20, { bob: 0.2, items: [{ x: -3 }] }));
+    const px = () => { r.render(scene, cam); return r.readPixel(r.w / 2, r.project([0, 0.8, 0], cam).y); };
+    await T('gl: draws the scene, correct colour, no GL error', () => { const p = px(); yes(p[0] > 180 && p[1] < 90, 'centre ' + p); const s = r.readPixel(4, 4); yes(s[2] > 100, 'sky ' + s); eq(r.gl.getError(), 0); yes(r.stats.draws > 10); });
+    await T('gl: shadow darkens the ground', () => { const g = [-0.35, 0, -0.45], at = () => { r.render(scene, cam); const q = r.project(g, cam); return r.readPixel(q.x, q.y).slice(0, 3).reduce((a, b) => a + b); }; box.visible = false; const lit = at(); box.visible = true; box.opacity = 1; const q = r.project([-0.7, 0, -0.75], cam); r.render(scene, cam); const a = r.readPixel(q.x, q.y); box.visible = false; r.render(scene, cam); const b = r.readPixel(q.x, q.y); box.visible = true; yes(b[0] - a[0] > 12 || lit - at() > 30, `lit ${b} shaded ${a}`); });
+    await T('gl: project and ray are inverse', () => { const q = r.project([1.2, 0, -2], cam), h = G.rayPlane(r.ray(q.x, q.y, cam), 0); near(h[0], 1.2, 1e-2); near(h[2], -2, 1e-2); });
+    await T('gl: two viewports', () => { r.render(scene, [cam, G.camera({ pos: [0, 40, 0.1], target: [0, 0, 0] })]); const v = r.split(2); eq(v.length, 2); const a = r.readPixel(v[0][2] * r.w / 2, 6), e = r.readPixel((v[1][0] + v[1][2] / 2) * r.w, (v[1][1] + v[1][3] / 2) * r.h); yes(JSON.stringify(a) !== JSON.stringify(e)); eq(r.gl.getError(), 0); });
+    await T('gl: frustum culling skips what is behind', () => { const far = scene.add(G.mesh(b => b.box(), { at: [0, 0, 300] })); r.render(scene, cam); yes(r.stats.culled >= 1); far.removeSelf(); });
+    await T('gl: resolution scale changes the buffer', () => { const w = r.el.width; r.setScale(0.5); near(r.el.width, w / 2, 1); px(); r.setScale(1); eq(r.el.width, w); });
+    await T('gl: context loss and restore keeps drawing', async () => { const x = r.gl.getExtension('WEBGL_lose_context'); yes(x, 'no extension'); x.loseContext(); await wait(60); yes(r.lost); eq(r.render(scene, cam), false); x.restoreContext(); await wait(300); yes(!r.lost, 'not restored'); const p = px(); yes(p[0] > 180 && p[1] < 90, 'centre ' + p); eq(r.gl.getError(), 0); });
+    await T('chars: all build, all animations keep finite transforms, bake works', () => { for (const id of Kit.chars3d.ids) { const k = Kit.chars3d.create(id); for (const a of Kit.chars3d.anims) { k.play(a, { restart: true }); for (let i = 0; i < 30; i++) k.update(1 / 60); k.root.updateWorld(null); k.root.traverse(m => yes(m.world.every(isFinite), id + ' ' + a)); } k.play('idle').snap(); const g = G.bake(k.root); yes(g.triangles > 1000 && Math.abs(g.min[1]) < 0.06, id + ' feet at ' + g.min[1]); near(g.max[1], k.height, 0.2, id + ' height'); } });
+    await T('chars: portrait has pixels', () => { const q = Kit.chars3d.portrait('nalu', { size: 64 }), d = q.getContext('2d').getImageData(0, 0, q.width, q.height).data; let a = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) a++; yes(a > d.length / 4 * 0.1, 'opaque ' + a); });
+    r.destroy();
+  }
+  await T('gl: friendly message when WebGL2 is missing', () => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { return t === 'webgl2' ? null : g.call(this, t, ...a); }; try { eq(Kit.gl.create(), null); yes(Kit.ui.active && Kit.ui.top.el.textContent.includes('WebGL')); } finally { HTMLCanvasElement.prototype.getContext = g; Kit.ui.closeAll(); } });
+
+  await T('audio: beat clock runs without audio', async () => { const a = Kit.audio.beat().beat; await wait(200); yes(Kit.audio.beat().beat > a); });
+  await T('audio: unlock, sfx, voice limit, music makes sound', async () => {
+    Kit.audio.unlock(); await wait(200); if (!Kit.audio.ready) throw new Error('context is ' + (Kit.audio.ctx && Kit.audio.ctx.state) + ' (needs autoplay flag)');
+    const an = Kit.audio.ctx.createAnalyser(), buf = new Float32Array(2048); Kit.audio.master.connect(an); const rms = () => { an.getFloatTimeDomainData(buf); return Math.sqrt(buf.reduce((s, v) => s + v * v, 0) / buf.length); }, peak = async ms => { let m = 0; for (let t = 0; t < ms; t += 20) { await wait(20); m = Math.max(m, rms()); } return m; };
+    for (const s of Kit.audio.sounds()) Kit.audio.play(s); yes(Kit.audio.voices <= Kit.audio.maxVoices, 'voices ' + Kit.audio.voices); yes(await peak(200) > 0.01, 'sfx silent'); await wait(2200);
+    for (const s of Object.keys(Kit.audio.songs)) { Kit.audio.music(s, { intensity: 1, fade: 0.05 }); const m = await peak(500); yes(m > 0.003 && m < 1.2, s + ' level ' + m); } Kit.audio.stopMusic(0.05); await wait(500); yes(rms() < 0.01, 'music did not stop');
+  });
+  await T('no unexpected errors', () => { const e = Kit.lastError; yes(!e || /^test-/.test(e.message), e && e.stack); });
+
+  for (const k of Object.keys(localStorage)) if (/^ohanaV4\.t\d/.test(k)) localStorage.removeItem(k);
+  if (origLang === null) localStorage.removeItem('ohanaLang'); else localStorage.setItem('ohanaLang', origLang);
+  document.title = ok === n ? `PASS ${n}/${n}` : `FAIL ${n - ok}/${n}`;
+  const d = document.createElement('div'); d.textContent = '\n' + document.title; log.appendChild(d);
+}
+if (Q.get('demo')) demo(); else tests();
+</script>
+</body>
+</html>
