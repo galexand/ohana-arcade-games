@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Super Cooking • Engine Tests</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; }
+    #summary { font-size: 20px; font-weight: 800; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px; }
+    .ok { background: #14532d; color: #bbf7d0; }
+    .bad { background: #7f1d1d; color: #fecaca; }
+    li { margin: 6px 0; font-family: monospace; font-size: 14px; }
+    .pass { color: #4ade80; }
+    .fail { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h1>Super Cooking • Automated Engine Tests</h1>
+  <div id="summary">Running...</div>
+  <ul id="results"></ul>
+
+  <script type="module">
+    import { DICT } from './js/i18n.js';
+    import { INGREDIENT_MAP } from './js/data/ingredients.js';
+    import { RECIPES, createRushOrder } from './js/data/recipes.js';
+    import { applyMixDelta, createStation, stepStation, triggerChop, triggerFlip, triggerGarnish } from './js/engine/stations.js';
+    import { beginStep, createSession, handleStationTap, pickIngredient, stepWorld } from './js/engine/world.js';
+    import { STARS_PREFIX, UNLOCKED_KEY, getStars, getUnlocked, setStars, setUnlocked } from './js/storage.js';
+
+    const results = [];
+    function assert(c, m) { if (!c) throw new Error(m); }
+    function test(name, fn) {
+      try { fn(); results.push({ name, ok: true }); }
+      catch (e) { results.push({ name, ok: false, error: e.message }); }
+    }
+
+    test('1. All 8 recipes use valid ingredients & stations', () => {
+      assert(RECIPES.length === 8, `Expected 8 recipes, got ${RECIPES.length}`);
+      const validActs = new Set(['chop', 'mix', 'boil', 'fry', 'garnish']);
+      for (const r of RECIPES) {
+        for (const s of r.steps) {
+          if (s.type === 'ing') assert(s.item in INGREDIENT_MAP, `Invalid ing ${s.item}`);
+          else assert(validActs.has(s.kind), `Invalid station ${s.kind}`);
+        }
+      }
+    });
+
+    test('2. Ingredient wrong picks lower precision down to floor 40', () => {
+      const s = createSession({ recipeIdx: 0 });
+      beginStep(s);
+      pickIngredient(s, 'onion');
+      pickIngredient(s, 'butter');
+      const ok = pickIngredient(s, s.target);
+      assert(ok.ok && ok.precision === 60, `Expected precision 60, got ${ok.precision}`);
+    });
+
+    test('3. Chop station hits 4 targets to complete', () => {
+      const a = createStation('chop');
+      for (let i = 0; i < 4; i++) {
+        a.cursor = a.targets[i];
+        const res = triggerChop(a);
+        assert(res.hit, `Expected hit on cut ${i}`);
+      }
+      assert(a.resolved && a.scores.length === 4, 'Chop should complete with 4 scores');
+    });
+
+    test('4. Mix station accumulates circular swirl delta', () => {
+      const a = createStation('mix');
+      for (let i = 0; i < 40 && !a.resolved; i++) applyMixDelta(a, 0.25);
+      assert(a.resolved, 'Mix should complete after swirling');
+    });
+
+    test('5. Boil thermal simulation heats, cools & widens on boil-over', () => {
+      const a = createStation('boil', () => 0.5);
+      const t0 = a.temp;
+      stepStation(a, { holdAction: true }, 0.3);
+      assert(a.temp > t0, 'Temp must rise while burner held');
+      const t1 = a.temp;
+      stepStation(a, { holdAction: false }, 0.3);
+      assert(a.temp < t1, 'Temp must drop when burner released');
+      a.temp = 0.96;
+      const beforeW = a.zoneMax - a.zoneMin;
+      stepStation(a, { holdAction: true }, 0.2);
+      assert(a.boilOvers === 1 && (a.zoneMax - a.zoneMin) > beforeW, 'Boil-over must widen simmer zone');
+    });
+
+    test('6. Boil simmer completes inside green zone', () => {
+      const a = createStation('boil', () => 0.5);
+      const mid = (a.zoneMin + a.zoneMax) * 0.5;
+      for (let i = 0; i < 200 && !a.resolved; i++) {
+        stepStation(a, { holdAction: a.temp < mid }, 1 / 60);
+      }
+      assert(a.resolved, 'Boil should complete when held in green zone');
+    });
+
+    test('7. Fry flip scores golden zone & finishes after 2 sides', () => {
+      const a = createStation('fry');
+      a.heat = 0.63;
+      const r1 = triggerFlip(a);
+      assert(r1.good && !r1.done, 'Side 1 good flip');
+      a.heat = 0.63;
+      const r2 = triggerFlip(a);
+      assert(r2.good && r2.done && r2.precision >= 90, `Expected high precision, got ${r2.precision}`);
+    });
+
+    test('8. Fry burn slows thermal rate gently on retry', () => {
+      const a = createStation('fry');
+      const r0 = a.rate;
+      a.heat = 0.92;
+      const res = triggerFlip(a);
+      assert(res.burnt && a.rate < r0, 'Burn should slow down heat rate');
+    });
+
+    test('9. Garnish center drop gives 100 precision', () => {
+      const a = createStation('garnish');
+      a.pos = 0.5;
+      const res = triggerGarnish(a);
+      assert(res.done && res.precision === 100, 'Exact center garnish should score 100');
+    });
+
+    test('10. Kitchen Rush extends clock +14s per served order', () => {
+      const s = createSession({ mode: 'rush' });
+      const r0 = s.rushTimeLeft;
+      s.recipe = createRushOrder(0, () => 0.2);
+      s.step = s.recipe.steps.length; // force finish next step
+      beginStep(s);
+      assert(s.dishesServed === 1 && s.rushTimeLeft >= r0 + 13.9, 'Rush should add +14s on dish serve');
+    });
+
+    test('11. Legacy localStorage keys superCookingUnlocked & Stars preserved', () => {
+      const prevU = localStorage.getItem(UNLOCKED_KEY);
+      const prevS = localStorage.getItem(`${STARS_PREFIX}0`);
+      try {
+        localStorage.removeItem(UNLOCKED_KEY);
+        localStorage.removeItem(`${STARS_PREFIX}0`);
+        setUnlocked(3);
+        setStars(0, 3);
+        setStars(0, 1); // must remain monotonic max 3!
+        assert(getUnlocked() === 3, 'Unlocked must be 3');
+        assert(getStars(0) === 3, 'Stars must stay at max 3');
+      } finally {
+        if (prevU === null) localStorage.removeItem(UNLOCKED_KEY); else localStorage.setItem(UNLOCKED_KEY, prevU);
+        if (prevS === null) localStorage.removeItem(`${STARS_PREFIX}0`); else localStorage.setItem(`${STARS_PREFIX}0`, prevS);
+      }
+    });
+
+    test('12. Bilingual EN/RO i18n key parity', () => {
+      const en = Object.keys(DICT.en);
+      const ro = Object.keys(DICT.ro);
+      const missRo = en.filter((k) => !(k in DICT.ro));
+      const missEn = ro.filter((k) => !(k in DICT.en));
+      assert(missRo.length === 0, `Missing RO: ${missRo.join(',')}`);
+      assert(missEn.length === 0, `Missing EN: ${missEn.join(',')}`);
+    });
+
+    const ul = document.getElementById('results');
+    let passed = 0;
+    for (const r of results) {
+      const li = document.createElement('li');
+      if (r.ok) { passed++; li.className = 'pass'; li.textContent = `PASS  ${r.name}`; }
+      else { li.className = 'fail'; li.textContent = `FAIL  ${r.name} -> ${r.error}`; }
+      ul.appendChild(li);
+    }
+    const failed = results.length - passed;
+    const sum = document.getElementById('summary');
+    sum.className = failed === 0 ? 'ok' : 'bad';
+    sum.textContent = failed === 0
+      ? `ALL ${passed}/${results.length} TESTS PASSED`
+      : `${failed} FAILED (${passed}/${results.length} passed)`;
+  </script>
+</body>
+</html>
