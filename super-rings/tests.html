@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Super Rings — Automated Tests</title>
+<style>
+  body { background: #070a1c; color: #f8fafc; font-family: ui-monospace, monospace; padding: 20px; }
+  h1 { color: #facc15; margin-bottom: 10px; }
+  #summary { font-size: 18px; font-weight: 900; padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; }
+  .pass { color: #4ade80; }
+  .fail { color: #fb7185; font-weight: bold; }
+  li { margin: 5px 0; }
+</style>
+</head>
+<body>
+<h1>Super Rings — Automated Test Suite</h1>
+<div id="summary">Running...</div>
+<ul id="results"></ul>
+
+<script type="module">
+import { buildLevel, BALL_R, JUMP_VY, MAX_SPEED, guaranteedSingleJumpReach } from './js/engine/levels.js';
+import { clipPlatformNear } from './js/engine/camera.js';
+import { SuperRingsWorld, DOUBLE_JUMP_VY, BOUNCE_VY, SPEED_PAD_BOOST } from './js/engine/physics.js';
+import { SKINS } from './js/data/skins.js';
+import { TEXT } from './js/i18n.js';
+import { recordLevelWin, getUnlocked, getStars, getUnlockedSkins, setEquippedSkin, getEquippedSkin } from './js/storage.js';
+
+const resultsEl = document.getElementById('results');
+const summaryEl = document.getElementById('summary');
+let passed = 0;
+let failed = 0;
+
+function test(name, fn) {
+  const li = document.createElement('li');
+  try {
+    fn();
+    passed++;
+    li.className = 'pass';
+    li.textContent = `PASS: ${name}`;
+  } catch (err) {
+    failed++;
+    li.className = 'fail';
+    li.textContent = `FAIL: ${name} -> ${err.message}`;
+  }
+  resultsEl.appendChild(li);
+}
+
+function assert(cond, msg) {
+  if (!cond) throw new Error(msg || 'Assertion failed');
+}
+
+// 1. All 20 levels build cleanly
+test('1. All 20 levels generate valid platforms, rings, checkpoints & goals', () => {
+  for (let n = 1; n <= 20; n++) {
+    const lvl = buildLevel(n);
+    assert(lvl.platforms.length >= 10, `L${n} too few platforms`);
+    assert(lvl.rings.length >= 4, `L${n} too few rings`);
+    assert(lvl.checkpoints.length >= 1, `L${n} missing checkpoint`);
+    assert(lvl.goal && Number.isFinite(lvl.goal.z), `L${n} invalid goal`);
+  }
+});
+
+// 2. Ballistic clearability across all 20 levels
+test('2. Every gap in all 20 levels is ballistically clearable', () => {
+  for (let n = 1; n <= 20; n++) {
+    const lvl = buildLevel(n);
+    for (let i = 0; i < lvl.platforms.length - 1; i++) {
+      const a = lvl.platforms[i];
+      const b = lvl.platforms[i + 1];
+      const gap = (b.z - b.hz) - (a.z + a.hz);
+      const dh = b.h - a.h;
+      const vy = a.kind === 'launch' && a.launch ? a.launch.vy : (a.kind === 'bounce' ? 25.5 : JUMP_VY);
+      const spd = a.kind === 'launch' && a.launch ? MAX_SPEED + a.launch.vzBoost * 0.65 : (a.kind === 'speed' ? MAX_SPEED + 2.8 : MAX_SPEED);
+      const reach = guaranteedSingleJumpReach(dh, vy, spd) + 30; // + foot tolerance
+      assert(gap <= reach, `L${n} gap ${i}->${i + 1} (${gap.toFixed(1)}) exceeds reach (${reach.toFixed(1)})`);
+    }
+  }
+});
+
+// 3. Near-plane platform clipper safety
+test('3. clipPlatformNear safely clips slabs crossing camera near plane', () => {
+  const cam = { x: 0, y: 150, z: 0 };
+  const p = { x: 0, z: 40, hx: 80, hz: 100, h: 0, slopeZ: 0.2, slopeX: 0 };
+  const c = clipPlatformNear(p, cam);
+  assert(c && c.nearZ >= 28 && c.farZ === 140, 'Failed to clip near edge');
+  const behind = { x: 0, z: -200, hx: 80, hz: 50, h: 0, slopeZ: 0, slopeX: 0 };
+  assert(clipPlatformNear(behind, cam) === null, 'Slab fully behind camera must cull');
+});
+
+// 4. Moving platform carries ball
+test('4. Moving platform carries grounded player along with it', () => {
+  const w = new SuperRingsWorld(1);
+  const mp = w.level.platforms[0];
+  mp.moving = { axis: 'x', amp: 60, spd: 0.1, phase: 0, baseX: 0, baseZ: 0 };
+  w.player.groundPlatform = mp;
+  const x0 = w.player.x;
+  for (let i = 0; i < 12; i++) w.step({});
+  assert(Math.abs(w.player.x - x0) > 5, 'Player should ride moving platform');
+});
+
+// 5. Coyote time & Mid-Air Double Jump
+test('5. Coyote jump works right after leaving ledge; Double Jump works once in air', () => {
+  const w = new SuperRingsWorld(1);
+  w.player.grounded = false;
+  w.player.framesSinceGrounded = 5;
+  w.step({ jumpPressed: true });
+  assert(w.player.vy > 10 && w.player.doubleJumpReady, 'Coyote jump should trigger keeping doubleJumpReady');
+  w.step({ jumpPressed: true });
+  assert(Math.abs(w.player.vy - DOUBLE_JUMP_VY) < 1.2 && !w.player.doubleJumpReady, 'Double jump should trigger once');
+});
+
+// 6. Swept landing prevents teleporting up from underneath
+test('6. Falling underneath a platform does not teleport ball onto top surface', () => {
+  const w = new SuperRingsWorld(1);
+  const p = w.level.platforms[0];
+  w.player.grounded = false;
+  w.player.groundPlatform = null;
+  w.player.x = p.x;
+  w.player.z = p.z;
+  w.player.y = p.h - 45;
+  w.player.vy = -5;
+  w.step({});
+  assert(!w.player.grounded && w.player.y < p.h - 40, 'Ball underneath must keep falling');
+});
+
+// 7. Downhill ramp accelerates ball
+test('7. Downhill ramp accelerates ball forward', () => {
+  const w = new SuperRingsWorld(1);
+  const p = w.level.platforms[0];
+  p.slopeZ = -0.35;
+  w.player.groundPlatform = p;
+  for (let i = 0; i < 10; i++) w.step({});
+  assert(w.player.boostVz > 0.5, `Expected downhill boost, got ${w.player.boostVz}`);
+});
+
+// 8. Launch, Bounce & Speed pads
+test('8. Launch, Bounce & Speed pads apply expected impulses', () => {
+  const w = new SuperRingsWorld(1);
+  const p = w.level.platforms[0];
+  p.kind = 'launch';
+  p.launch = { vy: 28, vzBoost: 6 };
+  w.step({});
+  assert(w.player.vy > 24 && w.player.boostVz >= 5, 'Launch pad failed');
+
+  w.loadLevel(1);
+  w.level.platforms[0].kind = 'bounce';
+  w.step({});
+  assert(w.player.vy > BOUNCE_VY - 2, 'Bounce pad failed');
+
+  w.loadLevel(1);
+  w.level.platforms[0].kind = 'speed';
+  w.step({});
+  assert(w.player.boostVz >= SPEED_PAD_BOOST - 0.5, 'Speed pad failed');
+});
+
+// 9. Crumbling crystal tile shakes, disappears, and regenerates
+test('9. Crumbling platform shakes, falls away, and regenerates', () => {
+  const w = new SuperRingsWorld(1);
+  const p = w.level.platforms[0];
+  p.kind = 'crumble';
+  p.crumble = { state: 'solid', timer: 0, dropY: 0 };
+  w.step({});
+  assert(p.crumble.state === 'shaking', 'Standing on crumble should trigger shaking');
+  for (let i = 0; i < 46; i++) w.step({});
+  assert(p.crumble.state === 'gone', `Shaking crumble should become gone, got ${p.crumble.state}`);
+  // Move player onto platform 1 so they don't fall & trigger respawn reset while testing regen timer
+  const safePlat = w.level.platforms[1];
+  w.player.x = safePlat.x;
+  w.player.z = safePlat.z;
+  w.player.y = safePlat.h + BALL_R;
+  w.player.vy = 0;
+  w.player.grounded = true;
+  w.player.groundPlatform = safePlat;
+  for (let i = 0; i < 200; i++) w.step({});
+  assert(p.crumble.state === 'solid', `Gone crumble should regenerate, got ${p.crumble.state}`);
+});
+
+// 10. True Raycast Drop-Shadow accuracy
+test('10. findShadowSurface detects platform below and returns null over void', () => {
+  const w = new SuperRingsWorld(1);
+  assert(w.findShadowSurface(0, 120, 0) === 0, 'Should detect start pad top at y=0');
+  assert(w.findShadowSurface(900, 120, 0) === null, 'Should return null over open void');
+});
+
+// 11. Ring combo & Gold Ring 3x score
+test('11. Ring combos multiply score and Gold Rings grant 3x points', () => {
+  const w = new SuperRingsWorld(1);
+  w.level.rings = [
+    { x: 0, y: BALL_R, z: 0, r: 46, gold: false, passed: false },
+    { x: 0, y: BALL_R, z: 0, r: 46, gold: true, passed: false },
+  ];
+  w.step({});
+  assert(w.ringCombo === 2, `Expected combo 2, got ${w.ringCombo}`);
+  assert(w.score === 100 * 1 + 300 * 2, `Expected score 700, got ${w.score}`);
+});
+
+// 12. Checkpoint respawn refills hearts cleanly
+test('12. Falling out of bounds respawns at checkpoint and refills hearts from 0->3', () => {
+  const w = new SuperRingsWorld(1);
+  w.player.hearts = 1;
+  w.player.y = w.level.deathY - 50;
+  w.step({});
+  assert(w.player.hearts === 3, 'Hearts should refill to 3');
+  assert(w.player.y === BALL_R && w.ringCombo === 0, 'Should respawn at start checkpoint and reset combo');
+});
+
+// 13. Goal completion, stars & localStorage backwards compatibility
+test('13. Completing goal awards stars & persists unlocked levels/skins', () => {
+  const prevU = localStorage.getItem('superRingsUnlocked');
+  const prevS1 = localStorage.getItem('superRingsStars1');
+  const prevSK = localStorage.getItem('superRingsSkin');
+  const prevSKL = localStorage.getItem('superRingsSkinsUnlocked');
+  try {
+    const w = new SuperRingsWorld(1);
+    w.level.rings.forEach((r) => { r.passed = true; });
+    w.ringsPassed = w.level.ringCount;
+    w.player.x = w.level.goal.x;
+    w.player.z = w.level.goal.z;
+    w.player.y = w.level.goal.h + BALL_R;
+    w.player.grounded = true;
+    w.step({});
+    assert(w.status === 'complete' && w.starsEarned === 3, `Expected 3-star complete, got ${w.status}/${w.starsEarned}`);
+    recordLevelWin(1, 3, 14.2, SKINS);
+    assert(getUnlocked() >= 2 && getStars(1) === 3, 'Unlock/stars should persist');
+    assert(getUnlockedSkins().includes('beach'), 'Beating L1 unlocks Beach skin at L2');
+    setEquippedSkin('beach');
+    assert(getEquippedSkin() === 'beach', 'Equipped skin should persist');
+  } finally {
+    if (prevU === null) localStorage.removeItem('superRingsUnlocked'); else localStorage.setItem('superRingsUnlocked', prevU);
+    if (prevS1 === null) localStorage.removeItem('superRingsStars1'); else localStorage.setItem('superRingsStars1', prevS1);
+    if (prevSK === null) localStorage.removeItem('superRingsSkin'); else localStorage.setItem('superRingsSkin', prevSK);
+    if (prevSKL === null) localStorage.removeItem('superRingsSkinsUnlocked'); else localStorage.setItem('superRingsSkinsUnlocked', prevSKL);
+  }
+});
+
+// 14. Full EN/RO translation key parity
+test('14. Full EN/RO translation key parity', () => {
+  const enKeys = Object.keys(TEXT.en).sort();
+  const roKeys = Object.keys(TEXT.ro).sort();
+  assert(enKeys.length === roKeys.length, `Mismatch EN=${enKeys.length}, RO=${roKeys.length}`);
+  enKeys.forEach((k) => {
+    assert(k in TEXT.ro && TEXT.ro[k].length > 0, `Missing/empty RO key: ${k}`);
+  });
+});
+
+summaryEl.textContent = `DONE: ${passed} PASSED, ${failed} FAILED (total ${passed + failed})`;
+summaryEl.style.background = failed === 0 ? 'rgba(34,197,94,0.22)' : 'rgba(244,63,94,0.25)';
+summaryEl.style.color = failed === 0 ? '#86efac' : '#fda4af';
+</script>
+</body>
+</html>

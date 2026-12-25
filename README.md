@@ -22,7 +22,7 @@ drop a new `.html` file in the folder and add one entry to the `GAMES` array in 
 | **Super Batter** | `v1/super-batter.html` | Timing-based batting game: play Experiment 608, swing at the right moment to smash back balls from a pitching machine, across 12 levels |
 | **Super Cooking** | `v1/super-cooking.html` | Cook with Capy: mix, boil and fry 6 recipes for the Ohana, one step at a time |
 | **Super Jumper** | `super-jumper/index.html` | Ground-up modular 12-world platform adventure: play Stitch, Lilo, or 2P Co-Op across 12 parallax biomes with 6 Ohana friend powers, Plasma Pistol, Rideable Galactic Spacecraft, 3 Act Bosses & Golden Medal Ceremony |
-| **Super Rings** | `v1/super-rings.html` | 20-level behind-the-ball 3D platformer: roll and jump a ball across floating platforms, through rings and over checkpoints, unlock ball skins |
+| **Super Rings** | `super-rings/index.html` | Ground-up modular 3D behind-the-ball platformer: swept landing physics, Double-Jump, Launch/Bounce/Speed/Crumble pads, raycast drop shadow, Golden Ring combos, 20 validated levels & 8 skins |
 | **Super Roll** | `v1/super-roll.html` | 20-level rolling-ball platformer: steer Stitch-the-ball with your finger, jump through the rings, reach the goal |
 | **Shopping with Coco** | `v1/shopping-with-coco.html` | Isometric 2.5D supermarket shopping adventure (Lidl & Kaufland quest): push your cart down aisles of 3D shelves, grab products into the cart, scan items at the checkout across 10 progressive levels |
 | **Shopping with Coco 3D** | `shopping-with-coco-3d/index.html` | Ground-up modular behind-the-cart 3D hypermarket quest: play Bunicul, Coco, or Stitch across 10 branching Lidl & Kaufland levels with Golden Promo deals, streaks, barcode laser checkout & 3-star progress |
@@ -211,46 +211,14 @@ Progress is saved in `localStorage`: `superCookingUnlocked` (how many recipes ar
 
 # 🎯 Super Rings
 
-A **behind-the-ball** pseudo-3D **3D platformer** across **20 levels** — the camera sits behind and
-above your ball as you roll and jump it across floating platforms, hop through airborne rings, and
-roll over turquoise checkpoint squares. There's no auto-scroll: the ball only moves when you do.
+A ground-up modular **behind-the-ball 3D platformer** across **20 ballistically validated levels**
+with native ES modules, swept vertical landing physics, near-plane clipped 3D slabs, WebAudio synth
+SFX, and full bilingual (EN/RO) UI.
 
-### Controls
-
-- **Touch (primary)**: drag your finger — **left/right** rolls the ball sideways, **up/down**
-  drives it forward/back in depth (drag up = forward, into the screen). A big **⬆ jump button**
-  (bottom-right) makes the ball hop.
-- **Keyboard**: ← → / `A` `D` to move sideways, ↑ / `W` forward and ↓ / `S` back, `Space` to jump.
-- The ball rolls with momentum and eases toward your input; jumping has coyote-time and a jump
-  buffer so timing is forgiving for younger players.
-
-### The core loop
-
-- **Platforms** float in space with **gaps** between them — roll and jump across. Miss a jump and
-  fall into a gap: you lose one of **3 hearts** and respawn at the **last checkpoint** (turquoise
-  square) you rolled over; hearts refill if they hit zero, so it's never a hard game over.
-- **Rings** float in the air, often bridging a gap — jump **through** one for a sparkle burst, a
-  chime, and it lights up green. Rings are a bonus/skill target, not fatal to miss.
-- **Checkpoints** are flat turquoise squares sitting on platform tops; rolling over one (while
-  grounded) lights it up and becomes the new respawn point.
-- Reach the big glowing **goal portal** at the end of the platform path to clear the level.
-- From level 8, some platforms **move** back and forth; gaps widen, platforms shrink, and heights
-  vary more as levels progress, while the backdrop rotates through four themes — space, sky, neon
-  and sunset — staying beatable throughout.
-
-### Level select, progression & ball skins
-
-20 levels unlock **one at a time** as you clear them, shown on a level-select grid (🔒 for locked
-levels, up to 3 stars per cleared level based on how many rings you kept clean). A **skin picker**
-(reachable from the level-select screen) offers **8 ball skins** — Classic, Beach Ball, Soccer,
-Watermelon, Planet, Galaxy, Gold and a Stitch-face ball — all drawn in code and unlocked as you
-progress through the levels; locked skins show 🔒 with the level needed to unlock them. Your
-chosen skin is used for the ball in every level. Finish level 20 for a confetti **Champion**
-screen.
-
-Progress is saved in `localStorage`: `superRingsUnlocked` (how many levels are open),
-`superRingsStars{n}` (best stars per level), `superRingsSkin` (the equipped skin) and
-`superRingsSkinsUnlocked` (the set of unlocked skins).
+- **Upgraded 3D Physics Engine**: Swept landing checks (zero underside teleporting), downhill slope snapping, **Variable Jump + Mid-Air Double-Jump**, **Coyote Time + Jump Buffer**, **True Raycast Drop-Shadow** with glowing landing ring, and **ribbon trail**.
+- **Special Platforms**: Moving platforms with laser rails, Sloped/Banked Ramps, **Orange Launch Pads**, **Cyan Speed Strips**, **Magenta Bounce Trampolines**, and **Crumbling Crystal Tiles** (shake → drop → regenerate).
+- **Combos, Themes & Skins**: Neon & **Golden Bonus Rings (`3×`)** with combo multipliers, 4 animated themes (*Space*, *Sky*, *Neon*, *Sunset*), and 8 procedural live-canvas ball skins (*Classic* → *Stitch*).
+- Progress persists in `localStorage` (`superRingsUnlocked`, `superRingsStars{n}`, `superRingsBestTime{n}`, `superRingsSkin`, `superRingsSkinsUnlocked`).
 
 ---
 

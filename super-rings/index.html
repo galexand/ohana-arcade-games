@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Super Rings</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top-bar">
+  <a id="homeLink" class="pill-link" href="../index.html">← Games</a>
+  <div class="top-center">
+    <button type="button" id="pauseBtn" class="icon-btn" aria-label="Pause" hidden>⏸</button>
+    <button type="button" id="restartTopBtn" class="icon-btn" aria-label="Restart" hidden>↻</button>
+    <button type="button" id="muteBtn" class="icon-btn" aria-label="Sound">🔊</button>
+    <button type="button" id="titleSkinsBtn" class="icon-btn text-btn">🎨 Skins</button>
+  </div>
+  <div class="lang-toggle" id="langToggle">
+    <button type="button" data-lang="en">EN</button>
+    <button type="button" data-lang="ro">RO</button>
+  </div>
+</header>
+
+<canvas id="game"></canvas>
+<button type="button" id="jumpBtn" aria-label="Jump" hidden>⬆</button>
+
+<!-- Title Overlay (floating over live attract-mode 3D course) -->
+<section id="titleOverlay" class="overlay-screen">
+  <div class="title-card">
+    <div class="title-badge" id="titleBadge">3D PLATFORMER · 20 LEVELS</div>
+    <h1 class="title-main">🎯 <span class="t-gold">SUPER</span> <span class="t-cyan">RINGS</span></h1>
+    <p class="title-sub" id="titleSub"></p>
+    <canvas id="titleBallCanvas" width="128" height="128" class="title-ball-preview"></canvas>
+    <div class="title-actions">
+      <button type="button" id="playBtn" class="btn-primary">PLAY</button>
+      <div class="title-actions-row">
+        <button type="button" id="levelsBtn" class="btn-secondary">🗺️ LEVELS</button>
+        <button type="button" id="skinsBtn" class="btn-secondary">🎨 SKINS</button>
+      </div>
+    </div>
+    <p class="controls-hint" id="controlsHint"></p>
+  </div>
+</section>
+
+<!-- Level Select Modal -->
+<div id="levelSelectModal" class="modal-backdrop" hidden>
+  <div class="modal-card wide">
+    <div class="modal-head">
+      <h2 class="modal-title gold" id="levelsTitle">LEVELS</h2>
+      <button type="button" class="close-btn" id="levelsCloseBtn">✕</button>
+    </div>
+    <div class="level-grid" id="levelGrid"></div>
+    <div class="modal-actions-row">
+      <button type="button" id="levelsSkinsBtn" class="modal-btn btn-blue compact">🎨 SKINS</button>
+      <button type="button" id="levelsBackBtn" class="modal-btn btn-gray compact">BACK</button>
+    </div>
+  </div>
+</div>
+
+<!-- Skins Picker Modal -->
+<div id="skinsModal" class="modal-backdrop" hidden>
+  <div class="modal-card wide">
+    <div class="modal-head">
+      <h2 class="modal-title cyan" id="skinsTitle">CHOOSE YOUR BALL</h2>
+      <button type="button" class="close-btn" id="skinsCloseBtn">✕</button>
+    </div>
+    <div class="skins-grid" id="skinsGrid"></div>
+    <button type="button" id="skinsDoneBtn" class="modal-btn btn-green">DONE</button>
+  </div>
+</div>
+
+<!-- Pause Modal -->
+<div id="pauseModal" class="modal-backdrop" hidden>
+  <div class="modal-card">
+    <h2 class="modal-title" id="pauseTitle">PAUSED</h2>
+    <button type="button" id="resumeBtn" class="modal-btn btn-green">RESUME</button>
+    <button type="button" id="restartBtn" class="modal-btn btn-orange">RESTART</button>
+    <button type="button" id="pauseLevelsBtn" class="modal-btn btn-blue">LEVELS</button>
+    <button type="button" id="mainMenuBtn" class="modal-btn btn-gray">MAIN MENU</button>
+  </div>
+</div>
+
+<!-- Level Complete Modal -->
+<div id="levelCompleteModal" class="modal-backdrop" hidden>
+  <div class="modal-card">
+    <h2 class="modal-title gold" id="clearTitle">LEVEL COMPLETE!</h2>
+    <div class="stars-display" id="clearStars">⭐⭐⭐</div>
+    <div class="unlock-banner" id="unlockBanner" hidden></div>
+    <div class="stats-grid" id="clearStats"></div>
+    <button type="button" id="nextLevelBtn" class="modal-btn btn-green">NEXT LEVEL ➡</button>
+    <div class="modal-actions-row">
+      <button type="button" id="clearReplayBtn" class="modal-btn btn-orange compact">REPLAY</button>
+      <button type="button" id="clearLevelsBtn" class="modal-btn btn-blue compact">LEVELS</button>
+    </div>
+  </div>
+</div>
+
+<!-- Champion Modal -->
+<div id="championModal" class="modal-backdrop" hidden>
+  <div class="modal-card">
+    <h2 class="modal-title gold" id="championTitle">🏆 CHAMPION! 🏆</h2>
+    <p class="modal-sub" id="championSub"></p>
+    <div class="stars-display">🏆⭐⭐⭐🏆</div>
+    <button type="button" id="champLevelsBtn" class="modal-btn btn-green">LEVELS</button>
+    <button type="button" id="champMenuBtn" class="modal-btn btn-gray">MAIN MENU</button>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
