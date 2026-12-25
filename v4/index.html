@@ -14,7 +14,9 @@
   body { min-height: 100vh; min-height: 100dvh; background: #1d4a62; }
   #scene { position: fixed; inset: 0; z-index: 0; }
   main { position: relative; z-index: 1; min-height: 100vh; min-height: 100dvh; max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; padding: calc(14px + var(--st)) calc(18px + var(--sr)) calc(20px + var(--sb)) calc(18px + var(--sl)); }
-  .bar { display: flex; justify-content: flex-end; align-items: center; gap: 9px; }
+  .bar { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 9px; }
+  .bar .kit-btn.back { margin-right: auto; padding: 0 17px 0 11px; gap: 7px; font-size: 16px; text-align: left; }
+  @media (max-width: 480px) { .bar .kit-btn.back { max-width: 121px; padding: 0 12px 0 8px; gap: 5px; font-size: 15px; } }
   .bar .kit-btn { min-width: 50px; min-height: 50px; padding: 0; --bg: var(--night); --fg: var(--cream); --lip: var(--night-2); box-shadow: none; }
   .bar .kit-btn[aria-pressed="false"] { color: #9db4bf; }
   .bar .kit-btn:active { transform: scale(.94); box-shadow: none; }
@@ -43,7 +45,7 @@
 <body>
 <canvas id="scene" aria-hidden="true"></canvas>
 <main id="main">
-  <div class="bar" id="bar"></div>
+  <div class="bar" id="bar"><a class="kit-btn back" id="back" href="../index.html"><span class="kit-btn-icon" id="backIcon"></span><span data-t="menu.back"></span></a></div>
   <h1>Ohana<br>Arcade</h1>
   <p class="lead" data-t="menu.lead"></p>
   <ul id="games"></ul>
@@ -52,8 +54,8 @@
 <script>
 'use strict';
 Kit.addText({
-  en: { 'menu.lead': 'Island games for one player or two, on phone, tablet or computer.', 'menu.best': 'Best: {v}' },
-  ro: { 'menu.lead': 'Jocuri de pe insulă, pentru unul sau doi jucători, pe telefon, tabletă sau computer.', 'menu.best': 'Record: {v}' },
+  en: { 'menu.lead': 'Island games for one player or two, on phone, tablet or computer.', 'menu.best': 'Best: {v}', 'menu.back': 'Main menu' },
+  ro: { 'menu.lead': 'Jocuri de pe insulă, pentru unul sau doi jucători, pe telefon, tabletă sau computer.', 'menu.best': 'Record: {v}', 'menu.back': 'Meniul principal' },
 });
 
 const TAU = Math.PI * 2, D = Kit.draw;
@@ -111,6 +113,7 @@ Kit.applyText(document);
 
 // ---- top bar
 const bar = document.getElementById('bar');
+document.getElementById('backIcon').innerHTML = Kit.ui.icon('left');
 const soundBtn = (icon, off, aria, get, toggle) => { const b = Kit.ui.button({ icon, aria, onClick: () => { toggle(); draw(); } }); const draw = () => { b.setAttribute('aria-pressed', get()); b.firstChild.innerHTML = Kit.ui.icon(get() ? icon : off); }; draw(); return b; };
 bar.append(soundBtn('sound', 'soundOff', 'kit.sound', () => Kit.audio.sfxOn, Kit.audio.toggleSfx), soundBtn('music', 'musicOff', 'kit.music', () => Kit.audio.musicOn, Kit.audio.toggleMusic), Kit.ui.languagePicker());
 Kit.ui.navScope = document.getElementById('main');
