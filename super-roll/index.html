@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Super Roll • Momentum Platformer</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="gameCanvas" aria-label="Super Roll platformer canvas"></canvas>
+
+  <!-- Top HUD -->
+  <header id="hudTop" class="hud-top" hidden>
+    <div class="hud-left">
+      <a class="hud-btn" href="../index.html" title="Ohana Arcade">🏠</a>
+      <div id="hudLvl" class="hud-pill">LVL 1</div>
+    </div>
+    <div class="hud-center">
+      <div id="hudRings" class="hud-pill">🎯 0/4</div>
+      <div id="hudTime" class="hud-pill">0.0s</div>
+      <div id="hudCombo" class="hud-pill combo-pill" hidden>🔥 ×2</div>
+    </div>
+    <div class="hud-right">
+      <button type="button" id="btnMute" class="hud-btn" aria-label="Toggle sound">🔊</button>
+      <button type="button" id="btnPause" class="hud-btn" aria-label="Pause">⏸</button>
+    </div>
+  </header>
+
+  <!-- Touch Controls (hidden on desktop/menus) -->
+  <div id="touchLeft" class="touch-left" hidden>
+    <button type="button" id="btnLeft" class="touch-btn">◀</button>
+    <button type="button" id="btnRight" class="touch-btn">▶</button>
+  </div>
+  <div id="touchRight" class="touch-right" hidden>
+    <button type="button" id="btnDash" class="touch-btn dash">⚡ Dash</button>
+    <button type="button" id="btnJump" class="touch-btn jump">⬆ Jump</button>
+  </div>
+
+  <!-- Title Overlay -->
+  <section id="titleOverlay" class="title-overlay">
+    <div class="title-card">
+      <div class="title-top-row">
+        <a id="hubLink" class="hub-link" href="../index.html">← Ohana Arcade</a>
+        <div class="lang-switch">
+          <button type="button" id="btnLangEn" class="lang-btn active">EN</button>
+          <button type="button" id="btnLangRo" class="lang-btn">RO</button>
+        </div>
+      </div>
+
+      <h1 id="titleMain" class="title-main"><span class="title-emoji">🌀</span> Super Roll</h1>
+      <p id="titleSub" class="title-sub">Momentum Rolling-Ball Adventure • 20 Levels</p>
+
+      <div class="picker-block">
+        <div id="skinLabel" class="picker-label">Choose Hero Ball</div>
+        <div id="skinGrid" class="skin-grid"></div>
+      </div>
+
+      <div class="picker-block">
+        <div id="levelLabel" class="picker-label">Choose Level</div>
+        <div id="levelGrid" class="level-grid"></div>
+      </div>
+
+      <p id="titleControls" class="controls-tip"></p>
+    </div>
+  </section>
+
+  <!-- Pause Modal -->
+  <section id="pauseModal" class="modal-backdrop" hidden>
+    <div class="dialog-card">
+      <h2 id="pauseTitle">Paused</h2>
+      <p id="pauseSub" class="dialog-sub"></p>
+      <div class="dialog-actions">
+        <button type="button" id="btnResume" class="btn-primary">▶ Resume</button>
+        <button type="button" id="btnPauseRestart" class="btn-secondary">🔄 Restart</button>
+        <button type="button" id="btnPauseMenu" class="btn-ghost">🏠 Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Level Complete / Champion Modal -->
+  <section id="resModal" class="modal-backdrop" hidden>
+    <div class="dialog-card">
+      <div id="resStars" class="res-stars">⭐⭐⭐</div>
+      <h2 id="resTitle">Level Complete!</h2>
+      <p id="resSub" class="dialog-sub"></p>
+      <div class="dialog-actions">
+        <button type="button" id="btnNextLvl" class="btn-primary">Next Level →</button>
+        <button type="button" id="btnResReplay" class="btn-secondary">🔄 Restart</button>
+        <button type="button" id="btnResMenu" class="btn-ghost">🏠 Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
