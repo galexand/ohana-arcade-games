@@ -290,7 +290,12 @@ Kit.t = (key, params) => {
   return typeof v === 'function' ? v(params || {}) : fill(String(v), params);
 };
 // {en, ro} object, or plain string, to the current language
-Kit.L = (v, params) => v === null || v === undefined ? '' : fill(String(typeof v === 'object' ? (v[lang] !== undefined ? v[lang] : v.en) : v), params);
+// Lists, numbers, nodes and other values come back as they are; functions are called with params.
+Kit.L = (v, params) => {
+  if (v !== null && typeof v === 'object' && (v.en !== undefined || v.ro !== undefined)) v = v[lang] !== undefined ? v[lang] : v.en;
+  if (typeof v === 'function') v = v(params || {});
+  return v === null || v === undefined ? '' : typeof v === 'string' ? fill(v, params) : v;
+};
 // Romanian: 1 punct, 2-19 puncte, 20+ de puncte
 Kit.plural = (n, forms) => {
   const f = forms[lang] || forms.en;
@@ -439,7 +444,25 @@ const markTouch = on => {
   Kit.emit('touch', on);
 };
 doc.documentElement.classList.toggle('kit-is-touch', Kit.isTouch);
-global.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') markTouch(true); }, true);
+global.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') markTouch(true); setDevice(e.pointerType === 'mouse' ? 'mouse' : 'touch'); }, true);
+// Input last used: touch, mouse, keys or pad. Control hints should follow it.
+Kit.device = Kit.isTouch ? 'touch' : 'keys';
+function setDevice(d) {
+  if (Kit.device === d) return;
+  Kit.device = d;
+  doc.documentElement.dataset.device = d;
+  Kit.emit('device', d);
+}
+doc.documentElement.dataset.device = Kit.device;
+let travel = 0, travelAt = 0, lastX = 0, lastY = 0;
+global.addEventListener('pointermove', e => { // a nudged mouse is not a change of mind: ask for 24 px of travel
+  if (e.pointerType !== 'mouse' || Kit.device === 'mouse') return;
+  const now = performance.now();
+  travel = now - travelAt > 400 ? 0 : travel + Math.abs(e.clientX - lastX) + Math.abs(e.clientY - lastY);
+  travelAt = now; lastX = e.clientX; lastY = e.clientY;
+  if (travel > 24) { travel = 0; setDevice('mouse'); }
+}, true);
+global.addEventListener('keydown', e => { if (!/^(Meta|Control|Alt|OS)/.test(e.code) && !e.metaKey && !e.ctrlKey) setDevice('keys'); }, true);
 const typing = e => e.target && e.target.closest && e.target.closest('input,textarea,select');
 const uiOpen = () => !!(Kit.ui && Kit.ui.active);
 
@@ -456,7 +479,8 @@ Kit.input = (o = {}) => {
     keys: p.keys || (i ? Kit.KEYS.p2 : Kit.KEYS.solo), pad: p.pad || Kit.PAD,
     held: {}, down: new Set(), up: new Set(), value: {}, joy: { x: 0, y: 0 }, steer: 0, stick: { x: 0, y: 0 }, stick2: { x: 0, y: 0 },
   }));
-  const widgets = [], pointers = new Map(), cbs = { down: [], move: [], up: [], tap: [], swipe: [] };
+  const widgets = [], pointers = new Map(), cbs = { down: [], move: [], up: [], tap: [], swipe: [], hover: [] };
+  const mouse = { x: 0, y: 0, dx: 0, dy: 0, inside: false, type: 'mouse' };
   let dead = false;
   const P = i => players[i || 0];
   const fire = (type, p) => cbs[type].forEach(f => guard('pointer', f, p));
@@ -482,6 +506,7 @@ Kit.input = (o = {}) => {
       const c = which === 'y' ? [dig('up', 'down'), s.joy.y, s.stick.y] : which === 'rx' ? [s.stick2.x] : which === 'ry' ? [s.stick2.y] : [dig('left', 'right'), s.joy.x, s.steer, s.stick.x];
       return c.reduce((a, b) => Math.abs(b) > Math.abs(a) ? b : a, 0);
     },
+    mouse,
     get pointers() { return Array.from(pointers.values()); },
     on(type, fn) { cbs[type].push(fn); return () => { cbs[type] = cbs[type].filter(f => f !== fn); }; },
     releaseAll() {
@@ -656,6 +681,14 @@ Kit.input = (o = {}) => {
     pointers.set(e.pointerId, p);
     fire('down', p);
   });
+  const hover = (e, inside) => { const [x, y] = local(e); mouse.dx = mouse.inside ? x - mouse.x : 0; mouse.dy = mouse.inside ? y - mouse.y : 0; mouse.x = x; mouse.y = y; mouse.inside = inside; };
+  listen(global, 'pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    const on = !uiOpen() && (e.target === target || !!(target.contains && target.contains(e.target))) && !(e.target.closest && e.target.closest('.kit-ui,.kit-touch,.kit-pausebtn')), was = mouse.inside;
+    hover(e, on);
+    if ((on || was) && !e.buttons) fire('hover', mouse);
+  });
+  listen(doc.documentElement, 'pointerleave', e => { if (mouse.inside && e.pointerType === 'mouse') { hover(e, false); fire('hover', mouse); } });
   listen(global, 'pointermove', e => {
     const p = pointers.get(e.pointerId);
     if (!p) return;
@@ -1241,7 +1274,18 @@ const ui = Kit.ui = (() => {
     icon: name => `<svg class="kit-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`,
     icons: Object.keys(ICONS),
   };
+  // 'auto' stays at the bottom unless that would cover a button of the open screen
+  let toastAt = 'auto';
+  const placeToasts = () => {
+    if (!toastBox) return;
+    toastBox.classList.toggle('top', toastAt === 'top');
+    const s = stack[stack.length - 1];
+    if (toastAt !== 'auto' || !s || !toastBox.children.length) return;
+    const boxes = Array.from(toastBox.children, c => c.getBoundingClientRect());
+    if (U.focusables(s.el).some(b => { const q = b.getBoundingClientRect(); return boxes.some(r => q.left < r.right && q.right > r.left && q.top < r.bottom + 6 && q.bottom > r.top - 6); })) toastBox.classList.add('top');
+  };
   const sync = () => {
+    placeToasts();
     doc.documentElement.classList.toggle('kit-screen-open', stack.length > 0);
     stack.forEach((s, i) => { s.el.inert = i !== stack.length - 1; });
     Kit.emit('screens', stack.length);
@@ -1338,6 +1382,7 @@ const ui = Kit.ui = (() => {
     const t = h('div', 'kit-toast');
     if (o.icon) { const i = h('span', 'kit-btn-icon'); i.innerHTML = U.icon(o.icon); t.appendChild(i); }
     t.appendChild(live(h('span'), text)); toastBox.appendChild(t);
+    toastAt = o.at || U.toastAt || 'auto'; placeToasts();
     while (toastBox.children.length > 3) toastBox.firstChild.remove();
     setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 250); }, o.ms || 2200);
     return t;
@@ -1347,6 +1392,7 @@ const ui = Kit.ui = (() => {
     getRoot().querySelectorAll('.kit-banner').forEach(b => b.remove());
     const b = h('div', 'kit-banner', [live(h('strong'), text), o.sub ? live(h('span'), o.sub) : null]);
     if (o.color) b.style.setProperty('--banner', o.color);
+    if (typeof o.at === 'number') { b.style.top = clamp(o.at) * 100 + '%'; b.style.bottom = 'auto'; } else if (o.at) b.classList.add('at-' + o.at);
     b.setAttribute('role', 'status'); root.insertBefore(b, root.firstChild);
     setTimeout(() => b.remove(), o.ms || 1500);
     return b;
@@ -1389,7 +1435,12 @@ const ui = Kit.ui = (() => {
     else if (o.best) body.push(live(h('div', 'kit-best'), () => Kit.t('kit.best') + ': ' + o.best));
     if (o.rows && o.rows.length) body.push(h('dl', 'kit-rows', o.rows.map(([k, v]) => h('div', '', [live(h('dt'), k), h('dd', '', String(v))]))));
     if (o.extra) body.push(o.extra);
-    const s = U.screen({ title: o.title, subtitle: o.subtitle, body, className: 'kit-results', buttons: o.buttons, onBack: o.onBack }).show();
+    const split = o.layout === 'split';
+    if (split) { // headline on the left, details on the right when the screen is short and wide
+      const detail = body.filter(n => n === o.extra || n.classList.contains('kit-rows')), head = body.filter(n => !detail.includes(n));
+      body.splice(0, body.length, ...[head, detail].filter(l => l.length).map(l => h('div', 'kit-col', l)));
+    }
+    const s = U.screen({ title: o.title, subtitle: o.subtitle, body, className: 'kit-results' + (split ? ' split' + (body.length > 1 ? '' : ' one') : '') + (o.className ? ' ' + o.className : ''), buttons: o.buttons, onBack: o.onBack }).show();
     if (out && o.unit !== 'time' && !Kit.reducedMotion) {
       const t0 = performance.now(), dur = clamp(o.score / 400, 0.5, 1.4) * 1000; let lastTick = 0;
       const run = () => {
@@ -1440,7 +1491,8 @@ const ui = Kit.ui = (() => {
       if (it.thumb) th.appendChild(typeof it.thumb === 'function' ? it.thumb() : it.thumb);
       if (it.locked) { const l = h('span', 'kit-lockmark'); l.innerHTML = U.icon('lock'); th.appendChild(l); }
       b.append(th, live(h('span', 'kit-cell-label'), it.label));
-      b.addEventListener('click', () => { if (value === it.id && !o.confirm) return pick(); set(it.id); Kit.audio.play('click'); if (!o.confirm) pick(); });
+      // detail is 0 for Enter, Space and pad A: a second press on the chosen cell confirms. Fingers and mice use the button.
+      b.addEventListener('click', e => { if (value === it.id && (!o.confirm || e.detail === 0)) { if (o.confirm) Kit.audio.play('click'); return pick(); } set(it.id); Kit.audio.play('click'); if (!o.confirm) pick(); });
       grid.appendChild(b); return [b, it];
     });
     const set = id => {
@@ -1532,6 +1584,7 @@ const ui = Kit.ui = (() => {
       now.up = now.up || b(g, 12) || g.axes[1] < -0.6; now.down = now.down || b(g, 13) || g.axes[1] > 0.6; now.left = now.left || b(g, 14) || g.axes[0] < -0.6; now.right = now.right || b(g, 15) || g.axes[0] > 0.6;
       now.ok = now.ok || b(g, 0); now.back = now.back || b(g, 1); now.start = now.start || b(g, 9);
     }
+    if (pads.some(g => g.buttons.some(q => q.pressed) || g.axes.slice(0, 4).some(a => Math.abs(a) > 0.5))) setDevice('pad');
     const hit = k => now[k] && !prev[k], t = performance.now();
     if (hit('start')) Kit.emit('padstart');
     if (scope() && !doc.hidden) {
@@ -1570,8 +1623,12 @@ Kit.shell = o => {
       ui.toggle({ label: 'kit.music', icon: 'music', iconOff: 'musicOff', get: () => Kit.audio.musicOn, set: Kit.audio.toggleMusic }),
       h('div', 'kit-langrow', [live(h('span'), 'kit.language'), ui.languagePicker()]),
     ]);
+    items().forEach(i => { if (i.nodeType) box.insertBefore(i, box.lastChild); else if (i.get) box.insertBefore(ui.toggle(i), box.lastChild); });
     return box;
   };
+  // menuItems: nodes and toggles join the settings, buttons go above "Back to arcade"
+  const items = () => (typeof o.menuItems === 'function' ? guard('menuItems', o.menuItems) || [] : o.menuItems || []).filter(Boolean);
+  const itemButtons = () => items().filter(i => !i.nodeType && !i.get).map(i => Object.assign({}, i, { onClick: e => { if (!i.keepOpen) G.resume(); if (i.onClick) i.onClick(e); } }));
   let menu = null;
   G.pause = () => {
     if (G.menuOpen || ui.active || !G.enabled) return false;
@@ -1583,6 +1640,7 @@ Kit.shell = o => {
         { label: 'kit.resume', icon: 'play', kind: 'primary', onClick: G.resume },
         o.onRestart && { label: 'kit.restart', icon: 'restart', onClick: () => { G.resume(); o.onRestart(); } },
         o.help && { label: 'kit.help', icon: 'help', onClick: G.showHelp },
+        ...itemButtons(),
         { label: 'kit.quit', icon: 'home', onClick: G.quit },
       ].filter(Boolean),
     }).show();
