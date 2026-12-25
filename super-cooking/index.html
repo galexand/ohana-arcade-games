@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Super Cooking • Cook with Capy</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="gameCanvas" aria-label="Super Cooking kitchen canvas"></canvas>
+
+  <!-- Top HUD -->
+  <header id="hudTop" class="hud-top" hidden>
+    <div class="hud-left">
+      <a class="hud-btn" href="../index.html" title="Ohana Arcade">🏠</a>
+      <div id="hudRecipe" class="hud-pill">Pineapple Juice</div>
+    </div>
+    <div id="hudDots" class="hud-dots"></div>
+    <div class="hud-right">
+      <div id="hudTimer" class="hud-pill urgent-pill" hidden>90s</div>
+      <div id="hudScore" class="hud-pill">⭐ 0</div>
+      <button type="button" id="btnMute" class="hud-btn" aria-label="Toggle sound">🔊</button>
+      <button type="button" id="btnPause" class="hud-btn" aria-label="Pause">⏸</button>
+    </div>
+  </header>
+
+  <!-- Title & Recipe Book Overlay -->
+  <section id="titleOverlay" class="title-overlay">
+    <div class="title-card">
+      <div class="title-top-row">
+        <a id="hubLink" class="hub-link" href="../index.html">← Ohana Arcade</a>
+        <div class="lang-switch">
+          <button type="button" id="btnLangEn" class="lang-btn active">EN</button>
+          <button type="button" id="btnLangRo" class="lang-btn">RO</button>
+        </div>
+      </div>
+
+      <h1 id="titleMain" class="title-main">🍳 Super Cooking</h1>
+      <p id="titleSub" class="title-sub">Cook with Capy the Capybara Chef</p>
+
+      <div class="mode-tabs">
+        <button type="button" id="btnModeStory" class="tab-btn active">📖 Recipe Book</button>
+        <button type="button" id="btnModeRush" class="tab-btn">🔥 Kitchen Rush</button>
+      </div>
+
+      <div id="recipeBlock">
+        <div id="recipeLabel" class="picker-label">Pick a Recipe</div>
+        <div id="recipeGrid" class="recipe-grid"></div>
+      </div>
+
+      <div id="rushBlock" class="rush-block" hidden>
+        <p id="rushBestText" class="rush-best">Best Rush: 0</p>
+        <button type="button" id="btnStartRush" class="btn-primary">🔥 Start Rush (90s)</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pause Modal -->
+  <section id="pauseModal" class="modal-backdrop" hidden>
+    <div class="dialog-card">
+      <h2 id="pauseTitle">Paused</h2>
+      <p id="pauseSub" class="dialog-sub"></p>
+      <div class="dialog-actions">
+        <button type="button" id="btnResume" class="btn-primary">▶ Resume</button>
+        <button type="button" id="btnRestartPause" class="btn-secondary">🔄 Replay</button>
+        <button type="button" id="btnMenuPause" class="btn-ghost">🏠 Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Result Modal -->
+  <section id="resultModal" class="modal-backdrop" hidden>
+    <div class="dialog-card">
+      <div id="resStars" class="res-stars">⭐⭐⭐</div>
+      <h2 id="resTitle">Delicious!</h2>
+      <p id="resSub" class="dialog-sub"></p>
+      <div id="resStats" class="res-stats"></div>
+      <div class="dialog-actions">
+        <button type="button" id="btnNextRecipe" class="btn-primary">Next Recipe →</button>
+        <button type="button" id="btnReplay" class="btn-secondary">🔄 Replay</button>
+        <button type="button" id="btnResMenu" class="btn-ghost">🏠 Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
