@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Ohana Sumo • Engine Tests</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; }
+    #summary { font-size: 20px; font-weight: 800; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px; }
+    .ok { background: #14532d; color: #bbf7d0; }
+    .bad { background: #7f1d1d; color: #fecaca; }
+    li { margin: 6px 0; font-family: monospace; font-size: 14px; }
+    .pass { color: #4ade80; }
+    .fail { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h1>Ohana Sumo • Automated Engine Tests</h1>
+  <div id="summary">Running...</div>
+  <ul id="results"></ul>
+
+  <script type="module">
+    import { DICT } from './js/i18n.js';
+    import { ARENAS, RING_R } from './js/data/arenas.js';
+    import { FIGHTERS } from './js/data/fighters.js';
+    import { applyShove, checkRingOut, resolveFighterCollision } from './js/engine/physics.js';
+    import { computeAiInput } from './js/engine/ai.js';
+    import { createMatch, spawnPowerup, stepWorld } from './js/engine/world.js';
+    import { LEGACY_R_KEY, LEGACY_S_KEY, getLegacyRecord, recordMatchResult } from './js/storage.js';
+
+    const results = [];
+    function assert(cond, msg) { if (!cond) throw new Error(msg); }
+    function test(name, fn) {
+      try { fn(); results.push({ name, ok: true }); }
+      catch (e) { results.push({ name, ok: false, error: e.message }); }
+    }
+
+    test('1. Mass-weighted collision separates & pushes lighter fighter farther', () => {
+      const s = createMatch({ p1Id: 'gantu', p2Id: 'angel', phase: 'round' });
+      s.p1.x = -10; s.p1.y = 0; s.p1.vx = 250; s.p1.vy = 0;
+      s.p2.x = 10; s.p2.y = 0; s.p2.vx = 0; s.p2.vy = 0;
+      resolveFighterCollision(s.p1, s.p2, s);
+      const dist = Math.hypot(s.p2.x - s.p1.x, s.p2.y - s.p1.y);
+      assert(dist >= s.p1.r + s.p2.r - 0.1, `Expected separation >= ${s.p1.r + s.p2.r}, got ${dist}`);
+      assert(s.p2.vx > Math.abs(s.p1.vx), `Expected lighter Angel pushed faster: angel=${s.p2.vx}, gantu=${s.p1.vx}`);
+    });
+
+    test('2. Head-on dash clash triggers hitStop & symmetric recoil', () => {
+      const s = createMatch({ p1Id: 'stitch', p2Id: 'stitch', phase: 'round' });
+      s.p1.x = -15; s.p1.y = 0; s.p1.vx = 500; s.p1.dashing = true;
+      s.p2.x = 15; s.p2.y = 0; s.p2.vx = -500; s.p2.dashing = true;
+      const res = resolveFighterCollision(s.p1, s.p2, s);
+      assert(res.clash, 'Expected clash true');
+      assert(s.hitStop > 0, 'Expected hitStop > 0');
+      assert(s.p1.vx < -200 && s.p2.vx > 200, 'Expected symmetric bounce recoil');
+    });
+
+    test('3. Dodge i-frames pass through collision cleanly', () => {
+      const s = createMatch({ p1Id: 'angel', p2Id: 'gantu', phase: 'round' });
+      s.p1.x = 0; s.p1.y = 0; s.p1.dodgeIframes = 0.2;
+      s.p2.x = 10; s.p2.y = 0; s.p2.vx = -400; s.p2.dashing = true;
+      const res = resolveFighterCollision(s.p1, s.p2, s);
+      assert(res.dodged && !res.colliding, 'Expected dodge pass-through');
+      assert(s.p1.vx === 0, 'Dodging fighter must not receive knockback');
+    });
+
+    test('4. Palm shove knocks back opponent inside front cone', () => {
+      const s = createMatch({ p1Id: 'stitch', p2Id: 'reuben', phase: 'round' });
+      s.p1.x = 0; s.p1.y = 0; s.p1.facing = 0;
+      s.p2.x = 62; s.p2.y = 0; s.p2.vx = 0;
+      assert(applyShove(s.p1, s.p2, s), 'Expected shove hit');
+      assert(s.p2.vx > 150, `Expected knockback > 150, got ${s.p2.vx}`);
+    });
+
+    test('5. Tap vs Hold dash release & whiff stagger', () => {
+      const s = createMatch({ p1Id: 'stitch', p2Id: 'reuben', phase: 'round' });
+      s.p1.x = -120; s.p2.x = 120;
+      // Hold action for 0.6s then release -> dash!
+      for (let i = 0; i < 36; i++) stepWorld(s, { mx: 1, my: 0, actionHeld: true }, null, 1 / 60);
+      assert(s.p1.charging, 'Expected charging while holding');
+      stepWorld(s, { mx: 1, my: 0, actionHeld: false }, null, 1 / 60);
+      assert(s.p1.dashing, 'Expected dashing after release');
+      // Let dash run out without hitting -> stagger!
+      s.p2.x = 0; s.p2.y = 200;
+      for (let i = 0; i < 40; i++) stepWorld(s, {}, null, 1 / 60);
+      assert(s.p1.staggerT > 0, 'Expected whiff stagger after missing dash');
+    });
+
+    test('6. checkRingOut handles single out & exact tie draw', () => {
+      const s = createMatch({ p1Id: 'stitch', p2Id: 'reuben', phase: 'round' });
+      s.p1.x = RING_R + s.p1.r + 5; s.p2.x = 0;
+      assert(checkRingOut(s.p1, s.p2, RING_R) === 'p1', 'Expected p1 out');
+      s.p1.x = RING_R + s.p1.r + 10;
+      s.p2.x = -(RING_R + s.p2.r + 10);
+      assert(checkRingOut(s.p1, s.p2, RING_R) === 'draw', 'Expected draw on tie');
+    });
+
+    test('7. Glacial Ice has lower friction than Sunset Beach', () => {
+      assert(ARENAS.ice.friction > ARENAS.beach.friction, 'Ice should be slipperier (higher damping factor)');
+      const b = createMatch({ arenaId: 'beach', phase: 'round' });
+      const ic = createMatch({ arenaId: 'ice', phase: 'round' });
+      b.p1.vx = 250; ic.p1.vx = 250;
+      for (let i = 0; i < 20; i++) {
+        stepWorld(b, {}, null, 1 / 60);
+        stepWorld(ic, {}, null, 1 / 60);
+      }
+      assert(ic.p1.vx > b.p1.vx + 40, 'Ice skater should retain much more speed');
+    });
+
+    test('8. Tide shrinks effective ring radius after tideStartSec', () => {
+      const s = createMatch({ arenaId: 'beach', phase: 'round' });
+      s.roundT = s.arena.tideStartSec + 1;
+      const before = s.effR;
+      for (let i = 0; i < 60; i++) stepWorld(s, {}, null, 1 / 60);
+      assert(s.shrinking && s.effR < before, 'Ring must shrink after tideStartSec');
+    });
+
+    test('9. Power-up pickup grants Mega-Weight / Turbo / Sandwich', () => {
+      const s = createMatch({ p1Id: 'stitch', p2Id: 'reuben', phase: 'round' });
+      spawnPowerup(s, 'mega', s.p1.x, s.p1.y);
+      stepWorld(s, {}, null, 1 / 60);
+      assert(s.p1.megaTimer > 0 && s.powerup === null, 'Expected Mega-Weight granted');
+      spawnPowerup(s, 'turbo', s.p1.x, s.p1.y);
+      stepWorld(s, {}, null, 1 / 60);
+      assert(s.p1.turboTimer > 0, 'Expected Turbo granted');
+    });
+
+    test('10. AI pulls inward toward center when near ring edge', () => {
+      const s = createMatch({ p1Id: 'stitch', p2Id: 'gantu', difficulty: 'grandmaster', phase: 'round' });
+      s.p2.x = RING_R * 0.9; s.p2.y = 0;
+      s.p1.x = -50; s.p1.y = 0;
+      const aiInp = computeAiInput(s.p2, s.p1, s, 1 / 60);
+      assert(aiInp.mx < -0.3, `Expected AI inward recovery mx < -0.3, got ${aiInp.mx}`);
+    });
+
+    test('11. Legacy localStorage keys ohanaSumoRecordS / R preserved', () => {
+      const prevS = localStorage.getItem(LEGACY_S_KEY);
+      const prevR = localStorage.getItem(LEGACY_R_KEY);
+      try {
+        localStorage.removeItem(LEGACY_S_KEY);
+        localStorage.removeItem(LEGACY_R_KEY);
+        recordMatchResult('stitch', 'reuben', false);
+        const sRec = getLegacyRecord('S');
+        const rRec = getLegacyRecord('R');
+        assert(sRec.w === 1 && sRec.l === 0, 'Stitch legacy win not recorded');
+        assert(rRec.w === 0 && rRec.l === 1, 'Reuben legacy loss not recorded');
+        assert(localStorage.getItem(LEGACY_S_KEY) === '1,0', 'Exact "w,l" format preserved');
+      } finally {
+        if (prevS === null) localStorage.removeItem(LEGACY_S_KEY); else localStorage.setItem(LEGACY_S_KEY, prevS);
+        if (prevR === null) localStorage.removeItem(LEGACY_R_KEY); else localStorage.setItem(LEGACY_R_KEY, prevR);
+      }
+    });
+
+    test('12. Bilingual EN/RO i18n key parity', () => {
+      const en = Object.keys(DICT.en);
+      const ro = Object.keys(DICT.ro);
+      const missRo = en.filter((k) => !(k in DICT.ro));
+      const missEn = ro.filter((k) => !(k in DICT.en));
+      assert(missRo.length === 0, `Missing RO: ${missRo.join(',')}`);
+      assert(missEn.length === 0, `Missing EN: ${missEn.join(',')}`);
+    });
+
+    const ul = document.getElementById('results');
+    let passed = 0;
+    for (const r of results) {
+      const li = document.createElement('li');
+      if (r.ok) { passed++; li.className = 'pass'; li.textContent = `PASS  ${r.name}`; }
+      else { li.className = 'fail'; li.textContent = `FAIL  ${r.name} -> ${r.error}`; }
+      ul.appendChild(li);
+    }
+    const failed = results.length - passed;
+    const sum = document.getElementById('summary');
+    sum.className = failed === 0 ? 'ok' : 'bad';
+    sum.textContent = failed === 0
+      ? `ALL ${passed}/${results.length} TESTS PASSED`
+      : `${failed} FAILED (${passed}/${results.length} passed)`;
+  </script>
+</body>
+</html>
