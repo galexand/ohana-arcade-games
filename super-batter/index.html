@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <title>Super Batter — Ohana Arcade</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="game" aria-label="Super Batter baseball field"></canvas>
+
+  <!-- In-Game HUD -->
+  <header id="hud" class="hud" hidden>
+    <div class="hud-left">
+      <div class="hud-pill hearts-pill">
+        <strong id="hudHearts" class="hearts-val">♥♥♥</strong>
+      </div>
+      <div class="hud-pill">
+        <span id="hudPrimaryLabel" class="hud-label">Level 1</span>
+        <strong id="hudPrimaryVal" class="hud-val">0/7</strong>
+      </div>
+      <div class="hud-pill">
+        <span id="hudSecondaryLabel" class="hud-label">Score</span>
+        <strong id="hudSecondaryVal" class="hud-val">0</strong>
+      </div>
+      <div id="hudComboWrap" class="hud-pill combo" hidden>
+        <span class="hud-label" data-i18n="comboLabel">Combo</span>
+        <strong id="hudCombo" class="hud-val">2×</strong>
+      </div>
+    </div>
+
+    <div class="hud-center">
+      <div class="power-bar" aria-label="Slugger Power">
+        <div id="powerFill" class="power-fill"></div>
+      </div>
+      <span id="powerText" class="power-text" data-i18n="powerLabel">POWER</span>
+    </div>
+
+    <div class="hud-right">
+      <button id="muteBtn" class="icon-btn" type="button" aria-label="Toggle sound">🔊</button>
+      <button id="langBtnHud" class="icon-btn lang-btn" type="button">RO</button>
+      <button id="pauseBtn" class="icon-btn" type="button" aria-label="Pause">⏸</button>
+    </div>
+  </header>
+
+  <button id="swingBar" class="swing-bar" type="button" hidden>
+    ⚾ <span data-i18n="swingBtn">SWING!</span>
+  </button>
+
+  <!-- Title Overlay -->
+  <section id="titleOverlay" class="overlay">
+    <div class="card title-card">
+      <div class="card-top">
+        <a class="back-link" href="../index.html">← <span data-i18n="backHub">Ohana Arcade</span></a>
+        <div class="badge-row">
+          <span id="totalStarsBadge" class="record-badge">★ 0/36</span>
+          <span id="bestDerbyBadge" class="record-badge secondary">Derby: 0</span>
+          <span id="bestDistBadge" class="record-badge tertiary">Max HR: 0m</span>
+          <button id="langBtnTitle" class="mini-btn" type="button">RO</button>
+        </div>
+      </div>
+
+      <h1 class="title-heading">
+        <span class="title-emoji" aria-hidden="true">⚾</span>
+        <span class="title-text" data-i18n="title">Super Batter</span>
+      </h1>
+      <p class="subtitle" data-i18n="subtitle">Experiment 608 steps up — crush every pitch out of the park!</p>
+
+      <div class="mode-grid">
+        <button id="modeCampaignBtn" class="mode-btn active" type="button">
+          <strong data-i18n="modeCampaign">12-Level Campaign</strong>
+          <small data-i18n="modeCampaignDesc">4 tropical &amp; alien ballparks, 5 pitch types &amp; 36 stars</small>
+        </button>
+        <button id="modeDerbyBtn" class="mode-btn" type="button">
+          <strong data-i18n="modeDerby">Home Run Derby</strong>
+          <small data-i18n="modeDerbyDesc">Endless escalating pitches — chase your longest monster HR!</small>
+        </button>
+      </div>
+
+      <div class="cta-row">
+        <button id="playBtn" class="cta-btn" type="button" data-i18n="play">Play Ball!</button>
+        <button id="levelsBtn" class="sec-btn compact-sec" type="button" data-i18n="levelsBtn">Levels</button>
+      </div>
+
+      <div class="legend">
+        <span class="pitch-chip fast">● <span data-i18n="pitchFast">Fastball</span></span>
+        <span class="pitch-chip curve">● <span data-i18n="pitchCurve">Curveball</span></span>
+        <span class="pitch-chip changeup">● <span data-i18n="pitchChangeup">Changeup</span></span>
+        <span class="pitch-chip fire">● <span data-i18n="pitchFire">Fireball (2×)</span></span>
+        <span class="pitch-chip gold">● <span data-i18n="pitchGold">Golden (3× +♥)</span></span>
+      </div>
+
+      <p class="keys-hint" data-i18n="keysHint">Tap anywhere or Space / ↑ / W to Swing · P Pause · M Mute</p>
+    </div>
+  </section>
+
+  <!-- 12-Level Select Overlay -->
+  <section id="levelsOverlay" class="overlay" hidden>
+    <div class="card levels-card">
+      <div class="card-top">
+        <button id="levelsBackBtn" class="mini-btn" type="button">← <span data-i18n="menu">Menu</span></button>
+        <span id="levelsTotalStars" class="record-badge">★ 0 / 36</span>
+      </div>
+      <h2 class="section-title" data-i18n="pickLevel">Select Ballpark Level</h2>
+      <div id="levelsGrid" class="levels-grid"></div>
+    </div>
+  </section>
+
+  <!-- Pause Overlay -->
+  <section id="pauseOverlay" class="overlay" hidden>
+    <div class="card compact-card">
+      <h2 class="section-title" data-i18n="pausedTitle">Paused</h2>
+      <p class="subtitle" data-i18n="pausedSub">Catch your breath at home plate.</p>
+      <div class="btn-stack">
+        <button id="resumeBtn" class="cta-btn" type="button" data-i18n="resume">Resume</button>
+        <button id="restartPauseBtn" class="sec-btn" type="button" data-i18n="restart">Restart</button>
+        <button id="levelsPauseBtn" class="sec-btn" type="button" data-i18n="levels">Levels</button>
+        <button id="menuPauseBtn" class="sec-btn" type="button" data-i18n="menu">Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- End / Complete / Champion / Failed Overlay -->
+  <section id="overOverlay" class="overlay" hidden>
+    <div class="card compact-card">
+      <h2 id="overTitle" class="section-title">Level Clear!</h2>
+      <p id="overSub" class="subtitle"></p>
+      <div id="overStars" class="over-stars"></div>
+      <div id="overBadges" class="over-badges"></div>
+      <div id="overStats" class="stats-grid"></div>
+      <div class="btn-stack">
+        <button id="overPrimaryBtn" class="cta-btn" type="button">Next Level</button>
+        <button id="overLevelsBtn" class="sec-btn" type="button" data-i18n="levels">Levels</button>
+        <button id="overMenuBtn" class="sec-btn" type="button" data-i18n="menu">Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
