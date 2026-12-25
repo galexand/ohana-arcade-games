@@ -157,6 +157,8 @@ export function createCombatState({
     }
   }
 
+  const defOwner = defenderHero ? defenderHero.owner : (defenderCastle ? defenderCastle.owner : -1);
+
   const combat = {
     seed,
     rngState: seed >>> 0,
@@ -174,7 +176,7 @@ export function createCombatState({
     defenderCastThisRound: false,
     autoBattle: false,
     attackerIsAI: gameState && attackerHero ? Boolean(gameState.players[attackerHero.owner]?.isAI) : false,
-    defenderIsAI: !defenderHero || Boolean(gameState?.players[defenderHero.owner]?.isAI),
+    defenderIsAI: defOwner < 0 || Boolean(gameState?.players[defOwner]?.isAI),
     events: [],
     log: [],
     xpEarned: 0,
@@ -447,10 +449,15 @@ export function checkCombatEnd(combat) {
       if (s.side === 'defender') xp += s.startQty * s.def.hp;
     }
     combat.xpEarned = Math.max(200, Math.round(xp * 1.1));
-    pushLog(combat, 'logAttackerWin');
+    pushLog(combat, (combat.attackerIsAI && !combat.defenderIsAI) ? 'logDefenderLost' : 'logAttackerWin');
   } else if (atkAlive === 0) {
     combat.status = 'defenderWin';
-    pushLog(combat, 'logDefenderWin');
+    let xp = 0;
+    for (const s of combat.stacks) {
+      if (s.side === 'attacker') xp += s.startQty * s.def.hp;
+    }
+    combat.xpEarned = Math.max(200, Math.round(xp * 1.1));
+    pushLog(combat, (!combat.defenderIsAI && combat.attackerIsAI) ? 'logDefenderWon' : 'logDefenderWin');
   }
   return combat.status;
 }
@@ -1006,8 +1013,10 @@ export function applyCombatOutcomeToGame(gameState, combat, context = {}) {
     if (atk) updateFog(gameState, atk.owner);
   } else if (combat.status === 'defenderWin') {
     if (atk) { atk.alive = false; atk.army = []; }
-    if (def) { syncArmyFromCombat(combat.stacks.filter(s => s.side === 'defender'), def.army); }
-    else if (combat.defenderCastle) {
+    if (def) {
+      syncArmyFromCombat(combat.stacks.filter(s => s.side === 'defender'), def.army);
+      grantHeroXp(gameState, def, combat.xpEarned);
+    } else if (combat.defenderCastle) {
       syncArmyFromCombat(combat.stacks.filter(s => s.side === 'defender'), combat.defenderCastle.garrison);
     }
   } else if (combat.status === 'fled') {

@@ -1346,7 +1346,12 @@ html, body {
   gap: 12px;
 }
 .combat-end-card h2 { font-size: 28px; color: var(--accent-gold); }
-.combat-end-card p { font-size: 18px; font-weight: 900; color: #86efac; }
+.combat-end-card.is-defeat { border-color: #ef4444; }
+.combat-end-card.is-defeat h2 { color: #fca5a5; }
+.combat-end-card.is-neutral { border-color: #94a3b8; }
+.combat-end-card.is-neutral h2 { color: #e2e8f0; }
+.combat-end-card p.combat-end-sub { font-size: 15px; font-weight: 700; color: #e2e8f0; max-width: 340px; margin: 0 auto; line-height: 1.4; }
+.combat-end-card p, .combat-end-card p.combat-end-xp { font-size: 18px; font-weight: 900; color: #86efac; }
 
 .combat-bottom {
   background: rgba(0,0,0,0.45);

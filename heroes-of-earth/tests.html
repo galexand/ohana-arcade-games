@@ -118,6 +118,7 @@ import {
   extractCarryHero,
 } from './js/engine/campaign.js';
 import { renderCeremonyCanvas } from './js/render/ceremony.js';
+import { getCombatResultSummary } from './js/ui/combatModal.js';
 
 const results = [];
 let passed = 0;
@@ -700,6 +701,56 @@ assert('Campaign', 'Mission 4 unites Lilo and Stitch (2 allied heroes)',
   assert('Campaign', 'Campaign ends in defeat once human loses both castle and last hero',
     endRes.ended === true && endRes.victory === false,
     `ended=${endRes.ended} victory=${endRes.victory}`);
+}
+
+// Combat result summary perspective tests (Human vs AI attacking & defending)
+{
+  const pState = createCampaignMissionGame(0, 0);
+  const humanCastle = pState.map.castles.find(c => c.owner === 0);
+  const humanHero = pState.heroes.find(h => h.owner === 0 && h.alive);
+  const aiHero = pState.heroes.find(h => h.owner === 1 && h.alive);
+
+  // 1) AI attacks human hero and wins -> Defeat (never Victory!) & no XP shown
+  const aiAtkHero = createCombatState({
+    gameState: pState, attackerHero: aiHero, defenderHero: humanHero, terrainId: 'grass', seed: 111,
+  });
+  aiAtkHero.status = 'attackerWin';
+  aiAtkHero.xpEarned = 500;
+  const s1 = getCombatResultSummary(aiAtkHero);
+  assert('Combat UI', 'AI beats human hero -> Defeat message naming human hero without XP',
+    s1.outcome === 'defeat' && s1.showXp === false && /Defeat/i.test(s1.title) && s1.subtitle.includes(TEXT.en[`hero_${humanHero.defId}`]),
+    `title=${s1.title} sub=${s1.subtitle} showXp=${s1.showXp}`);
+
+  // 2) AI attacks human castle without hero -> defenderIsAI=false & Defeat naming castle
+  const aiAtkCastle = createCombatState({
+    gameState: pState, attackerHero: aiHero, defenderHero: null, defenderCastle: humanCastle, terrainId: 'grass', seed: 112,
+  });
+  aiAtkCastle.status = 'attackerWin';
+  const s2 = getCombatResultSummary(aiAtkCastle);
+  assert('Combat UI', 'AI captures unguarded human castle -> defenderIsAI=false & Defeat naming castle',
+    aiAtkCastle.defenderIsAI === false && s2.outcome === 'defeat' && s2.showXp === false && s2.subtitle.includes(TEXT.en[humanCastle.nameKey]),
+    `defIsAI=${aiAtkCastle.defenderIsAI} sub=${s2.subtitle}`);
+
+  // 3) AI attacks human hero and human defends -> Victory with XP
+  const humanDefWin = createCombatState({
+    gameState: pState, attackerHero: aiHero, defenderHero: humanHero, terrainId: 'grass', seed: 113,
+  });
+  humanDefWin.status = 'defenderWin';
+  humanDefWin.xpEarned = 420;
+  const s3 = getCombatResultSummary(humanDefWin);
+  assert('Combat UI', 'Human defends against AI -> Victory message with XP',
+    s3.outcome === 'victory' && s3.showXp === true && /Victory/i.test(s3.title),
+    `title=${s3.title} showXp=${s3.showXp}`);
+
+  // 4) Human attacks and loses -> Defeat naming lost human hero
+  const humanAtkLose = createCombatState({
+    gameState: pState, attackerHero: humanHero, defenderHero: aiHero, terrainId: 'grass', seed: 114,
+  });
+  humanAtkLose.status = 'defenderWin';
+  const s4 = getCombatResultSummary(humanAtkLose);
+  assert('Combat UI', 'Human attacks and loses -> Defeat message naming lost human hero',
+    s4.outcome === 'defeat' && s4.showXp === false && s4.subtitle.includes(TEXT.en[`hero_${humanHero.defId}`]),
+    `title=${s4.title} sub=${s4.subtitle}`);
 }
 
 // Victory Ceremony Visual Preview

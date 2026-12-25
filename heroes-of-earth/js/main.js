@@ -656,7 +656,9 @@ function runPendingAiTurns(lastDayResult = null, safetyBudget = state ? state.pl
         onHit: () => sound.mine(),
         onSpell: () => sound.shrine(),
         onError: (r) => { sound.error(); showToast(els.toastContainer, t(`err_${r}`)); },
-        onComplete() {
+        onComplete(finishedCombat) {
+          if (finishedCombat.status === 'defenderWin') sound.chest();
+          else sound.error();
           // Stop a surviving attacker from immediately re-triggering the same tile battle
           if (enc.attackerHero && enc.attackerHero.alive) enc.attackerHero.movePoints = 0;
           refreshView();

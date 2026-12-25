@@ -152,19 +152,80 @@ function renderSpellPickerHtml(ac) {
   `;
 }
 
+export function getCombatResultSummary(c) {
+  if (c.status === 'fled') {
+    return { outcome: 'neutral', title: t('combatFled'), subtitle: '', showXp: false };
+  }
+  if (c.status === 'surrendered') {
+    return { outcome: 'neutral', title: t('combatSurrendered'), subtitle: '', showXp: false };
+  }
+
+  const atkName = c.attackerHero ? t(`hero_${c.attackerHero.defId}`) : t('attacker');
+  const defHeroName = c.defenderHero ? t(`hero_${c.defenderHero.defId}`) : '';
+  const defCastleName = c.defenderCastle ? t(c.defenderCastle.nameKey) : '';
+
+  const isHumanVsAI = Boolean(c.attackerIsAI) !== Boolean(c.defenderIsAI);
+  if (isHumanVsAI) {
+    const humanSide = !c.attackerIsAI ? 'attacker' : 'defender';
+    const humanWon = (humanSide === 'attacker' && c.status === 'attackerWin')
+      || (humanSide === 'defender' && c.status === 'defenderWin');
+    if (humanWon) {
+      return {
+        outcome: 'victory',
+        title: `🏆 ${t('combatVictory')}`,
+        subtitle: humanSide === 'defender'
+          ? t('combatDefendedWin', { enemy: atkName })
+          : t('combatAttackedWin', { hero: atkName }),
+        showXp: Boolean((humanSide === 'attacker' && c.attackerHero) || (humanSide === 'defender' && c.defenderHero)),
+      };
+    }
+    let subtitle = t('combatLostHero', { hero: atkName });
+    if (humanSide === 'defender') {
+      if (defHeroName && defCastleName) {
+        subtitle = t('combatLostHeroAndCastle', { hero: defHeroName, castle: defCastleName });
+      } else if (defHeroName) {
+        subtitle = t('combatLostHero', { hero: defHeroName });
+      } else if (defCastleName) {
+        subtitle = t('combatLostCastle', { castle: defCastleName });
+      }
+    }
+    return {
+      outcome: 'defeat',
+      title: `💀 ${t('combatDefeat')}`,
+      subtitle,
+      showXp: false,
+    };
+  }
+
+  if (!c.attackerIsAI && !c.defenderIsAI) {
+    const winnerName = c.status === 'attackerWin' ? atkName : (defHeroName || defCastleName || t('defenders'));
+    return {
+      outcome: 'victory',
+      title: `🏆 ${t('combatHotseatWin', { winner: winnerName })}`,
+      subtitle: '',
+      showXp: true,
+    };
+  }
+
+  return {
+    outcome: c.status === 'attackerWin' ? 'victory' : 'defeat',
+    title: c.status === 'attackerWin' ? `🏆 ${t('combatVictory')}` : `💀 ${t('combatDefeat')}`,
+    subtitle: '',
+    showXp: false,
+  };
+}
+
 function renderEndOverlayHtml(ac) {
   const c = ac.combat;
   if (c.status === 'active') return '';
-  let title = t('combatVictory');
-  if (c.status === 'defenderWin') title = t('combatDefeat');
-  else if (c.status === 'fled') title = t('combatFled');
-  else if (c.status === 'surrendered') title = t('combatSurrendered');
+  const summary = getCombatResultSummary(c);
 
   return `
     <div class="combat-end-overlay">
-      <div class="combat-end-card">
-        <h2>${title}</h2>
-        ${c.status === 'attackerWin' ? `<p>+${c.xpEarned} XP</p>` : ''}
+      <div class="combat-end-card is-${summary.outcome}">
+        <h2>${summary.title}</h2>
+        ${summary.subtitle ? `<p class="combat-end-sub">${summary.subtitle}</p>` : ''}
+        ${summary.showXp && c.xpEarned > 0 ? `<p class="combat-end-xp">+${c.xpEarned} XP</p>` : ''}
         <button type="button" class="panel-btn btn-gold" id="cmbContinueBtn">${t('combatContinue')}</button>
       </div>
     </div>
