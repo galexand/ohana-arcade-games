@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Shopping with Coco v3 • Engine Tests</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; }
+    h1 { margin-top: 0; }
+    #summary { font-size: 20px; font-weight: 800; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px; }
+    .ok { background: #14532d; color: #bbf7d0; }
+    .bad { background: #7f1d1d; color: #fecaca; }
+    li { margin: 6px 0; font-family: monospace; font-size: 14px; }
+    .pass { color: #4ade80; }
+    .fail { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h1>Shopping with Coco 2.5D v3 • Automated Engine Tests</h1>
+  <div id="summary">Running...</div>
+  <ul id="results"></ul>
+
+  <script type="module">
+    import { assertI18nParity } from '../shared/engine.js';
+    import { DICT } from './js/i18n.js';
+    import { LEVELS, getAllStockedIds, generateShoppingList } from './js/data/levels.js';
+    import { SHOPPERS, getShopper } from './js/data/products.js';
+    import { createCamera, hitTestIsoBox, isoProject, isoUnproject, sortIsoBoxes } from './js/engine/iso.js';
+    import { createNavGrid, findNearestAccessPoint, findPath, isReachable } from './js/engine/pathfinding.js';
+    import {
+      addItemToCart,
+      createWorld,
+      getCartStatus,
+      grabAllNeededFromShelf,
+      navigateToProduct,
+      removeItemFromCart,
+      resolveCircleAABB,
+      returnExtraItems,
+      startCheckout,
+      stepWorld,
+    } from './js/engine/world.js';
+    import {
+      LEADERBOARD_KEY,
+      PROGRESS_KEY,
+      loadLeaderboard,
+      loadProgress,
+      saveLevelResult,
+      saveScore,
+      saveSweepResult,
+      setSelectedShopper,
+    } from './js/storage.js';
+
+    const results = [];
+    function assert(cond, msg) {
+      if (!cond) throw new Error(msg);
+    }
+    function test(name, fn) {
+      try {
+        fn();
+        results.push({ name, ok: true });
+      } catch (err) {
+        results.push({ name, ok: false, error: err.message });
+      }
+    }
+
+    // ===== Baseline Tests (1–12) =====
+    test('1. isoProject <-> isoUnproject roundtrip precision', () => {
+      const cam = createCamera(512, 430, 0.92, 1280, 720);
+      const pts = [[0, 0], [420, 120], [840, 800], [1199, 1059], [312.5, 678.25]];
+      for (const [wx, wy] of pts) {
+        const s = isoProject(wx, wy, 0, cam);
+        const back = isoUnproject(s.sx, s.sy, cam);
+        assert(Math.abs(back.wx - wx) < 1e-6, `wx mismatch: ${back.wx} vs ${wx}`);
+        assert(Math.abs(back.wy - wy) < 1e-6, `wy mismatch: ${back.wy} vs ${wy}`);
+      }
+    });
+
+    test('2. sortIsoBoxes topological front/back ordering', () => {
+      const back = { id: 'back', x: 100, y: 100, w: 100, h: 100 };
+      const mid = { id: 'mid', x: 240, y: 100, w: 80, h: 120 };
+      const front = { id: 'front', x: 100, y: 260, w: 220, h: 60 };
+      const sorted = sortIsoBoxes([front, mid, back]);
+      const order = sorted.map((b) => b.id);
+      assert(order.indexOf('back') < order.indexOf('mid'), `back before mid failed: ${order}`);
+      assert(order.indexOf('back') < order.indexOf('front'), `back before front failed: ${order}`);
+    });
+
+    test('3. resolveCircleAABB non-penetration & sliding', () => {
+      const box = { x: 200, y: 200, w: 120, h: 80 };
+      const res = resolveCircleAABB(190, 240, 22, box);
+      assert(res.hit, 'Expected collision hit');
+      assert(res.x <= 178.001, `Expected push left to <= 178, got ${res.x}`);
+      assert(Math.abs(res.nx + 1) < 1e-3, `Expected nx=-1, got ${res.nx}`);
+      const inside = resolveCircleAABB(260, 240, 22, box);
+      assert(inside.hit, 'Expected deep inside collision hit');
+      assert(inside.x < 190 || inside.x > 330 || inside.y < 190 || inside.y > 290, 'Must push outside box');
+    });
+
+    test('4. A* findPath navigates around obstacles', () => {
+      const lvl = LEVELS[6];
+      const grid = createNavGrid(lvl, 24);
+      const path = findPath(grid, lvl.spawn.x, lvl.spawn.y, lvl.checkout.x + lvl.checkout.w * 0.5, lvl.checkout.y - 48);
+      assert(path.length > 0, 'Expected valid A* path from spawn to checkout');
+      const end = path[path.length - 1];
+      assert(Math.hypot(end.x - (lvl.checkout.x + lvl.checkout.w * 0.5), end.y - (lvl.checkout.y - 48)) < 48, 'Path must end near checkout');
+    });
+
+    test('5. All 10 levels stocked & A*-reachable', () => {
+      for (const lvl of LEVELS) {
+        const grid = createNavGrid(lvl, 24);
+        const stocked = new Set(getAllStockedIds(lvl));
+        const list = generateShoppingList(lvl, () => 0.42);
+        assert(list.length === lvl.itemCount, `L${lvl.level}: list length ${list.length} != ${lvl.itemCount}`);
+        assert(new Set(list).size === list.length, `L${lvl.level}: duplicate items in generated list`);
+        for (const id of list) {
+          assert(stocked.has(id), `L${lvl.level}: item ${id} missing from shelves`);
+        }
+        for (const s of lvl.shelves) {
+          const ap = findNearestAccessPoint(grid, s, lvl.spawn.x, lvl.spawn.y, 44);
+          assert(isReachable(grid, lvl.spawn.x, lvl.spawn.y, ap.x, ap.y), `L${lvl.level}: shelf ${s.id} unreachable`);
+        }
+        const ckPt = findNearestAccessPoint(grid, lvl.checkout, lvl.spawn.x, lvl.spawn.y, 46);
+        assert(isReachable(grid, lvl.spawn.x, lvl.spawn.y, ckPt.x, ckPt.y), `L${lvl.level}: checkout unreachable`);
+      }
+    });
+
+    test('6. Cart add, duplicate guard, status & returnExtraItems', () => {
+      const w = createWorld(1, { requiredList: ['bread', 'apple', 'milk'] });
+      assert(addItemToCart(w, 'bread').ok, 'Should add bread');
+      const dup = addItemToCart(w, 'bread');
+      assert(!dup.ok && dup.reason === 'duplicate', 'Should block duplicate needed item');
+      assert(addItemToCart(w, 'chips').ok, 'Should allow extra item');
+      const st = getCartStatus(w);
+      assert(st.neededHave === 1 && st.missingIds.length === 2 && st.extraIds.length === 1, 'Status mismatch');
+      assert(returnExtraItems(w) === 1, 'Should remove 1 extra item');
+      assert(removeItemFromCart(w, 'bread'), 'Should return bread');
+      assert(getCartStatus(w).neededHave === 0, 'Expected 0 needed items after return');
+    });
+
+    test('7. Sprint stamina drain/regen & wet floor slip', () => {
+      const w = createWorld(4);
+      const startStam = w.player.stamina;
+      for (let i = 0; i < 30; i++) stepWorld(w, { mx: 1, my: 0, sprint: true }, 1 / 60);
+      assert(w.player.stamina < startStam - 10, `Sprint should drain stamina: ${w.player.stamina}`);
+      const drained = w.player.stamina;
+      for (let i = 0; i < 60; i++) stepWorld(w, { mx: 0, my: 0, sprint: false }, 1 / 60);
+      assert(w.player.stamina > drained, 'Stamina should regen after cooldown');
+      w.player.x = w.level.spills[0].x;
+      w.player.y = w.level.spills[0].y;
+      w.player.vx = 180;
+      w.player.slipCooldown = 0;
+      stepWorld(w, { mx: 1, my: 0, sprint: false }, 1 / 60);
+      assert(w.player.slipTimer > 0, 'Expected slipTimer > 0 on spill');
+    });
+
+    test('8. Flash Sale promo bonus + time + reroll', () => {
+      const w = createWorld(4, { requiredList: ['bread', 'apple', 'milk', 'steak', 'chips'] });
+      const promoId = w.promo.productId;
+      const tBefore = w.timeLeft;
+      const res = addItemToCart(w, promoId);
+      assert(res.wasPromo, 'Expected promo grab');
+      assert(w.promoBonus === 300, `Expected promoBonus 300, got ${w.promoBonus}`);
+      assert(Math.abs(w.timeLeft - (tBefore + 6)) < 0.01, `Expected +6s bonus`);
+      assert(w.promo && w.promo.productId !== promoId, 'Promo should reroll to another missing item');
+    });
+
+    test('9. NPC movement & bump separation without sticking', () => {
+      const w = createWorld(7);
+      assert(w.npcs.length === 4, `Expected 4 NPCs on L7, got ${w.npcs.length}`);
+      const npc = w.npcs[0];
+      w.player.x = npc.x + 10;
+      w.player.y = npc.y;
+      w.player.bumpCooldown = 0;
+      npc.bumpCooldown = 0;
+      stepWorld(w, { mx: 0, my: 0 }, 1 / 60);
+      const dist = Math.hypot(w.player.x - npc.x, w.player.y - npc.y);
+      assert(dist >= w.player.r + npc.r - 1.5, `Expected separated bump distance, got ${dist}`);
+      assert(w.player.bumpCooldown > 0, 'Expected bumpCooldown active');
+    });
+
+    test('10. Checkout scan completes with valid receipt & stars', () => {
+      const w = createWorld(1, { requiredList: ['bread', 'apple', 'milk'] });
+      assert(!startCheckout(w), 'Should refuse checkout when missing items');
+      addItemToCart(w, 'bread');
+      addItemToCart(w, 'apple');
+      addItemToCart(w, 'milk');
+      assert(startCheckout(w), 'Should start checkout when cart ready');
+      assert(w.mode === 'checkout', 'Mode must be checkout');
+      for (let i = 0; i < 180 && w.mode === 'checkout'; i++) stepWorld(w, {}, 1 / 60);
+      assert(w.mode === 'levelComplete', `Expected levelComplete, got ${w.mode}`);
+      assert(w.lastResult.stars >= 1 && w.lastResult.stars <= 3, 'Stars must be 1..3');
+      assert(w.lastResult.receiptLei > 15, `Receipt LEI should sum prices, got ${w.lastResult.receiptLei}`);
+    });
+
+    test('11. Storage uses supermarketLeaderboard & progress keys', () => {
+      const prevLb = localStorage.getItem(LEADERBOARD_KEY);
+      const prevPr = localStorage.getItem(PROGRESS_KEY);
+      try {
+        localStorage.removeItem(LEADERBOARD_KEY);
+        localStorage.removeItem(PROGRESS_KEY);
+        saveScore('Tester', 1450, 3);
+        saveScore('Coco', 2200, 5);
+        const lb = loadLeaderboard();
+        assert(lb.length === 2 && lb[0].name === 'Coco' && lb[0].score === 2200, 'Leaderboard sort/save failed');
+        setSelectedShopper('stitch');
+        saveLevelResult(2, 3, 1500);
+        const pr = loadProgress();
+        assert(pr.shopper === 'stitch' && pr.bestStars[2] === 3, 'Progress save failed');
+      } finally {
+        if (prevLb === null) localStorage.removeItem(LEADERBOARD_KEY);
+        else localStorage.setItem(LEADERBOARD_KEY, prevLb);
+        if (prevPr === null) localStorage.removeItem(PROGRESS_KEY);
+        else localStorage.setItem(PROGRESS_KEY, prevPr);
+      }
+    });
+
+    test('12. Bilingual EN/RO i18n key parity', () => {
+      assertI18nParity(DICT);
+    });
+
+    // ===== Carbon v3 Upgrade Tests (13–24) =====
+    test('13. Cart drive reaches full target walkSpeed & sprintSpeed (no premature drag ceiling)', () => {
+      const w = createWorld(1, { shopper: 'stitch' });
+      w.pickups = [];
+      for (let i = 0; i < 45; i++) stepWorld(w, { mx: 0, my: 1, sprint: false }, 1 / 60);
+      assert(w.player.vy > 250, `Expected walk speed > 250, got ${w.player.vy}`);
+      for (let i = 0; i < 30; i++) stepWorld(w, { mx: 0, my: 1, sprint: true }, 1 / 60);
+      assert(w.player.vy > 430, `Expected Stitch sprint speed > 430, got ${w.player.vy}`);
+    });
+
+    test('14. All 4 shoppers (Grandpa, Coco, Stitch, Lilo) have distinct asymmetric perks', () => {
+      assert(SHOPPERS.length === 4, 'Expected 4 playable shoppers');
+      // Coco: +35% Flash Promo score (405) & +8s promo time
+      const wCoco = createWorld(4, { shopper: 'coco', requiredList: ['bread', 'apple', 'milk', 'steak', 'chips'] });
+      const t0 = wCoco.timeLeft;
+      addItemToCart(wCoco, wCoco.promo.productId);
+      assert(wCoco.promoBonus === 405, `Expected Coco promoBonus 405, got ${wCoco.promoBonus}`);
+      assert(Math.abs(wCoco.timeLeft - (t0 + 8)) < 0.01, `Expected Coco +8s promo time`);
+
+      // Lilo: +10s starting clock & bump-proof cart
+      const wLilo = createWorld(4, { shopper: 'lilo' });
+      assert(wLilo.timeLeft === LEVELS[3].timeLimit + 10, `Expected Lilo +10s clock, got ${wLilo.timeLeft}`);
+      const npc = wLilo.npcs[0];
+      wLilo.player.x = npc.x + 8; wLilo.player.y = npc.y;
+      wLilo.player.vx = 0; wLilo.player.vy = 0;
+      stepWorld(wLilo, {}, 1 / 60);
+      assert(Math.hypot(wLilo.player.vx, wLilo.player.vy) === 0 && wLilo.bumpsCount === 0, 'Lilo must not take bump knockback');
+    });
+
+    test('15. Stitch recovers 45% faster from wet-floor spills & drains less stamina', () => {
+      const wB = createWorld(4, { shopper: 'bunicul' });
+      const wS = createWorld(4, { shopper: 'stitch' });
+      for (let i = 0; i < 30; i++) {
+        stepWorld(wB, { mx: 1, my: 0, sprint: true }, 1 / 60);
+        stepWorld(wS, { mx: 1, my: 0, sprint: true }, 1 / 60);
+      }
+      assert(wS.player.stamina > wB.player.stamina + 4, 'Expected Stitch lower stamina drain');
+
+      wB.player.x = wB.level.spills[0].x; wB.player.y = wB.level.spills[0].y; wB.player.slipCooldown = 0;
+      wS.player.x = wS.level.spills[0].x; wS.player.y = wS.level.spills[0].y; wS.player.slipCooldown = 0;
+      stepWorld(wB, {}, 1 / 60);
+      stepWorld(wS, {}, 1 / 60);
+      assert(wS.player.slipTimer < wB.player.slipTimer * 0.65, 'Expected Stitch shorter slipTimer');
+    });
+
+    test('16. Exact 6-vertex isometric convex hexagon hitTestIsoBox rejects empty AABB corners', () => {
+      const cam = createCamera(420, 400, 0.9, 1280, 720);
+      const longShelf = LEVELS[0].shelves[0]; // x:90, y:210, w:120, h:380
+      const centerTop = isoProject(longShelf.x + 60, longShelf.y + 190, 40, cam);
+      assert(hitTestIsoBox(centerTop.sx, centerTop.sy, longShelf, cam), 'Shelf center must hit');
+
+      // Top-left corner of screen AABB (minX, minY) lies far outside the diagonal isometric shelf diamond!
+      const cLeft = isoProject(longShelf.x, longShelf.y + longShelf.h, 0, cam);
+      const cTop = isoProject(longShelf.x, longShelf.y, longShelf.heightZ, cam);
+      assert(!hitTestIsoBox(cLeft.sx - 12, cTop.sy + 8, longShelf, cam), 'Empty screen AABB corner must NOT hit diagonal shelf');
+    });
+
+    test('17. Interactive Shopping List navigateToProduct sets GPS shelf & A* autoPath', () => {
+      const w = createWorld(6, { requiredList: ['bread', 'milk', 'steak'] });
+      const shelf = navigateToProduct(w, 'steak');
+      assert(shelf && shelf.stock.includes('steak'), 'Expected meat shelf found for steak');
+      assert(w.gpsShelfId === shelf.id && w.autoPath.length > 0, 'Expected GPS shelf & A* path active');
+    });
+
+    test('18. grabAllNeededFromShelf sweeps only required missing items on that shelf', () => {
+      const w = createWorld(1, { requiredList: ['bread', 'apple', 'steak'] });
+      const leftId = w.level.shelves[0].id; // stocks bakery, produce, dairy
+      const grabbed = grabAllNeededFromShelf(w, leftId);
+      assert(grabbed.length === 2 && w.cart.includes('bread') && w.cart.includes('apple'), `Expected 2 items grabbed, got ${grabbed}`);
+      assert(!w.cart.includes('milk'), 'Must not grab unneeded items');
+    });
+
+    test('19. Floor pickups: Espresso Coffee grants 5s infinite Turbo Sprint & Golden Coupon grants +5s/+150', () => {
+      const w = createWorld(4);
+      w.pickups = [
+        { id: 'test-coffee', kind: 'coffee', x: w.player.x + 5, y: w.player.y, r: 20 },
+      ];
+      w.player.stamina = 20;
+      stepWorld(w, { mx: 0, my: 1, sprint: true }, 1 / 60);
+      assert(w.player.turboTimer > 4.9 && w.player.stamina === 100, 'Expected Espresso Turbo & full stamina');
+
+      const tBefore = w.timeLeft;
+      const sBefore = w.score;
+      w.pickups = [{ id: 'test-coupon', kind: 'coupon', x: w.player.x, y: w.player.y, r: 20 }];
+      stepWorld(w, {}, 1 / 60);
+      assert(w.score === sBefore + 150 && w.timeLeft > tBefore + 4.9, 'Expected Golden Coupon +150 pts & +5s');
+    });
+
+    test('20. Exact-List & Smooth-Cart receipt bonuses reward clean shopping vs impulse extras', () => {
+      const clean = createWorld(1, { shopper: 'bunicul', requiredList: ['bread', 'apple', 'milk'] });
+      ['bread', 'apple', 'milk'].forEach((id) => addItemToCart(clean, id));
+      startCheckout(clean);
+      for (let i = 0; i < 120 && clean.mode === 'checkout'; i++) stepWorld(clean, {}, 1 / 60);
+      assert(clean.lastResult.cleanBonus === 470, `Expected Grandpa cleanBonus 470 (320+150), got ${clean.lastResult.cleanBonus}`);
+
+      const messy = createWorld(1, { shopper: 'coco', requiredList: ['bread', 'apple', 'milk'] });
+      ['bread', 'apple', 'milk', 'chips', 'soda'].forEach((id) => addItemToCart(messy, id));
+      messy.slipsCount = 1;
+      startCheckout(messy);
+      for (let i = 0; i < 140 && messy.mode === 'checkout'; i++) stepWorld(messy, {}, 1 / 60);
+      assert(messy.lastResult.cleanBonus === -100, `Expected -100 impulse extra penalty, got ${messy.lastResult.cleanBonus}`);
+    });
+
+    test('21. Supermarket Sweep mode chains waves seamlessly with +18s extensions & restocked lists', () => {
+      const sw = createWorld(10, { gameMode: 'sweep', requiredList: ['bread', 'milk', 'steak'] });
+      assert(sw.gameMode === 'sweep' && sw.sweepWave === 1, 'Expected Sweep Wave 1');
+      const tBefore = sw.timeLeft;
+      ['bread', 'milk', 'steak'].forEach((id) => addItemToCart(sw, id));
+      assert(startCheckout(sw), 'Expected Sweep checkout start');
+      for (let i = 0; i < 120 && sw.mode === 'checkout'; i++) stepWorld(sw, {}, 1 / 60);
+      assert(sw.mode === 'playing' && sw.sweepWave === 2 && sw.wavesCleared === 1, 'Sweep must continue into Wave 2');
+      assert(sw.cart.length === 0 && sw.requiredList.length === 4, `Expected Wave 2 fresh 4-item list, got ${sw.requiredList.length}`);
+      assert(sw.timeLeft > tBefore + 15, `Expected +18s time extension, got ${sw.timeLeft} vs ${tBefore}`);
+    });
+
+    test('22. Storage persists Lilo shopper & Supermarket Sweep best wave/score', () => {
+      const prevPr = localStorage.getItem(PROGRESS_KEY);
+      try {
+        localStorage.removeItem(PROGRESS_KEY);
+        setSelectedShopper('lilo');
+        saveSweepResult(4, 3850);
+        const pr = loadProgress();
+        assert(pr.shopper === 'lilo' && pr.bestSweepWave === 4 && pr.bestSweepScore === 3850, 'Sweep/Lilo persistence failed');
+      } finally {
+        if (prevPr === null) localStorage.removeItem(PROGRESS_KEY);
+        else localStorage.setItem(PROGRESS_KEY, prevPr);
+      }
+    });
+
+    test('23. Floor pickups spawn only on walkable aisle tiles clear of checkout & spills', () => {
+      const w = createWorld(8);
+      assert(w.pickups.length === 2, `Expected 2 floor pickups on L8, got ${w.pickups.length}`);
+      for (const pu of w.pickups) {
+        const c = Math.floor(pu.x / w.navGrid.cellSize);
+        const r = Math.floor(pu.y / w.navGrid.cellSize);
+        assert(w.navGrid.blocked[r * w.navGrid.cols + c] === 0, 'Pickup spawned on blocked cell');
+      }
+    });
+
+    test('24. Promo expiry announces PA chime event & selects a missing list item', () => {
+      const w = createWorld(4, { requiredList: ['bread', 'apple', 'milk', 'steak', 'chips'] });
+      w.promo.timer = 0.01;
+      stepWorld(w, {}, 0.03);
+      assert(w.events.some((e) => e.type === 'newPromo'), 'Expected newPromo PA announcement event');
+      assert(w.requiredList.includes(w.promo.productId), 'New promo must target a required item');
+    });
+
+    const ul = document.getElementById('results');
+    let passed = 0;
+    for (const r of results) {
+      const li = document.createElement('li');
+      if (r.ok) {
+        passed++;
+        li.className = 'pass';
+        li.textContent = `PASS  ${r.name}`;
+      } else {
+        li.className = 'fail';
+        li.textContent = `FAIL  ${r.name} -> ${r.error}`;
+      }
+      ul.appendChild(li);
+    }
+
+    const failed = results.length - passed;
+    const sum = document.getElementById('summary');
+    sum.className = failed === 0 ? 'ok' : 'bad';
+    sum.textContent = failed === 0
+      ? `ALL ${passed}/${results.length} TESTS PASSED`
+      : `${failed} FAILED (${passed}/${results.length} passed)`;
+  </script>
+</body>
+</html>

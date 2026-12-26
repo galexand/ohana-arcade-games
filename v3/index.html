@@ -9,10 +9,10 @@
 <title>Ohana Arcade • Carbon v3</title>
 <style>
   :root {
-    --sky-grad-a: #1a2456;
-    --sky-grad-b: #6e3570;
-    --sky-grad-c: #f06e6c;
-    --sky-grad-d: #ffb86c;
+    --sky-grad-a: #040b1a;
+    --sky-grad-b: #0a2547;
+    --sky-grad-c: #0e5a6f;
+    --sky-grad-d: #22d3ee;
     --glass: rgba(15, 22, 48, 0.62);
     --glass-strong: rgba(13, 19, 44, 0.84);
     --glass-border: rgba(255, 232, 195, 0.22);
@@ -966,7 +966,7 @@
   <header class="topBar">
     <div class="brandMini"><span class="brandDot"></span> OHANA ARCADE · CARBON V3</div>
     <div class="topControls">
-      <a class="pillBtn" id="mainHubLink" href="../index.html" style="text-decoration:none;background:var(--glass);border:1px solid var(--glass-border);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:8px 13px;box-shadow:0 6px 20px rgba(0,0,0,0.22);">← Main Menu</a>
+      <a class="pillBtn" id="mainHubLink" href="../index.html" style="text-decoration:none;background:var(--glass);border:1px solid var(--glass-border);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:8px 13px;box-shadow:0 6px 20px rgba(0,0,0,0.22);">⚡ Neon Games</a>
       <a class="pillBtn" id="v1Link" href="../v1/index.html" style="text-decoration:none;background:var(--glass);border:1px solid var(--glass-border);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:8px 13px;box-shadow:0 6px 20px rgba(0,0,0,0.22);">🕹️ Classic v1</a>
       <a class="pillBtn" id="opusLink" href="../v4/index.html" style="text-decoration:none;background:var(--glass);border:1px solid var(--glass-border);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:8px 13px;box-shadow:0 6px 20px rgba(0,0,0,0.22);">🌺 Opus 5.6</a>
       <div class="glassGroup" id="skyToggle" role="group" aria-label="Sky mood">
@@ -986,7 +986,7 @@
     <div class="mascotWrap" id="mascotBtn" title="Aloha!">
       <canvas id="mascotCanvas" width="144" height="144"></canvas>
     </div>
-    <h1 class="heroTitle">Ohana Arcade · v3</h1>
+    <h1 class="heroTitle">Ohana Arcade · Carbon v3</h1>
     <p class="heroSub" id="sub"></p>
     <div class="heroMeta">
       <span class="metaPill" id="countPill">💎 Carbon v3</span>
@@ -1214,18 +1214,18 @@ const GAMES = [
     id: 'shopping-with-coco',
     category: 'quests',
     accent: '#06b6d4',
-    badge: 'NEW • 2.5D',
-    badgeRo: 'NOU • 2.5D',
+    badge: 'V3 • SWEEP & GPS',
+    badgeRo: 'V3 • SWEEP & GPS',
     featured: true,
-    chips: ['Isometric 2.5D', 'Tap-to-Walk A*', '10 Levels'],
-    chipsRo: ['Izometric 2.5D', 'Navigare A*', '10 Nivele'],
+    chips: ['4 Ohana Perks', 'Tap-List GPS', 'Supermarket Sweep'],
+    chipsRo: ['4 Abilități', 'GPS pe Listă', 'Supermarket Sweep'],
     title: 'Shopping with Coco',
     href: 'shopping-with-coco/index.html',
     icon: '🛒',
-    desc: 'Ground-up 2.5D isometric supermarket! Play Bunicul, Coco, or Stitch through 10 evolving Lidl & Kaufland stores with A* tap-to-walk, NPC shoppers, wet-floor spills, Flash Sales & conveyor checkout!',
-    descRo: 'Supermarket izometric 2.5D rescris de la zero! Joacă cu Bunicul, Coco sau Stitch prin 10 magazine Lidl & Kaufland cu navigare A*, cumpărători NPC, zone alunecoase, Oferte Flash și casă cu bandă!',
-    short: 'Isometric 2.5D Hypermarket (10 Levels)',
-    shortRo: 'Hipermarket Izometric 2.5D (10 Nivele)',
+    desc: 'Upgraded 2.5D Isometric Hypermarket v3! Choose Grandpa, Coco, Stitch, or Lilo (each with unique cart perks!), tap any list item for A* GPS auto-walk, grab Espresso Turbo & Golden Coupons, enjoy a 32-step Bossa-Nova OST, and play 10 Lidl & Kaufland stores or endless 75s Supermarket Sweep!',
+    descRo: 'Hipermarket Izometric 2.5D v3! Joacă cu Bunicul, Coco, Stitch sau Lilo (fiecare cu abilități unice!), atinge orice produs din listă pentru navigare GPS A*, ia Espresso Turbo și Cupoane de Aur, ascultă muzica Bossa-Nova pe 32 pași și cucerește 10 magazine sau modul infinit Supermarket Sweep!',
+    short: '4 Perks, Tap-List GPS & Supermarket Sweep',
+    shortRo: '4 Abilități, GPS pe Listă & Sweep Rush',
   },
   {
     id: 'shopping-with-coco-3d',
@@ -1293,7 +1293,7 @@ const GAMES = [
 
 const TEXT = {
   en: {
-    mainHubLabel: '← Main Menu',
+    mainHubLabel: '⚡ Neon Games',
     v1Label: '🕹️ Classic v1',
     sub: 'Carbon v3 Edition — upgraded physics, AI, 32-step procedural soundtracks & new modes!',
     play: 'PLAY V3',
@@ -1326,7 +1326,7 @@ const TEXT = {
     },
   },
   ro: {
-    mainHubLabel: '← Meniul Principal',
+    mainHubLabel: '⚡ Neon Games',
     v1Label: '🕹️ Clasic v1',
     sub: 'Ediția Carbon v3 — fizică nouă, AI inteligent, coloană sonoră pe 32 pași și moduri noi!',
     play: 'JOACĂ V3',
@@ -1366,6 +1366,7 @@ const READY_V3 = new Set([
   'jazz-jackrabbit',
   'ohana-karts',
   'ohana-sumo',
+  'shopping-with-coco',
   'spaceship-racers',
   'super-jumper',
 ]);
