@@ -6,6 +6,8 @@
 <title>Ohana Karts</title><link rel="icon" href="data:,"><link rel="stylesheet" href="kit.css">
 <style>
 /* title */
+.kk-heroes { display: flex; align-items: flex-end; justify-content: center; margin-bottom: -.12em; } .kk-heroes canvas { width: clamp(64px, 23vw, 112px) !important; height: auto !important; margin: 0 -4px -6px; transform: rotate(3deg); position: relative; z-index: 1; }
+.kk-helpers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .kk-helpers canvas { width: 100%; height: 104px; object-fit: cover; object-position: 50% 58%; border-radius: 14px; display: block; }
 .kk-title .kit-card { background: none; box-shadow: none; width: min(100%, 470px); padding: 6px 4px; animation: none; }
 .kk-title .kit-card::before { display: none; }
 .kk-title { background: linear-gradient(180deg, rgba(14,40,54,.5), rgba(14,40,54,0) 38%, rgba(14,40,54,.62)); }
@@ -51,13 +53,17 @@
 .kk-hero { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 4px 16px; align-items: center; background: var(--cream-2); border-radius: 18px; padding: 8px 16px 8px 8px; }
 .kk-hero canvas { width: 116px !important; height: 116px !important; border-radius: 13px; display: block; } .kk-hero h3 { margin: 0 0 7px; font-size: 20px; line-height: 1.1; } .kk-hero .kk-stats { grid-template-columns: 1fr 1fr; }
 .kk-driver .kit-desc { min-height: 0; } .kk-driver .kit-cell { min-height: 0; }
-@media (max-width: 559px) { .kk-track .kit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kk-driver .kit-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; } .kk-driver .kit-cell { font-size: 11.5px; padding: 4px 1px 6px; border-radius: 13px; } .kk-podium .kk-order canvas { display: none; } }
+@media (max-width: 559px) { .kk-track .kit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kk-driver .kit-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; } .kk-driver .kit-cell { font-size: 11.5px; padding: 4px 1px 6px; border-radius: 13px; } .kk-podium .kk-order canvas { display: none; } }
 .kk-podium .kk-order { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-@media (max-height: 480px) and (min-width: 560px) { .kk-driver .kit-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; } .kk-driver .kit-cell { font-size: 11.5px; } .kk-driver .kit-body { gap: 6px; } .kk-hero { grid-template-columns: 88px minmax(0, 1fr); padding: 4px 14px 4px 6px; } .kk-hero canvas { width: 84px !important; height: 84px !important; } .kk-hero .kk-stats { grid-template-columns: repeat(4, 1fr); } .kk-podium .kk-order canvas { display: none; } }
+@media (max-height: 480px) and (min-width: 560px) { .kk-driver .kit-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px; } .kk-driver .kit-cell { font-size: 11px; } .kk-driver .kit-body { gap: 6px; } .kk-hero { grid-template-columns: 88px minmax(0, 1fr); padding: 4px 14px 4px 6px; } .kk-hero canvas { width: 84px !important; height: 84px !important; } .kk-hero .kk-stats { grid-template-columns: repeat(4, 1fr); } .kk-podium .kk-order canvas { display: none; } }
 @media (max-height: 480px), (max-width: 599px) { .kit-results:not(.kk-podium) .kit-actions { position: sticky; bottom: calc(-14px - var(--sb)); z-index: 2; margin: 10px -22px -24px; padding: 10px 22px calc(18px + var(--sb)); background: var(--cream); border-radius: 0 0 26px 26px; gap: 9px; } }
 @media (max-height: 480px) and (min-width: 560px) { .kit-results .kit-actions { flex-wrap: nowrap; } .kit-results .kit-actions .kit-btn { flex: 1 1 0; } }
 @media (max-width: 400px) { .kk-hero { grid-template-columns: 92px minmax(0, 1fr); gap: 4px 10px; } .kk-hero canvas { width: 92px !important; height: 92px !important; } .kk-modes .kit-btn { font-size: 16px; padding: 8px 10px; gap: 7px; } }
 @media (max-width: 350px) { .kit-results:not(.kk-podium) .kit-actions { margin-left: -15px; margin-right: -15px; padding-left: 15px; padding-right: 15px; } .kk-pill { padding: 0 9px; } .kk-row { gap: 6px; } .kk-podium .kk-order li { font-size: 12px; gap: 5px; padding: 0 7px 0 4px; } .kk-podium .kk-order b { width: 22px; height: 22px; } }
+.kk-driver .kit-cell-label { white-space: nowrap; overflow-wrap: normal; }
+@media (max-width: 400px) { .kk-driver .kit-cell { font-size: 10px; letter-spacing: -.03em; } }
+@media (max-height: 480px) and (max-width: 720px) { .kk-driver .kit-cell { font-size: 10px; letter-spacing: -.03em; } .kk-modes .kit-btn:not(.primary) { font-size: 14px; padding: 6px 8px; gap: 7px; } }
+@media (min-height: 481px) and (max-height: 660px) and (min-width: 560px) { .kk-heroes canvas { width: 92px !important; } .kk-logo b { font-size: 106px; } .kk-modes { margin-top: 12px; } }
 </style>
 </head><body>
 <script src="kit.js"></script>
@@ -94,8 +100,10 @@ const { clamp, lerp, smoothstep, damp, approach, TAU, wrapAngle } = Kit.math;
 const V = Kit.gl.vec3, M4 = Kit.gl.mat4, L2 = (en, ro) => ({ en, ro });
 
 // ---- the cast: the only place that knows who drives. `id` is a Kit.chars3d id, stats come from the kit.
-// size: scale in the seat, body: kart shape, unlock: stars needed
+// size: scale in the seat, body: kart shape, unlock: stars needed. Optional: paint [main, second] and stats [speed, power, handling]
 const ROSTER = [
+  { id: 'bip', body: 'saucer', size: 1.0, paint: ['#a4e02f', '#ff8a2b'] },
+  { id: 'maia', body: 'crate', size: 0.96, paint: ['#2f9fe6', '#ffc52e'], stats: [4, 3, 4] },
   { id: 'kimo', body: 'surf', size: 1.0 },
   { id: 'lehua', body: 'dart', size: 0.86 },
   { id: 'nalu', body: 'tub', size: 0.95 },
@@ -107,15 +115,19 @@ const ROSTER = [
   { id: 'pinch', body: 'boat', size: 0.9, unlock: 9 },
   { id: 'pohaku', body: 'rod', size: 0.6, unlock: 16 },
 ].map(d => {
-  const c = Kit.chars3d.info(d.id), [speed, power, handling] = Array.isArray(c.stats) ? c.stats : [c.stats.speed, c.stats.power, c.stats.handling];
-  return Object.assign(d, { name: c.name, desc: c.desc, color: c.color, accent: c.accent, height: c.height, speed, power, handling });
+  const c = Kit.chars3d.info(d.id), [speed, power, handling] = d.stats || (Array.isArray(c.stats) ? c.stats : [c.stats.speed, c.stats.power, c.stats.handling]), [accent, color] = d.paint || [c.accent, c.color];
+  return Object.assign(d, { name: c.name, desc: c.desc, color, accent, height: c.height, speed, power, handling });
 });
+const LEADS = ['bip', 'maia']; // the faces of the game: title, help, cup
 const driver = id => ROSTER.find(d => d.id === id) || ROSTER[0];
 
+// field: how much slower each rival is than `pace`, dealt out at random: two strong ones up front, the rest within a beginner's reach
+// calm: how much the kart eases off in bends when nobody steers
+// guard: firmer steering help at open edges and in tight bends; rocks: how many per eruption and metres between them
 // vmax m/s; skill and pace of the opponents; band = rubber-banding limit on their top speed
 const CLASSES = [
   { id: 0, name: L2('Breeze', 'Briză'), sub: L2('easy', 'ușor'), vmax: 20.5, skill: 0.3, pace: 0.885, band: 0.05, turn: 1.0 },
-  { id: 1, name: L2('Wind', 'Vânt'), sub: L2('medium', 'mediu'), vmax: 24.5, skill: 0.68, pace: 0.96, band: 0.04, turn: 1.06 },
+  { id: 1, name: L2('Wind', 'Vânt'), sub: L2('medium', 'mediu'), vmax: 24.5, skill: 0.68, pace: 0.96, band: 0.04, turn: 1.06, guard: true, rocks: [5, 27], field: [0.045, 0.02, -0.075, -0.09, -0.105], calm: 0.29 },
   { id: 2, name: L2('Hurricane', 'Uragan'), sub: L2('hard', 'greu'), vmax: 28.5, skill: 0.9, pace: 0.955, band: 0.03, turn: 1.13 },
 ];
 const LAPS = 3, CUP_POINTS = [12, 9, 7, 5, 3, 1];
@@ -133,11 +145,11 @@ const ITEMS = {
 };
 const ITEM_IDS = Object.keys(ITEMS);
 
-// ---- tracks. easyPace: rivals on the easy class, so that a beginner has the same chance everywhere. gold = lap times for the gold, silver and bronze medal. main / branch points: [x, z, y, {w: road half width, b: bank in degrees (+ = right side down), l, r: shoulders}]
+// ---- tracks. ease: pace of the rivals on [easy, medium], so that a beginner has a fair chance on every track. gold = lap times for the gold, silver and bronze medal. main / branch points: [x, z, y, {w: road half width, b: bank in degrees (+ = right side down), l, r: shoulders}]
 // Positions along a track are given in "u": the index of the control point (fractions allowed).
 const TRACKS = [
   {
-    id: 'beach', easyPace: 0.97, name: L2('Tide Beach', 'Plaja Mareelor'), desc: L2('At low tide the wet sand is a shortcut. Watch the flags!', 'La reflux, nisipul ud e o scurtătură. Uită-te la steag!'),
+    id: 'beach', ease: [0.97, 0.892], name: L2('Tide Beach', 'Plaja Mareelor'), desc: L2('At low tide the wet sand is a shortcut. Watch the flags!', 'La reflux, nisipul ud e o scurtătură. Uită-te la steag!'),
     colors: ['#29b6c9', '#ffe2a6', '#ff7f5a'], gold: [30, 33, 38], scale: 1.12, g: 26, w: 6.5, sh: 4.5,
     song: { bpm: 124, root: 'C3', scale: 'major', chords: [0, 5, 3, 4], lead: 'steel', density: 0.6, seed: 11 },
     main: [
@@ -150,7 +162,7 @@ const TRACKS = [
     ramps: [{ u: 3.05, x: 2.2, w: 5, len: 7, h: 1.6 }, { u: 12.9, x: 0, w: 13, len: 8, h: 1.5 }],
   },
   {
-    id: 'island', easyPace: 0.945, name: L2('Volcano Island', 'Insula Vulcanului'), desc: L2('When the volcano rumbles, dodge the red circles.', 'Când vulcanul bubuie, ferește-te de cercurile roșii.'),
+    id: 'island', ease: [0.945, 0.875], name: L2('Volcano Island', 'Insula Vulcanului'), desc: L2('When the volcano rumbles, dodge the red circles.', 'Când vulcanul bubuie, ferește-te de cercurile roșii.'),
     colors: ['#3b2450', '#ff7a3a', '#2c8f56'], gold: [37.5, 41.5, 48], scale: 1.05, g: 26, w: 6.2, sh: 3.6,
     song: { bpm: 128, root: 'D3', scale: 'dorian', chords: [0, 3, 6, 4], lead: 'marimba', density: 0.7, seed: 23 },
     main: [
@@ -163,7 +175,7 @@ const TRACKS = [
     ramps: [{ u: 16.95, x: 0, w: 12.4, len: 8, h: 1.7 }], drops: [[17.25, 18.7, 0]],
   },
   {
-    id: 'house', easyPace: 0.94, name: L2('Giant House', 'Casa Uriașă'), desc: L2('You are toy-sized. Do not bump the robot vacuum!', 'Ești cât o jucărie. Nu te ciocni de robotul aspirator!'),
+    id: 'house', ease: [0.94, 0.845], name: L2('Giant House', 'Casa Uriașă'), desc: L2('You are toy-sized. Do not bump the robot vacuum!', 'Ești cât o jucărie. Nu te ciocni de robotul aspirator!'),
     colors: ['#f2c58a', '#4f9bd9', '#e2574c'], gold: [32.5, 36, 42], scale: 1.12, g: 26, w: 6.2, sh: 4,
     song: { bpm: 132, root: 'F3', scale: 'mixolydian', chords: [0, 3, 4, 3], lead: 'square', density: 0.65, seed: 37 },
     main: [
@@ -176,7 +188,7 @@ const TRACKS = [
     ramps: [{ u: 1.75, x: -3, w: 5, len: 6, h: 1.4 }, { u: 19.6, x: 0, w: 13, len: 6, h: 1.1 }], drops: [[13.3, 15.2, 0], [19.1, 21.7, 0]],
   },
   {
-    id: 'planet', easyPace: 0.995, name: L2('Bouncy Planet', 'Planeta Săltăreață'), desc: L2('Low gravity! Ride the steam vents and do tricks in the air.', 'Gravitație mică! Folosește gheizerele și fă figuri în aer.'),
+    id: 'planet', ease: [0.995, 0.95], name: L2('Bouncy Planet', 'Planeta Săltăreață'), desc: L2('Low gravity! Ride the steam vents and do tricks in the air.', 'Gravitație mică! Folosește gheizerele și fă figuri în aer.'),
     colors: ['#3a1f6b', '#ff8fd0', '#39e0c8'], gold: [32, 35.5, 41.5], scale: 1.12, g: 9.5, w: 7, sh: 4.5,
     song: { bpm: 118, root: 'A2', scale: 'lydian', chords: [0, 1, 4, 0], lead: 'marimba', density: 0.5, seed: 51 },
     main: [
@@ -187,7 +199,7 @@ const TRACKS = [
     vents: [[3.3, 0], [7.4, -2.5], [12.7, 2]], startU: 1, boxes: [2.5, 7.0, 11.2, 15.6], pads: [[1.9, 2.4], [8.2, 0], [16.2, 0]], ramps: [],
   },
   {
-    id: 'space', easyPace: 1.05, name: L2('Star Highway', 'Autostrada Stelelor'), desc: L2('The road grips you, even upside down. Mind the open edges!', 'Drumul te ține lipit, chiar și cu capul în jos. Atenție la marginile deschise!'),
+    id: 'space', ease: [1.05, 1.02], name: L2('Star Highway', 'Autostrada Stelelor'), desc: L2('The road grips you, even upside down. Mind the open edges!', 'Drumul te ține lipit, chiar și cu capul în jos. Atenție la marginile deschise!'),
     colors: ['#0b1038', '#8b5cff', '#35e6ff'], gold: [40, 43.5, 50], scale: 1.15, g: 30, mag: true, w: 6.6, sh: 1.2,
     song: { bpm: 134, root: 'E3', scale: 'minor', chords: [0, 5, 2, 6], lead: 'square', density: 0.75, seed: 77 },
     main: [
@@ -1108,12 +1120,13 @@ function assist(race, k, inp) {
   k.idleT = Math.abs(inp.steer) > 0.08 || inp.drift ? 0 : (k.idleT || 0) + 1 / 120; k.helper.calm = k.idleT > 0.9; k.helper.lineF = k.helper.calm ? 0 : 0.8;
   const P = k.path, hw = P.val(P.hw, k.s), out = k.x / hw, going = Math.sin(k.a + Math.atan2(k.vs, Math.max(3, k.vf))), edge = smoothstep(0.35, 0.95, Math.abs(out) + going * Math.sign(out) * 0.9), idle = Math.abs(inp.steer) < 0.08, qi = Math.min(P.n, Math.round((k.s + 5) / P.step)), open = (out > 0 ? P.er : P.el)[qi] === 1;
   // next to an open edge the help is firmer, and lets go of a drift that would carry the kart over it
-  const brink = open ? smoothstep(0.3, 0.75, Math.abs(out) + going * Math.sign(out) * 1.2) : 0; if (k.drift) { if (brink > 0.8) inp.drift = false; else return; }
+  const firm = race.cls.guard ? 0.12 : 0, brink = open ? smoothstep(0.3 - firm, 0.75 - firm, Math.abs(out) + going * Math.sign(out) * 1.2) : 0; if (k.drift) { if (brink > 0.8) inp.drift = false; else return; }
   inp.steer = idle ? clamp(o.steer * 0.95, -1, 1) : clamp(lerp(inp.steer, o.steer, Math.max(edge * 0.8, brink)), -1, 1);
   if (idle && o.brake && k.vf > k.top * 0.6) inp.gas = false;
+  if (race.cls.guard && !idle && o.brake) inp.gas = false; // too fast for the bend: lift, the steering stays with the player
   if (k.helper.calm && !k.air) {
     let kg = 0; for (let d = 0; d < 14; d += 3.5) kg = Math.max(kg, Math.abs(P.val(P.kg, k.s + d)));
-    const cap = k.top * (1 - EASY * smoothstep(1 / 220, 1 / 45, kg)); if (k.vf > cap) { inp.gas = false; if (k.vf > cap + 3) inp.brake = true; }
+    const cap = k.top * (1 - (race.cls.calm || EASY) * smoothstep(1 / 220, 1 / 45, kg)); if (k.vf > cap) { inp.gas = false; if (k.vf > cap + 3) inp.brake = true; }
     if (kg > 1 / 60 && k.idleT > 3 && k.nudged !== k.maxLap) { k.nudged = k.maxLap; race.emit('nudge', k); }
   }
 }
@@ -1127,11 +1140,11 @@ class Race {
     const C = this.course, humans = o.humans || [], used = humans.map(h => h.driver), pool = o.cast || this.r.shuffle(ROSTER.map(d => d.id).filter(id => !used.includes(id))), ai = o.ai === undefined ? 6 - humans.length : o.ai;
     const grid = []; for (let i = 0; i < ai; i++) grid.push({ d: pool[i % pool.length] }); humans.forEach((h, i) => grid.push({ d: h.driver, h: i }));
     if (o.order) grid.sort((a, b) => o.order.indexOf(a.d) - o.order.indexOf(b.d));
-    const n = grid.length;
+    const n = grid.length, field = (this.cls.field || []).slice();
     grid.forEach((e, i) => {
       const k = new Kart(this, driver(e.d), i), back = 5 + i * 3.4, x = n === 1 ? 0 : (i % 2 ? 1 : -1) * 2.4; k.prog = -back; k.reset(C.main, C.main.wrap(C.start - back), x); k.ms = k.s; k.grid = i;
       if (e.h !== undefined) { k.human = e.h; k.cfg = humans[e.h]; k.revT = 9; }
-      else { const spread = this.r.range(-0.12, 0.1); k.ai = makeAI(this, k, clamp(this.cls.skill + spread, 0.15, 1), this.r); k.ai.start = this.r.range(0.05, 0.9) * (1.4 - k.ai.skill); k.pace = this.cls.pace * (this.cls.id ? 1 : this.def.easyPace || 1) + this.r.range(-0.018, 0.012); }
+      else { const spread = this.r.range(-0.12, 0.1); k.ai = makeAI(this, k, clamp(this.cls.skill + spread, 0.15, 1), this.r); k.ai.start = this.r.range(0.05, 0.9) * (1.4 - k.ai.skill); k.pace = this.cls.pace * ((this.def.ease || [])[this.cls.id] || 1) + this.r.range(-0.018, 0.012) + (field.length ? field.splice(this.r.int(0, field.length - 1), 1)[0] : 0); }
       this.karts.push(k);
     });
     this.humans = this.karts.filter(k => k.human >= 0).sort((a, b) => a.human - b.human);
@@ -1155,8 +1168,8 @@ class Race {
     if (this.erupt !== undefined && this.phase === 'race') {
       this.erupt -= dt; if (this.erupt < 2.4 && !this.rumble) { this.rumble = 1; this.emit('rumble'); }
       if (this.erupt <= 0) {
-        this.erupt = 19; this.rumble = 0; const lead = this.humans.length ? this.humans : this.karts.slice(0, 1);
-        for (const h of lead) for (let i = 0; i < 7; i++) { const s = m.wrap(mainS(C, h.path, h.s) + 38 + i * 21 + this.r.range(-4, 4)), hw = m.val(m.hw, s); this.rocks.push({ path: m, s, x: (i % 2 ? 1 : -1) * this.r.range(0.05, 0.8) * hw, r: 1.9, t: -1.7 - i * 0.26 }); }
+        this.erupt = 19; this.rumble = 0; const [count, gap] = this.cls.rocks || [7, 21]; const lead = this.humans.length ? this.humans : this.karts.slice(0, 1);
+        for (const h of lead) for (let i = 0; i < count; i++) { const s = m.wrap(mainS(C, h.path, h.s) + 38 + i * gap + this.r.range(-4, 4)), hw = m.val(m.hw, s); this.rocks.push({ path: m, s, x: (i % 2 ? 1 : -1) * this.r.range(0.05, 0.8) * hw, r: 1.9, t: -1.7 - i * 0.26 }); }
       }
       for (const o of this.rocks) {
         const was = o.t; o.t += dt; if (was < 0 && o.t >= 0) { this.emit('rock', null, o); for (const k of this.karts) if (k.path === o.path && k.h < 2 && Math.hypot(m.delta(o.s, k.s), o.x - k.x) < 2.7) hitKart(this, k, 'spin'); }
@@ -1260,6 +1273,7 @@ class Race {
     }
   }
   bands() {
+    if (this.o.mode === 'demo') { const [a, b] = LEADS.map(id => this.karts.find(k => k.d.id === id)); if (a && b) { a.ai.off = -1.7; b.ai.off = 1.7; b.band = this.cls.pace * (1 + clamp((a.prog + 1.5 - b.prog) / 50, -0.12, 0.12)); } return; } // the two heroes stay side by side behind the menu
     const h = this.humans.filter(k => !k.finT); if (!h.length) return; const lead = Math.max(...h.map(k => k.prog));
     for (const k of this.karts) if (k.ai && k.human < 0) k.band = k.pace * (1 + clamp((lead - k.prog) / 900, -this.cls.band, this.cls.band)); // at most a few percent either way
   }
@@ -1310,7 +1324,19 @@ function kartGeo(d, gold) {
     if (st === 'tub') { b.roundedBox({ w: 1.28, h: 0.42, d: 1.7, r: 0.2, seg: 3, at: [0, 0.52, -0.08] }); b.sphere({ rx: 0.56, ry: 0.32, rz: 0.72, at: [0, 0.5, 0.9], seg: 16 }); b.torus({ r: 0.5, tube: 0.07, at: [0, 0.46, 1.1], rot: [0.25, 0, 0], arc: PI, seg: 14, sides: 7, color: W }); b.roundedBox({ w: 1.34, h: 0.1, d: 1.76, r: 0.05, seg: 1, at: [0, 0.6, -0.08], color: B }); }
     if (st === 'rod') { b.roundedBox({ w: 0.78, h: 0.34, d: 1.05, r: 0.12, seg: 2, at: [0, 0.54, 0.88] }); b.roundedBox({ w: 1.16, h: 0.34, d: 1.05, r: 0.14, seg: 2, at: [0, 0.52, -0.45] }); for (const x of [-0.17, 0.17]) for (let i = 0; i < 3; i++) b.cylinder({ r: 0.06, h: 0.22, at: [x * 1.5, 0.78, 0.62 + i * 0.24], seg: 7, color: '#c9d2da' }); b.box({ w: 0.14, h: 0.01, d: 1.04, at: [0, 0.72, 0.88], color: W }); b.box({ w: 0.66, h: 0.24, d: 0.05, at: [0, 0.5, 1.42], color: '#c9d2da' }); b.roundedBox({ w: 1.4, h: 0.07, d: 0.36, r: 0.03, seg: 1, at: [0, 0.86, -1.12], color: B }); for (const x of [-0.5, 0.5]) b.box({ w: 0.06, h: 0.34, d: 0.2, at: [x, 0.7, -1.08], color: DARK }); }
     if (st === 'boat') { b.grid(10, 8, (u, v) => { const a = (u - 0.5) * PI, w = 0.72 * Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, v * 1.25 - 0.25), 2.2))); return { p: [-Math.sin(a) * w, 0.78 - Math.cos(a) * 0.5 * (0.35 + w * 0.9) + v * v * 0.12, -0.95 + v * 2.6], n: [-Math.sin(a), -Math.cos(a) * 0.8, 0.2] }; }, { color: A }); b.roundedBox({ w: 1.3, h: 0.1, d: 1.5, r: 0.04, seg: 1, at: [0, 0.68, -0.2], color: W }); b.box({ w: 1.42, h: 0.5, d: 0.1, at: [0, 0.62, -0.95], color: B }); }
-    if (!wide) for (const x of [-1, 1]) b.roundedBox({ w: 0.3, h: 0.26, d: 0.95, r: 0.12, seg: 2, at: [x * 0.62, 0.42, -0.02], color: B });
+    if (st === 'saucer') { // a flying saucer that learned to drive: rim of lights, glass nose, two rocket bells
+      b.sphere({ rx: 0.74, ry: 0.2, rz: 1.28, at: [0, 0.47, 0.16], seg: 24, rings: 10 }); b.push([0, 0.46, 0.16], [0, 0, 0], [0.735, 1, 1.275]); b.torus({ r: 1, tube: 0.045, seg: 30, sides: 6, color: '#d5dfe4' }); b.pop();
+      for (let i = 0; i < 10; i++) { const a = (i + 0.5) / 10 * TAU; b.sphere({ r: 0.05, at: [Math.sin(a) * 0.755, 0.47, 0.16 + Math.cos(a) * 1.3], seg: 6, color: i % 2 ? '#93ffe2' : '#ffd84f', emissive: 1 }); }
+      b.sphere({ rx: 0.34, ry: 0.26, rz: 0.4, bottom: 0.5, at: [0, 0.6, 0.84], seg: 16, color: '#7ff2ff', color2: '#d9fdff', emissive: 0.25 }); b.sphere({ r: 0.09, at: [0, 0.72, 0.84], seg: 8, color: '#ff8a2b', emissive: 0.5 }); b.torus({ r: 0.36, tube: 0.04, at: [0, 0.61, 0.84], seg: 20, sides: 6, color: B });
+      for (const x of [-1, 1]) { b.push([x * 0.5, 0.62, -0.92], [0.12, 0, -x * 0.5]); b.box({ w: 0.07, h: 0.3, d: 0.34, color: B }); b.sphere({ r: 0.075, at: [0, 0.2, -0.05], seg: 8, color: '#93ffe2', emissive: 1 }); b.pop(); }
+    }
+    if (st === 'crate') { // an explorer's soapbox: planks, rope, a brass spyglass and a bedroll
+      b.roundedBox({ w: 0.86, h: 0.36, d: 1.08, r: 0.1, seg: 2, at: [0, 0.54, 0.86] }); b.box({ w: 0.2, h: 0.372, d: 1.09, at: [0, 0.54, 0.86], color: B }); const star = Array.from({ length: 10 }, (_, i) => { const a = i / 10 * TAU, q = i % 2 ? 0.09 : 0.2; return [Math.sin(a) * q, Math.cos(a) * q]; }); b.extrude({ points: star, depth: 0.04, at: [0, 0.735, 0.86], rot: [-PI / 2, 0, 0], color: '#fff4df' });
+      for (const x of [-1, 1]) { for (let i = 0; i < 3; i++) b.box({ w: 0.07, h: 0.12, d: 1.3, at: [x * 0.56, 0.42 + i * 0.13, -0.28], color: i % 2 ? '#c98f57' : '#dca66c' }); for (const z of [-0.8, 0.28]) b.cylinder({ r: 0.05, h: 0.5, at: [x * 0.585, 0.56, z], seg: 7, color: '#a5713f' }); b.torus({ r: 0.1, tube: 0.028, at: [x * 0.62, 0.58, -0.26], rot: [0, 0, PI / 2], seg: 12, sides: 5, color: '#fff0c8' }); }
+      b.push([0.3, 0.79, 0.95], [PI / 2, 0, 0]); b.cylinder({ r: 0.06, h: 0.34, at: [0, -0.1, 0], seg: 10, color: '#d9a441', gloss: 0.9 }); b.cylinder({ r: 0.078, h: 0.22, at: [0, 0.16, 0], seg: 10, color: '#8a5232' }); b.torus({ r: 0.08, tube: 0.018, at: [0, 0.27, 0], seg: 12, sides: 5, color: '#f1c868', gloss: 0.9 }); b.pop();
+      b.cylinder({ r: 0.15, h: 0.86, at: [0, 0.74, -1.0], rot: [0, 0, PI / 2], seg: 12, color: '#e0372f' }); for (const x of [-0.26, 0.26]) b.torus({ r: 0.155, tube: 0.024, at: [x, 0.74, -1.0], rot: [0, 0, PI / 2], seg: 12, sides: 5, color: '#7a4a2a' }); for (const x of [-0.435, 0.435]) b.cylinder({ r: 0.09, h: 0.02, at: [x, 0.74, -1.0], rot: [0, 0, PI / 2], seg: 10, color: '#fff0c8' });
+    }
+    if (!wide && st !== 'saucer' && st !== 'crate') for (const x of [-1, 1]) b.roundedBox({ w: 0.3, h: 0.26, d: 0.95, r: 0.12, seg: 2, at: [x * 0.62, 0.42, -0.02], color: B });
     for (const x of [-0.32, 0.32]) { b.sphere({ r: 0.1, at: [x, 0.52, st === 'dart' ? 1.1 : st === 'surf' ? 1.38 : 1.44], seg: 8, color: '#fff6c8', emissive: 1 }); b.sphere({ r: 0.075, at: [x * 1.35, 0.5, -1.06], seg: 7, color: '#ff3b3b', emissive: 0.9 }); }
     b.roundedBox({ w: 0.66, h: 0.32, d: 0.4, r: 0.1, seg: 2, at: [0, 0.54, -0.92], color: DARK }); for (const x of [-0.24, 0.24]) { b.cylinder({ r: 0.1, r2: 0.13, h: 0.42, at: [x, 0.62, -1.16], rot: [-PI / 2 + 0.35, 0, 0], seg: 10, color: '#c9d2da', open: true }); b.cylinder({ r: 0.09, h: 0.02, at: [x, 0.66, -1.25], rot: [-PI / 2 + 0.35, 0, 0], seg: 10, color: '#1b1418' }); }
     b.roundedBox({ w: 0.7, h: 0.4, d: 0.14, r: 0.07, seg: 2, at: [0, 0.76, -0.62], rot: [-0.18, 0, 0], color: B }); b.roundedBox({ w: 0.7, h: 0.1, d: 0.62, r: 0.05, seg: 1, at: [0, 0.56, -0.32], color: DARK });
@@ -1365,7 +1391,7 @@ class RaceView {
     this.reach = duo ? { island: 126, planet: 150, house: 1e9 }[id] || 168 : 1e9; if (duo) { const E = S.env; E.shadowRadius = 20; if (id !== 'house') { E.fogStart = 62; E.fogEnd = this.reach - 3; } } this.far = world.root.children.filter(n => n.geometry && n.visible && !world.lows.includes(n) && !n.water && n.fog && !(n.geometry.radius > 260 && !n.instances)).map(n => { const b = n.instances ? n.instances.bounds() : n.geometry; return { n, c: [b.center[0], b.center[1], b.center[2]], r: b.radius, move: !n.instances && b.center[0] ** 2 + b.center[2] ** 2 < 900 }; }); this.karts = []; this.msgs = [[], []]; this.sfxT = {};
     for (const k of race.karts) {
       const root = S.add(G.node()), gold = k.human >= 0 && k.cfg && k.cfg.gold, body = root.add(G.node(duo && k.human < 0 ? lighter(kartGeo(k.d), 0.08) : kartGeo(k.d, gold), { outline: k.human >= 0 && !duo })), seat = body.add(G.node({ at: [0, SEAT, -0.26], scale: k.d.size }));
-      const far = seat.add(G.node(duo ? lighter(bakedDriver(k.d.id), 0.08) : bakedDriver(k.d.id), { castShadow: false })), c = Kit.chars3d.create(k.d.id, { anim: 'drive', outline: k.human >= 0 && !duo }); seat.add(c.root); if (k.human < 0 || duo) c.root.setAll('castShadow', false);
+      const far = seat.add(G.node(lighter(bakedDriver(k.d.id), duo ? 0.08 : 0.05), { castShadow: false })), c = Kit.chars3d.create(k.d.id, { anim: 'drive', outline: k.human >= 0 && !duo }); seat.add(c.root); if (k.human < 0 || duo) c.root.setAll('castShadow', false);
       const bub = root.add(G.node(this.geo('bubble', b => b.sphere({ r: 1.7, seg: 20, color: '#9fe8ff', gloss: 1 })), { transparent: true, opacity: 0.32, castShadow: false, at: [0, 0.8, 0], visible: false }));
       const WV = (u, v) => { const a = lerp(-0.2, 3.4, v), q = 1.35 * (1 - v * 0.4), w = (u - 0.5) * 2, e = 1 - w * w * 0.62; return [w * 2.1, (0.3 + (1 - Math.cos(a)) * q * 0.62) * e - 0.35, -2.3 + Math.sin(a) * q * 0.8 * e + v * 0.9]; };
       const wave = root.add(G.node(this.geo('waveB', b => { for (let i = 0; i < 15; i++) { const p = WV(i / 14, 0.97); b.sphere({ r: 0.2 + (i % 3) * 0.06, at: p, seg: 7, color: '#ffffff', emissive: 0.3 }); } for (const s of [-1, 1]) for (let i = 0; i < 5; i++) b.sphere({ r: 0.24 - i * 0.03, at: [s * (1.35 + i * 0.12), -0.05 + (i % 2) * 0.1, 1.5 - i * 0.75], seg: 7, color: '#ffffff', emissive: 0.3 }); b.sphere({ rx: 1.75, ry: 0.3, rz: 2.5, at: [0, -0.04, -0.3], seg: 16, color: '#2fb7d6', gloss: 0.6 }); }), { castShadow: false, visible: false }));
@@ -1397,7 +1423,7 @@ class RaceView {
   geo(name, f) { return RaceView.G[name] || (RaceView.G[name] = G.geometry(f)); }
   dispose() { for (const l of [...(this.engines || []), this.skidSnd, this.windSnd]) if (l) l.stop(); for (const n of [this.wheels, this.flames, this.boxes, this.nuts, this.jelly, this.rocks, this.rings, this.skid]) if (n) this.r.dispose(n); this.far.forEach(e => { e.n.visible = true; if (e.lo) e.lo.visible = false; }); this.W.root.removeSelf(); if (this.W.dust) { this.W.dust.forEach(n => n.removeSelf()); this.W.dust = null; } }
   snap() { for (const v of this.karts) { v.p0 = v.k.pos.slice(); v.f0 = v.k.fwd.slice(); v.u0 = v.k.up.slice(); v.r0 = v.k.right.slice(); } this.cams.forEach((c, i) => { const k = this.follow(i); c.f = k.fwd.slice(); c.u = k.up.slice(); c.h = k.h; this.camPose(c, k, 0.001); c.p0 = c.p.slice(); c.q0 = c.q.slice(); c.u0 = c.u.slice(); }); }
-  follow(i) { return this.race.humans[i] || this.race.order[0]; }
+  follow(i) { return this.race.humans[i] || this.race.karts.find(k => k.d.id === LEADS[0]) || this.race.order[0]; }
   viewOf(k) { return k.human >= 0 && k.human < this.cams.length ? k.human : -1; }
   play(name, k, o) { if (this.o.quiet) return; const now = this.t; if (this.sfxT[name] > now) return; this.sfxT[name] = now + 0.05; let vol = 1; if (k && k.human < 0) { const d = Math.min(...this.race.humans.map(h => V.dist(h.pos, k.pos))); if (d > 32) return; vol = 0.55 * (1 - d / 36); } Kit.audio.play(name, Object.assign({ vol }, o)); }
   msg(i, text, color, ms = 1.3, size = 1) { if (i >= 0 && i < this.cams.length) { const L = this.msgs[i]; if (L.length > 1) L.shift(); L.push({ text, color, t: 0, ms, size }); } }
@@ -1629,7 +1655,7 @@ function playSong(def, last) {
   const s = def.song, base = Kit.audio.songs ? Kit.audio.songs.race : {}; Kit.audio.music(Object.assign({}, base, s, { name: def.id + (last ? '-last' : ''), bpm: Math.round(s.bpm * (last ? 1.14 : 1)) }), { intensity: last ? 1 : 0.62, fade: 0.15 });
 }
 // ================================================================ GAME: saves, ghosts, modes, menus
-const save = Kit.save('karts', { version: 1, lowerIsBetter: true, defaults: { driver: 'kimo', driver2: 'lehua', track: 'beach', cls: 0, assist: null, auto: null, gold: false, goldOn: true, stars: {}, laps: {}, trial: {}, cups: {}, raced: 0 } });
+const save = Kit.save('karts', { version: 1, lowerIsBetter: true, defaults: { driver: LEADS[0], driver2: LEADS[1], track: 'beach', cls: 0, assist: null, auto: null, gold: false, goldOn: true, stars: {}, laps: {}, trial: {}, cups: {}, raced: 0 } });
 const opt = k => { const v = save.get(k); return v === null || v === undefined ? Kit.isTouch : v; }; // help is on by default on touch screens
 const totalStars = () => Object.values(save.data.stars).reduce((a, b) => a + b, 0);
 const unlocked = d => !d.unlock || totalStars() >= d.unlock;
@@ -1740,7 +1766,7 @@ function trialResults(R, me, lap, toMenu, retry) {
 
 // ---- cup
 function startCup(drivers, cls) {
-  const r = Kit.rng(Game.seed === undefined ? Date.now() : Game.seed), cast = r.shuffle(ROSTER.map(d => d.id).filter(id => !drivers.includes(id))).slice(0, 6 - drivers.length);
+  const r = Kit.rng(Game.seed === undefined ? Date.now() : Game.seed), free = id => !drivers.includes(id), cast = LEADS.filter(free).concat(r.shuffle(ROSTER.map(d => d.id).filter(id => free(id) && !LEADS.includes(id)))).slice(0, 6 - drivers.length);
   Game.cup = { i: 0, cls, drivers, cast, pts: Object.fromEntries([...cast, ...drivers].map(id => [id, 0])) }; return cupRace();
 }
 const cupRace = () => { const c = Game.cup, order = c.i ? Object.keys(c.pts).sort((a, b) => c.pts[b] - c.pts[a]) : undefined; return startRace({ mode: 'cup', track: TRACKS[c.i].id, cls: c.cls, drivers: c.drivers, cast: c.cast, order }); };
@@ -1781,10 +1807,10 @@ function showPodium(table) {
 // ================================================================ MENUS
 let demoTrack = 0;
 function title() {
-  Kit.ui.closeAll(); shell.setEnabled(false); Game.cup = null; const demo = () => { buildRace({ mode: 'demo', track: TRACKS[demoTrack++ % TRACKS.length].id, cls: 1, drivers: [] }); Game.state = 'title'; };
+  Kit.ui.closeAll(); shell.setEnabled(false); Game.cup = null; const demo = () => { const cast = LEADS.concat(Kit.rng(Date.now()).shuffle(ROSTER.map(d => d.id).filter(id => !LEADS.includes(id))).slice(0, 4)); buildRace({ mode: 'demo', track: TRACKS[demoTrack++ % TRACKS.length].id, cls: 1, drivers: [], cast, order: cast }); Game.state = 'title'; };
   const reuse = Game.state === 'title' && Game.race; Game.state = 'title'; if (!reuse) loading(null, demo); Kit.audio.music('menu', { intensity: 0.55 });
   const M = (label, icon, onClick, kind) => Kit.ui.button({ label, icon, kind, onClick }), stars = Kit.ui.el('span', 'kk-pill'); stars.innerHTML = Kit.ui.icon('star'); stars.appendChild(Kit.ui.live(Kit.ui.el('span'), () => totalStars() + ' / ' + TRACKS.length * CLASSES.length * 3));
-  const logo = Kit.ui.el('div', 'kk-logo', [Kit.ui.el('span', '', 'OHANA'), Kit.ui.el('b', '', 'KARTS'), Kit.ui.el('i')]); logo.setAttribute('role', 'heading'); logo.setAttribute('aria-label', 'Ohana Karts');
+  const logo = Kit.ui.el('div', 'kk-logo', [Kit.ui.el('div', 'kk-heroes', [Kit.chars3d.portrait(LEADS[0], { size: 128, pose: 'cheer', angle: 0.35 }), Kit.ui.el('span', '', 'OHANA'), Kit.chars3d.portrait(LEADS[1], { size: 128, pose: 'wave', angle: -0.35 })]), Kit.ui.el('b', '', 'KARTS'), Kit.ui.el('i')]); logo.setAttribute('role', 'heading'); logo.setAttribute('aria-label', 'Ohana Karts');
   const modes = Kit.ui.el('div', 'kk-modes', [M('k.quick', 'flag', () => pickDriver('quick'), 'primary'), M('k.cup', 'trophy', () => pickDriver('cup')), M('k.trial', 'clock', () => pickDriver('trial')), M('k.duo', 'users', () => pickDriver('duo')), M('k.options', 'help', options)]);
   Kit.ui.screen({ className: 'kk-title', body: [logo, modes, Kit.ui.el('div', 'kk-row', [stars, Kit.ui.languagePicker(), Kit.ui.button({ icon: 'home', aria: 'k.arcade', small: true, onClick: () => Kit.goto(Kit.menuHref) })])], onBack: () => {} }).show();
 }
@@ -1807,8 +1833,8 @@ function pickDriver(mode, second) {
 const readyFocus = s => { const b = s.el.querySelector('.kit-btn.primary'); if (b && !Kit.isTouch) b.focus({ preventScroll: true }); return s; };
 // the driver sitting in the kart, drawn once by the main renderer
 const kartPics = {};
-function kartPortrait(d) {
-  const gold = save.get('gold') && save.get('goldOn'), key = d.id + (gold ? 'g' : ''); if (!kartPics[key]) {
+function kartPortrait(d, plain) {
+  const gold = !plain && save.get('gold') && save.get('goldOn'), key = d.id + (gold ? 'g' : ''); if (!kartPics[key]) {
     const S = G.scene('day', { shadowRadius: 3, ambient: 0.75, outlineWidth: 1.6 }), k = S.add(G.node(kartGeo(d, gold), { outline: true })), c = Kit.chars3d.create(d.id, { anim: 'drive', at: [0, SEAT, -0.26], scale: d.size }); c.parts.eyeL.scale.y = c.parts.eyeR.scale.y = 1; k.add(c.root); for (const w of WHEELS) k.add(G.node(WHEEL(), { at: [w[0], w[1], w[2]] })); S.add(G.node(G.geometry(b => b.cylinder({ r: 60, h: 0.1, at: [0, -0.05, 0], seg: 30, color: '#e9b77c' })), { castShadow: false })); S.env.clouds = 0;
     const px = 232, w = Math.min(1, px * 1.6 / R3.el.width), h = w * R3.el.width / R3.el.height; k.rotation.y = 0.62; R3.render(S, G.camera({ pos: [0, 2.1, 5.4], target: [0, 0.78, 0], fov: 30, near: 0.2, far: 60 }), { viewports: [[0, 0, w, Math.min(1, h)]] });
     const t = document.createElement('canvas'); t.width = t.height = px; const sw = w * R3.el.width; t.getContext('2d').drawImage(R3.el, 0, 0, sw, sw, 0, 0, px, px); kartPics[key] = t; frameNow();
@@ -1856,6 +1882,7 @@ const shell = Kit.shell({
   ],
 });
 shell.setEnabled(false);
+{ const show = shell.showHelp; shell.showHelp = () => { const s = show(); guardRun(() => s.body.insertBefore(Kit.ui.el('div', 'kk-helpers', LEADS.map(id => kartPortrait(driver(id), true))), s.body.firstChild)); return s; }; }
 function readInputs() {
   const I = Game.input; if (!I) return Game.inputs;
   Game.inputs.forEach((o, p) => { o.steer = I.axis('x', p); o.gas = I.down('go', p); o.brake = I.down('brake', p); o.drift = I.down('drift', p); o.driftP = I.pressed('drift', p); o.itemP = I.pressed('item', p); o.look = I.down('look', p); if (Game.forced && Game.forced[p]) Object.assign(o, Game.forced[p]); });
@@ -1874,7 +1901,7 @@ if (R3) { Game.loop = Kit.loop({ update: tick, render: frameNow }); title(); }
 window.__game = {
   get state() { return Game.state; }, get race() { return Game.race; }, get view() { return Game.view; }, get cup() { return Game.cup; }, Game, save, ROSTER, TRACKS, ITEMS, CLASSES, Race, Ghost, makeCourse, shell, r: R3, title, pickTrack, pickDriver, pickCup, options, showPodium, showResults, hitKart, stepKart, mainS,
   // start('beach', {mode, cls, drivers, seed, laps, assist, auto, skipCount})
-  start(track = 'beach', o = {}) { if (o.assist !== undefined) save.set('assist', o.assist); if (o.auto !== undefined) save.set('auto', o.auto); const mode = o.mode || 'quick', cfg = { mode, track, cls: o.cls === undefined ? 1 : o.cls, drivers: o.drivers || (mode === 'duo' ? ['kimo', 'lehua'] : ['kimo']) }; if (mode === 'cup') { Game.seed = o.seed; return startCup(cfg.drivers, cfg.cls); } return startRace(cfg, o).then(() => { if (o.skipCount) { Game.race.t = -0.01; } }); },
+  start(track = 'beach', o = {}) { if (o.assist !== undefined) save.set('assist', o.assist); if (o.auto !== undefined) save.set('auto', o.auto); const mode = o.mode || 'quick', cfg = { mode, track, cls: o.cls === undefined ? 1 : o.cls, drivers: o.drivers || (mode === 'duo' ? LEADS.slice() : [LEADS[0]]) }; if (mode === 'cup') { Game.seed = o.seed; return startCup(cfg.drivers, cfg.cls); } return startRace(cfg, o).then(() => { if (o.skipCount) { Game.race.t = -0.01; } }); },
   step(n = 1) { for (let i = 0; i < n; i++) { tick(1 / 120); if (Game.input) Game.input.clearEdges(); } return Game.race && Game.race.t; },
   bot(race, k, skill = 1) { const a = makeAI(race, k, skill, Kit.rng(7 + k.i)); a.start = 0.2; a.off = 0; return a; },
   autopilot(on = true, skill = 1) { Game.race.humans.forEach(k => { k.ai = on ? this.bot(Game.race, k, skill) : null; }); },

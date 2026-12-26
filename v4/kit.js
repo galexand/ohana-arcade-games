@@ -548,7 +548,7 @@ Kit.input = (o = {}) => {
       });
     },
     setTouchVisible(v) { widgets.forEach(w => { w.el.hidden = !v; if (!v) w.reset(); }); },
-    removeWidgets() { widgets.splice(0).forEach(w => { w.reset(); w.el.remove(); }); },
+    removeWidgets() { widgets.slice().forEach(w => w.remove()); },
 
     // Floating stick. Zone is in fractions of the screen.
     joystick(j = {}) {
@@ -616,12 +616,13 @@ Kit.input = (o = {}) => {
       el.className = 'kit-tbtn' + (j.always ? ' always' : '') + (j.className ? ' ' + j.className : '');
       const name = () => Kit.L(j.label) || j.action;
       const draw = () => { el.setAttribute('aria-label', name()); el.innerHTML = j.icon ? Kit.ui.icon(j.icon) : ''; if (!j.icon) el.textContent = name(); };
-      draw(); Kit.on('lang', draw);
+      draw(); const offLang = Kit.on('lang', draw);
       const pos = [[14, 22], [100, 14], [84, 92], [10, 112]][j.slot || 0], side = j.side === 'left' ? 'left' : 'right';
       const off = j[side] !== undefined ? j[side] : pos[0], bot = j.bottom !== undefined ? j.bottom : pos[1];
       el.style.cssText = `width:${size}px;height:${size}px;${side}:calc(${off}px + env(safe-area-inset-${side},0px));bottom:calc(${bot}px + env(safe-area-inset-bottom,0px));${j.color ? '--tb:' + j.color : ''}`;
       getTouchLayer().appendChild(el);
       return addWidget(el, {
+        gone: offLang,
         start() { I.press(j.action, p, 'touch'); el.classList.add('on'); if (navigator.vibrate) guard('vibrate', () => navigator.vibrate(8)); },
         move() {},
         end() { I.release(j.action, p, 'touch'); el.classList.remove('on'); },
@@ -643,7 +644,7 @@ Kit.input = (o = {}) => {
   }
   function addWidget(el, h) {
     let id = null, r = null;
-    const w = { el, reset() { if (id !== null) { id = null; h.end(); } }, remove() { w.reset(); el.remove(); const i = widgets.indexOf(w); if (i >= 0) widgets.splice(i, 1); } };
+    const w = { el, reset() { if (id !== null) { id = null; h.end(); } }, remove() { w.reset(); el.remove(); if (h.gone) h.gone(); const i = widgets.indexOf(w); if (i >= 0) widgets.splice(i, 1); } };
     el.addEventListener('pointerdown', e => {
       e.preventDefault(); e.stopPropagation();
       if (id !== null || dead || uiOpen()) return;
@@ -1328,7 +1329,7 @@ const ui = Kit.ui = (() => {
   U.languagePicker = () => {
     const s = U.segmented({ aria: 'kit.language', value: lang, options: [{ value: 'en', label: () => 'EN' }, { value: 'ro', label: () => 'RO' }], onChange: Kit.setLang });
     s.children[0].setAttribute('aria-label', 'English'); s.children[1].setAttribute('aria-label', 'Română');
-    Kit.on('lang', l => s.set(l));
+    s._live = () => s.set(lang); s.dataset.live = ''; // refreshed with the live texts: no listener to forget
     return s;
   };
 
@@ -1351,7 +1352,7 @@ const ui = Kit.ui = (() => {
       setButtons(list) { foot.textContent = ''; (list || []).forEach(b => foot.appendChild(b.nodeType ? b : U.button(b))); foot.hidden = !(list || []).length; return S; },
       show() {
         if (S.open) return S;
-        S.open = true; restore = doc.activeElement;
+        S.open = true; restore = doc.activeElement; el.querySelectorAll('[data-live]').forEach(n => n._live && n._live()); // the language may have changed while closed
         getRoot().insertBefore(el, toastBox); stack.push(S);
         if (o.pause) Kit.pause(o.pause === true ? 'screen' : o.pause);
         releaseInputs(); sync(); el.scrollTop = 0;
@@ -1612,7 +1613,7 @@ Kit.shell = o => {
   Kit.lockPage();
   const G = { id: o.id, menuOpen: false, enabled: true };
   const setTitle = () => { doc.title = Kit.L(o.title); };
-  setTitle(); Kit.on('lang', setTitle);
+  setTitle(); const offTitle = Kit.on('lang', setTitle);
   const btn = ui.button({ icon: 'pause', aria: 'kit.pause', onClick: () => G.pause() });
   btn.className = 'kit-pausebtn'; btn.tabIndex = -1;
   doc.body.appendChild(btn);
@@ -1660,7 +1661,7 @@ Kit.shell = o => {
   };
   G.quit = () => { if (o.onQuit && guard('onQuit', o.onQuit) === false) return; Kit.audio.stopMusic(0.15); Kit.goto(Kit.menuHref); };
   G.setEnabled = on => { G.enabled = on; btn.hidden = !on; };
-  G.destroy = () => { offs.forEach(f => f()); global.removeEventListener('keydown', onKey); btn.remove(); if (menu) menu.close(); };
+  G.destroy = () => { offTitle(); offs.forEach(f => f()); global.removeEventListener('keydown', onKey); btn.remove(); if (menu) menu.close(); };
   const onKey = e => {
     if (e.repeat || typing(e) || e.metaKey || e.ctrlKey) return;
     if (e.code === 'KeyP' && G.menuOpen && ui.top === menu) { e.preventDefault(); G.resume(); }
@@ -2437,6 +2438,107 @@ const chars = Kit.chars3d = (() => {
   // def: hip height, body/head builders, arm/leg {at, up, low, len}, eyes, mouth, extras
   const DEFS = {};
   const defs = {
+    // ---- lead heroes
+    bip: { name: { en: 'Bip', ro: 'Bip' }, desc: { en: 'A tiny visitor from far away. Presses every button, just to see.', ro: 'Un mic musafir de departe. Apasă pe toate butoanele, doar ca să vadă.' }, color: '#b8449f', accent: '#ff8a2b', height: 1.1, frame: [0.52, 1.06], face: [0.54, 1.75], stats: { speed: 5, power: 2, handling: 4 }, build() {
+      const V = '#b8449f', V2 = '#d466b0', T = '#2fc9b6', G = '#93ffe2', O = '#ff8a2b', O2 = '#d85f14', M = '#d5dfe4', DK = '#5a1f63';
+      const face = (x, y) => 0.238 * Math.sqrt(Math.max(0, 1 - (x / 0.262) ** 2 - ((y - 0.2) / 0.262) ** 2)); // front of the head
+      const lip = f => { const p = []; for (let i = -4; i <= 4; i++) { const x = i * 0.0285, y = f(i / 4); p.push([x, y - 0.075, face(x, y) - 0.216]); } return p; };
+      return {
+        hip: 0.225, neck: [0, 0.2, 0],
+        body(b) {
+          b.lathe({ profile: [[0, -0.095], [0.1, -0.085], [0.175, -0.035], [0.208, 0.05], [0.212, 0.13], [0.195, 0.21], [0, 0.23]], color: V, seg: 26, colorAt: p => p[1] < -0.05 ? '#8f4fa6' : V });
+          b.torus({ r: 0.2, tube: 0.034, at: [0, 0.185, 0], color: M, gloss: 0.9, seg: 26, sides: 8 }); b.torus({ r: 0.219, tube: 0.011, at: [0, 0.185, 0], color: '#93a5ae', gloss: 0.9, seg: 26, sides: 5 });
+          b.sphere({ rx: 0.034, ry: 0.034, rz: 0.018, at: [0, 0.168, 0.234], color: O, emissive: 0.5, seg: 12 }); for (const s of [-1, 1]) b.sphere({ r: 0.014, at: [s * 0.095, 0.185, 0.209], color: '#93a5ae', gloss: 0.8, seg: 8 });
+        },
+        head(b) {
+          b.sphere({ rx: 0.262, ry: 0.262, rz: 0.238, at: [0, 0.2, 0], color: V, color2: V2, seg: 26 });
+          for (const s of [-1, 1]) for (const [x, y, r] of [[0.168, 0.105, 0.0125], [0.2, 0.128, 0.0095], [0.19, 0.082, 0.009]]) b.sphere({ rx: r, ry: r, rz: r * 0.5, at: [s * x, y, face(x, y)], rot: [0.3, s * 0.85, 0], color: G, emissive: 1, seg: 8 });
+          for (const [x, y, z, r] of [[-0.12, 0.36, -0.13, 0.032], [0.02, 0.31, -0.208, 0.04], [0.14, 0.25, -0.185, 0.026], [-0.09, 0.2, -0.218, 0.022]]) b.sphere({ r, at: [x, y, z], scale: 1, color: '#d062ad', seg: 10 });
+          b.torus({ r: 0.03, tube: 0.014, at: [0.055, 0.452, -0.01], rot: [0, 0, -0.2], color: DK, seg: 14, sides: 8 });
+        },
+        eyes: { x: 0.106, y: 0.232, z: 0.15, r: 0.1, turn: 0.33, make: s => b => { // big eyes with a star glint
+          const r = 0.1; b.sphere({ rx: r, ry: r * 1.12, rz: r * 0.7, color: WHITE, gloss: 0.7, seg: 20 }); const k = -s * 0.012;
+          b.sphere({ rx: r * 0.74, ry: r * 0.84, rz: r * 0.36, at: [k, -0.004, r * 0.46], color: '#ffb52e', color2: '#e8641e', gloss: 0.8, seg: 18 }); b.sphere({ rx: r * 0.5, ry: r * 0.62, rz: r * 0.26, at: [k, -0.004, r * 0.64], color: INK, gloss: 0.9, seg: 16 });
+          const pts = []; for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, q = i % 2 ? 0.0085 : 0.03; pts.push([Math.sin(a) * q, Math.cos(a) * q]); } b.extrude({ points: pts, depth: 0.004, at: [k + 0.014, 0.03, r * 0.862], rot: [-0.32, 0.2, 0], color: '#fff', emissive: 1 }); b.sphere({ r: 0.009, at: [k - 0.02, -0.03, r * 0.85], color: '#fff', emissive: 1, seg: 8 });
+        } },
+        brow: { y: 0.13, z: 0.026, turn: 0.52, w: 0.044, color: DK, t: 0.017, tilt: 0.04 },
+        mouth: { y: 0.075, z: 0.216, make: {
+          smile(b) { b.tube({ path: lip(t => 0.057 + t * t * 0.05 + t * 0.006), radius: [0.008, 0.012, 0.014, 0.0145, 0.0145, 0.0145, 0.014, 0.012, 0.008], color: '#3f1246', seg: 8, steps: 2 }); b.roundedBox({ w: 0.03, h: 0.034, d: 0.016, r: 0.0075, seg: 1, at: [0.046, -0.0165, -0.004], rot: [0.15, 0.2, 0.1], color: '#fffdf2', gloss: 0.6 }); },
+          frown(b) { b.tube({ path: lip(t => 0.085 - t * t * 0.03).slice(2, 7), radius: 0.013, color: '#3f1246', seg: 8, steps: 2 }); },
+          open(b) { b.sphere({ rx: 0.094, ry: 0.082, rz: 0.036, top: 0.5, at: [0, 0.028, -0.014], color: '#4a1038', seg: 22 }); b.sphere({ rx: 0.052, ry: 0.03, rz: 0.022, at: [0, -0.032, 0.007], color: '#ff7a8c', seg: 14 }); b.tube({ path: [[-0.096, 0.03, -0.03], [0, 0.027, 0.02], [0.096, 0.03, -0.03]], radius: 0.0125, color: '#3f1246', seg: 8 }); b.roundedBox({ w: 0.03, h: 0.032, d: 0.016, r: 0.0075, seg: 1, at: [0.034, 0.008, 0.018], color: '#fffdf2', gloss: 0.6 }); },
+        } },
+        arm: { at: [0.185, 0.125, 0.01], len: 0.11, up: b => b.tube({ path: [[0, 0, 0], [0.012, -0.055, 0], [0, -0.11, 0]], radius: [0.05, 0.043, 0.04], color: V, seg: 12, steps: 3 }), low(b) { b.tube({ path: [[0, 0, 0], [0.004, -0.05, 0.004], [0, -0.1, 0.008]], radius: [0.04, 0.038, 0.042], color: T, color2: V, seg: 12, steps: 4 }); b.sphere({ rx: 0.05, ry: 0.046, rz: 0.048, at: [0, -0.122, 0.01], color: T, seg: 14 }); for (const a of [-0.75, 0, 0.75]) b.sphere({ rx: 0.021, ry: 0.032, rz: 0.021, at: [0.004, -0.158 + Math.abs(a) * 0.012, 0.012 + Math.sin(a) * 0.044], rot: [-a * 0.7, 0, 0], color: T, color2: '#54dccb', seg: 10 }); } },
+        leg: { at: [0.095, -0.03, 0], len: 0.07, up: b => b.tube({ path: [[0, 0.02, 0], [0, -0.03, 0], [0, -0.07, 0]], radius: [0.07, 0.058, 0.05], color: T, color2: V, seg: 12 }), low(b) { // boots two sizes too big
+          b.cylinder({ r: 0.062, r2: 0.07, h: 0.075, at: [0, -0.03, 0], color: O, seg: 18 }); b.torus({ r: 0.068, tube: 0.016, at: [0, 0.006, 0], color: '#fff0d8', seg: 20, sides: 8 }); b.sphere({ rx: 0.084, ry: 0.064, rz: 0.125, at: [0.008, -0.072, 0.048], color: O, color2: '#ffa24d', gloss: 0.35, seg: 20 }); b.sphere({ rx: 0.09, ry: 0.024, rz: 0.134, at: [0.008, -0.104, 0.048], color: O2, seg: 20 }); b.box({ w: 0.052, h: 0.014, d: 0.012, at: [0, -0.036, 0.066], rot: [-0.2, 0, 0], color: '#fff0d8' });
+        } },
+        tail: { at: [0, -0.01, -0.185], build(b) { b.tube({ path: [[0, 0, 0.03], [0, 0.0, -0.05], [0, 0.045, -0.115], [0, 0.125, -0.145], [0, 0.215, -0.12]], radius: [0.034, 0.05, 0.062, 0.042, 0.005], color: V, seg: 12, steps: 4, colorAt: p => Kit.draw.mix(V, T, clamp(p[1] * 8 + 0.1)) }); for (const s of [-1, 1]) b.tube({ path: [[s * 0.03, 0.04, -0.11], [s * 0.062, 0.095, -0.13], [s * 0.066, 0.15, -0.115]], radius: [0.022, 0.018, 0.004], color: G, emissive: 0.5, seg: 8 }); } },
+        extras: {
+          antenna: { on: 'head', at: [0.055, 0.45, -0.01], build(b) { b.tube({ path: [[0, 0, 0], [0.008, 0.055, 0], [0.004, 0.11, 0]], radius: [0.019, 0.015, 0.0135], color: V2, seg: 10 }); } },
+          antennaTop: { on: 'antenna', at: [0.004, 0.11, 0], build(b) { b.tube({ path: [[0, 0, 0], [0.01, 0.04, 0], [0.034, 0.078, 0]], radius: [0.0135, 0.012, 0.012], color: V2, color2: T, seg: 10 }); } },
+          bulb: { on: 'antennaTop', at: [0.042, 0.1, 0], plain: true, build(b) { b.sphere({ r: 0.037, color: G, emissive: 0.75, gloss: 0.6, seg: 14 }); } },
+        },
+        moves: {
+          idle(P, t) { const b = Math.abs(S(t * 2.6)), look = S(t * 0.55); both(P, 'arm', 0.02, 0.42 + b * 0.1); both(P, 'fore', -0.45, 0.1); P.body = [0, 0, S(t * 1.3) * 0.045]; P.head = [S(t * 2.6) * 0.03, look * 0.26, S(t * 0.8) * 0.13]; P.squash = b * 0.045 - 0.02; if (S(t * 0.7) > 0.55) P.legR = [-0.26 * Math.max(0, S(t * 13)), 0, 0]; }, // rocks, peers about, taps a boot
+          cheer(P, t) { const w = t * 6.5, h = Math.abs(S(w)); both(P, 'arm', -0.3, 1.5 + h * 0.95); both(P, 'fore', -0.1, 0.35 * h); both(P, 'leg', 0, 0.1 + h * 0.5); both(P, 'shin', 0.15, 0); P.y = h * 0.24; P.body = [0, S(w * 0.5) * 0.4, 0]; P.head = [-0.12, 0, S(w) * 0.12]; P.squash = h * 0.12 - 0.07; }, // star jumps
+        },
+        live(p, q) { // the antenna shows the mood
+          const { t, f, anim, k } = q, glad = f === 'open' || f === 'wow', sad = f === 'sad', run = anim === 'run' || anim === 'walk' || anim === 'dive';
+          const to = (n, x, z) => { n.rotation.x += (x - n.rotation.x) * k; n.rotation.z += (z - n.rotation.z) * k; };
+          to(p.antenna, sad ? 0.75 : run ? -0.4 + S(t * 13) * 0.12 : S(t * 2.1) * 0.08 + (f === 'focus' ? 0.3 : 0), (glad ? S(t * 15) * 0.2 : S(t * 1.5) * 0.13) - 0.12); to(p.antennaTop, sad ? 1.35 : run ? -0.75 : S(t * 2.1 - 0.8) * 0.16, (glad ? S(t * 15 - 0.9) * 0.45 : S(t * 1.5 - 0.8) * 0.24) + (f === 'happy' ? 0.1 : 0));
+          p.bulb.emissive = sad ? -0.45 : glad ? 0.35 + (Kit.reducedMotion ? 0 : 0.45 * S(t * 11)) : 0.12 + 0.12 * S(t * 2.4); const g = sad ? 0.85 : glad ? 1.12 + 0.12 * S(t * 11) : 1; p.bulb.scale.set(g, g, g);
+        },
+      };
+    } },
+    maia: { name: { en: 'Maia', ro: 'Maia' }, desc: { en: 'Eight years old, two scraped knees, a hundred questions.', ro: 'Opt ani, doi genunchi juliți și o sută de întrebări.' }, color: '#ffc52e', accent: '#1a9aa0', height: 1.18, frame: [0.53, 1.1], face: [0.79, 1.5], stats: { speed: 4, power: 3, handling: 5 }, build() {
+      const K = '#a96a42', K2 = '#8d5231', H = '#3b2119', H2 = '#573226', Y = '#ffc52e', Y2 = '#e39a12', T = '#1a9aa0', C = '#fff1d6', N = '#2d5672', R = '#e0372f', R2 = '#ad2226', BR = '#d9a441';
+      const face = (x, y) => 0.163 * Math.sqrt(Math.max(0, 1 - (x / 0.172) ** 2 - ((y - 0.175) / 0.178) ** 2));
+      const curl = (b, list, r, seg = 7) => list.forEach(([x, y, z], i) => b.sphere({ r: r * (0.88 + (i * 0.37 % 0.3)), at: [x, y, z], color: H, color2: H2, seg, rings: seg - 2 }));
+      const puff = b => { b.sphere({ r: 0.078, at: [0.07, 0.03, -0.01], color: H, seg: 9 }); const l = []; for (let i = 0; i < 15; i++) { const y = 1 - (i + 0.5) / 7.5, q = Math.sqrt(1 - y * y), a = i * 2.4; l.push([0.07 + Math.cos(a) * q * 0.07, 0.03 + y * 0.072, -0.01 + Math.sin(a) * q * 0.068]); } curl(b, l, 0.037); b.torus({ r: 0.034, tube: 0.0135, at: [0.0, 0.0, 0], rot: [0, 0, -1.15], color: Y, seg: 16, sides: 6 }); };
+      const shin = knee => b => {
+        b.tube({ path: [[0, 0.015, 0], [0, -0.05, -0.003], [0, -0.11, 0]], radius: [0.047, 0.042, 0.038], color: K, seg: 12, steps: 2, caps: false });
+        b.lathe({ profile: [[0.052, -0.215], [0.053, -0.12], [0.059, -0.082], [0.046, -0.078]], color: R, gloss: 0.5, seg: 14 }); b.torus({ r: 0.055, tube: 0.011, at: [0, -0.083, 0], color: '#ff6a55', gloss: 0.4, seg: 14, sides: 5 }); b.sphere({ rx: 0.058, ry: 0.048, rz: 0.096, at: [0.004, -0.205, 0.032], color: R, gloss: 0.6, seg: 14 }); b.sphere({ rx: 0.063, ry: 0.018, rz: 0.102, at: [0.004, -0.232, 0.032], color: R2, seg: 14, rings: 6 });
+        if (knee) { b.push([0.004, -0.012, 0.0455], [0.1, 0.06, 0.55]); b.roundedBox({ w: 0.062, h: 0.024, d: 0.01, r: 0.005, seg: 1, color: '#ffd9b0' }); b.box({ w: 0.02, h: 0.018, d: 0.012, color: '#fff3e2' }); b.pop(); } else b.sphere({ rx: 0.016, ry: 0.012, rz: 0.004, at: [0.008, -0.012, 0.0455], color: '#c9745a', seg: 8 });
+      };
+      return {
+        hip: 0.42, neck: [0, 0.325, 0.005],
+        body(b) {
+          b.lathe({ profile: [[0, -0.075], [0.1, -0.07], [0.132, -0.02], [0.128, 0.05]], color: N, seg: 22 }); b.torus({ r: 0.127, tube: 0.014, at: [0, 0.045, 0], color: '#7a4a2a', seg: 20, sides: 5 }); b.roundedBox({ w: 0.036, h: 0.03, d: 0.014, r: 0.006, seg: 1, at: [0, 0.045, 0.139], color: BR, gloss: 0.7 });
+          const pr = [[0.126, 0.03], [0.128, 0.1], [0.125, 0.18], [0.112, 0.25], [0.072, 0.3], [0, 0.31]], fine = []; for (let i = 0; i < pr.length - 1; i++) for (let k = 0; k < 3; k++) fine.push([lerp(pr[i][0], pr[i + 1][0], k / 3), lerp(pr[i][1], pr[i + 1][1], k / 3)]); fine.push(pr[5]);
+          b.lathe({ profile: fine, color: T, seg: 22, colorAt: p => Math.floor((p[1] + 0.008) / 0.035) % 2 ? C : T }); b.cylinder({ r: 0.046, h: 0.1, at: [0, 0.32, 0], color: K2, seg: 14, open: true });
+          // open jacket with a turned-up collar
+          const J = [[0.0, 0.148], [0.09, 0.15], [0.18, 0.146], [0.25, 0.13], [0.295, 0.092]]; b.grid(22, 7, (u, v) => { const a = 0.5 + u * (TAU - 1.0), y = v * 0.295; let k = 0; while (k < 3 && y > J[k + 1][0]) k++; const q = lerp(J[k][1], J[k + 1][1], (y - J[k][0]) / (J[k + 1][0] - J[k][0])); return { p: [Math.sin(a) * q, y, Math.cos(a) * q * 0.98], n: [Math.sin(a), 0.15, Math.cos(a)] }; }, { color: Y, colorAt: p => p[1] < 0.02 ? Y2 : Y });
+          for (const s of [-1, 1]) { b.tube({ path: [[s * 0.071, 0.0, 0.13], [s * 0.073, 0.12, 0.134], [s * 0.066, 0.23, 0.118], [s * 0.05, 0.288, 0.086]], radius: [0.012, 0.012, 0.013, 0.016], color: Y2, seg: 6, steps: 3, caps: false }); b.roundedBox({ w: 0.056, h: 0.05, d: 0.014, r: 0.006, seg: 1, at: [s * 0.104, 0.07, 0.108], rot: [0, s * 0.76, 0], color: Y2 }); b.sphere({ r: 0.0075, at: [s * 0.108, 0.086, 0.116], color: C, seg: 8 }); b.tube({ path: [[s * 0.092, 0.27, 0.072], [s * 0.108, 0.18, 0.112], [s * 0.112, 0.1, 0.1]], radius: 0.0125, color: '#2f7d59', seg: 6, caps: false }); }
+          b.torus({ r: 0.076, tube: 0.021, at: [0, 0.292, -0.004], rot: [0.16, 0, 0], color: Y, seg: 18, sides: 6 });
+          // little rucksack with a brass spyglass
+          b.roundedBox({ w: 0.19, h: 0.2, d: 0.1, r: 0.042, seg: 2, at: [0, 0.155, -0.192], color: '#3c9468' }); b.roundedBox({ w: 0.198, h: 0.085, d: 0.112, r: 0.036, seg: 2, at: [0, 0.226, -0.19], color: '#2f7d59' }); b.roundedBox({ w: 0.115, h: 0.075, d: 0.04, r: 0.017, seg: 2, at: [0, 0.105, -0.245], color: '#2f7d59' }); b.sphere({ r: 0.012, at: [0, 0.192, -0.247], color: Y, seg: 8 });
+          b.push([0.012, 0.29, -0.19], [0, 0, 1.32]); b.cylinder({ r: 0.029, h: 0.13, at: [0, -0.045, 0], color: '#7a4a2a', seg: 14 }); b.cylinder({ r: 0.023, h: 0.1, at: [0, 0.065, 0], color: BR, gloss: 0.9, seg: 14 }); for (const [y, q] of [[-0.11, 0.031], [0.018, 0.031], [0.115, 0.026]]) b.torus({ r: q - 0.003, tube: 0.0065, at: [0, y, 0], color: BR, gloss: 0.9, seg: 12, sides: 5 }); b.sphere({ rx: 0.026, ry: 0.006, rz: 0.026, at: [0, -0.112, 0], color: '#bfeef0', gloss: 1, seg: 10, rings: 5 }); b.pop();
+        },
+        head(b) {
+          b.sphere({ rx: 0.172, ry: 0.178, rz: 0.163, at: [0, 0.175, 0], color: K, seg: 22 }); b.sphere({ rx: 0.02, ry: 0.017, rz: 0.018, at: [0, 0.142, 0.164], color: '#b87650', seg: 12 });
+          for (const s of [-1, 1]) { b.sphere({ rx: 0.018, ry: 0.034, rz: 0.026, at: [s * 0.17, 0.158, -0.005], color: K, seg: 12 }); b.sphere({ rx: 0.034, ry: 0.021, rz: 0.007, at: [s * 0.107, 0.107, face(0.107, 0.107) + 0.0005], rot: [0.2, s * 0.68, 0], color: '#bd7049', seg: 12 }); for (const [x, y] of [[0.05, 0.133], [0.075, 0.122], [0.066, 0.146]]) b.sphere({ rx: 0.0058, ry: 0.0052, rz: 0.003, at: [s * x, y, face(x, y) + 0.001], rot: [0, s * 0.45, 0], color: '#6f3c22', seg: 6 }); }
+          // hair: a full cap, a centre parting and loose curls along the hairline
+          b.sphere({ rx: 0.186, ry: 0.186, rz: 0.178, at: [0, 0.196, -0.026], color: H, color2: H2, seg: 16, bottom: 0.12 }); const l = []; for (let i = 0; i <= 10; i++) { const a = -1.28 + i * 0.256; if (Math.abs(a) < 0.1) continue; l.push([Math.sin(a) * 0.158, 0.288 - Math.abs(a) ** 2 * 0.045 + (i % 2) * 0.008, Math.cos(a) * 0.148 - 0.012]); } curl(b, l, 0.031); curl(b, [[0.03, 0.318, 0.108], [-0.03, 0.318, 0.108], [0.058, 0.283, 0.137]], 0.024); curl(b, [[-0.09, 0.05, -0.15], [-0.03, 0.035, -0.162], [0.03, 0.035, -0.162], [0.09, 0.05, -0.15]], 0.032); const back = []; for (let j = 0; j < 4; j++) for (let i = 0; i < 6 - (j === 3 ? 2 : 0); i++) { const a = Math.PI + (i - (j === 3 ? 1.5 : 2.5)) * 0.42 + (j % 2) * 0.12, e = -0.35 + j * 0.42; back.push([Math.sin(a) * Math.cos(e) * 0.166, 0.196 + Math.sin(e) * 0.166, -0.026 + Math.cos(a) * Math.cos(e) * 0.158]); } curl(b, back, 0.034, 6);
+        },
+        eyes: { x: 0.067, y: 0.178, z: 0.12, r: 0.054, turn: 0.32, make: s => b => { eye(0.054, '#8a4d22', { look: -s * 0.08, tall: 1.2 })(b); b.tube({ path: [[-s * 0.043, 0.043, 0.016], [0, 0.0655, 0.022], [s * 0.046, 0.042, 0.013], [s * 0.066, 0.056, -0.004]], radius: [0.003, 0.0065, 0.0075, 0.0025], color: H, seg: 5, steps: 3, caps: false }); } },
+        brow: { y: 0.093, z: 0.022, turn: 0.42, w: 0.031, color: H, t: 0.0098, tilt: -0.16 },
+        mouth: { y: 0.088, z: 0.142, make: {
+          smile(b) { b.tube({ path: [[-0.058, 0.025, -0.018], [-0.03, -0.001, 0.0], [0, -0.0085, 0.004], [0.032, 0.0, 0.0], [0.063, 0.031, -0.0205]], radius: [0.005, 0.0078, 0.0085, 0.0078, 0.005], color: '#5c2418', seg: 7, steps: 3 }); b.sphere({ r: 0.0055, at: [0.07, 0.034, -0.024], color: '#8a4a2e', seg: 6 }); },
+          frown(b) { b.tube({ path: [[-0.032, -0.012, -0.007], [0, 0.0, 0.002], [0.032, -0.012, -0.007]], radius: 0.007, color: '#5c2418', seg: 7 }); },
+          open(b) { b.sphere({ rx: 0.052, ry: 0.052, rz: 0.022, top: 0.5, at: [0, 0.018, -0.006], color: '#5a1a24', seg: 18 }); b.sphere({ rx: 0.03, ry: 0.018, rz: 0.012, at: [0, -0.02, 0.007], color: '#f0788a', seg: 12 }); b.roundedBox({ w: 0.066, h: 0.015, d: 0.012, r: 0.005, seg: 1, at: [0, 0.0125, 0.012], color: '#fffdf2' }); },
+        } },
+        arm: { at: [0.135, 0.245, 0], len: 0.115, up: b => { b.tube({ path: [[0, 0.004, 0], [0.004, -0.055, 0], [0, -0.108, 0]], radius: [0.052, 0.048, 0.047], color: Y, seg: 12, steps: 3, caps: false }); b.sphere({ r: 0.052, at: [0, 0.004, 0], color: Y, seg: 12 }); b.torus({ r: 0.043, tube: 0.0165, at: [0, -0.107, 0], color: Y2, seg: 16, sides: 6 }); }, low(b) { b.tube({ path: [[0, 0, 0], [0, -0.055, 0], [0, -0.108, 0.003]], radius: [0.035, 0.031, 0.027], color: K, seg: 10, steps: 2, caps: false }); b.sphere({ rx: 0.032, ry: 0.038, rz: 0.036, at: [0, -0.136, 0.006], color: K, seg: 12 }); b.sphere({ rx: 0.013, ry: 0.022, rz: 0.013, at: [-0.012, -0.128, 0.039], rot: [-0.5, 0, 0], color: K, seg: 8 }); for (const z of [-0.018, 0.004, 0.025]) b.sphere({ rx: 0.0135, ry: 0.022, rz: 0.0125, at: [-0.002, -0.166, z], color: K, seg: 8 }); } },
+        leg: { at: [0.069, -0.035, 0], len: 0.135, up: b => { b.tube({ path: [[0, 0.02, 0], [0.004, -0.05, 0], [0.004, -0.118, 0]], radius: [0.071, 0.067, 0.064], color: N, seg: 14, steps: 2, caps: false }); b.torus({ r: 0.056, tube: 0.0135, at: [0.004, -0.114, 0], color: '#3f7393', seg: 16, sides: 6 }); b.sphere({ r: 0.05, at: [0, -0.128, 0], color: K, seg: 12 }); }, low: shin(false), lowL: shin(true) },
+        extras: { puffL: { on: 'head', at: [0.138, 0.312, -0.04], build: puff }, puffR: { on: 'head', at: [-0.138, 0.312, -0.04], build: b => { b.push([0, 0, 0], [0, 0, 0], [-1, 1, 1]); puff(b); b.pop(); } } },
+        moves: {
+          idle(P, t) { const w = S(t * 0.9), up = Math.max(0, S(t * 0.6) - 0.8) * 5; P.armL = [0.32, 0, 0.86]; P.foreL = [-0.35, 0, -1.62]; P.armR = [0.04 - up * 0.25, 0, -0.24 - S(t * 1.8) * 0.03]; P.foreR = [-0.32 - up * 0.3, 0, 0]; P.body = [S(t * 1.8) * 0.014, w * 0.06, w * 0.03]; P.head = [S(t * 1.8 + 1) * 0.03 - up * 0.12, w * 0.22, -w * 0.06]; P.legR = [0, 0, -0.07 - w * 0.02]; P.legL = [0, 0, 0.05]; P.squash = S(t * 1.8) * 0.01; }, // one hand on her hip, looking for the next adventure
+          cheer(P, t) { const w = t * 6.2, h = Math.abs(S(w)), side = S(w) > 0; P.armL = side ? [-2.95, 0, 0.18] : [-0.9, 0, 0.5]; P.foreL = [side ? -0.1 : -1.7, 0, 0]; P.armR = side ? [-0.9, 0, -0.5] : [-2.95, 0, -0.18]; P.foreR = [side ? -1.7 : -0.1, 0, 0]; P.legL = [side ? 0 : -0.95 * h, 0, 0.06]; P.shinL = [side ? 0.1 : 1.25 * h, 0, 0]; P.legR = [side ? -0.95 * h : 0, 0, -0.06]; P.shinR = [side ? 1.25 * h : 0.1, 0, 0]; P.y = h * 0.13; P.head = [-0.18, 0, S(w) * 0.12]; P.body = [-0.05, S(w) * 0.22, 0]; P.squash = h * 0.04 - 0.015; }, // punches the air, one fist after the other
+        },
+        live(p, q) { // hair keeps moving after her
+          const { t, f, anim, k } = q, m = anim === 'run' ? 1 : anim === 'cheer' || anim === 'dance' || anim === 'jump' ? 0.85 : anim === 'walk' ? 0.5 : 0.16, b = S(t * (anim === 'run' ? 26 : 12) * (m > 0.2 ? 1 : 0.18)) * 0.15 * m, z = f === 'sad' ? -0.36 : anim === 'jump' || anim === 'dive' ? 0.22 : 0;
+          for (const [n, s] of [[p.puffL, 1], [p.puffR, -1]]) { n.rotation.z += (s * (z + b) - n.rotation.z) * k; n.rotation.x += ((anim === 'run' ? -0.25 : 0) + b * 0.5 - n.rotation.x) * k; }
+        },
+      };
+    } },
     kimo: { name: { en: 'Kimo', ro: 'Kimo' }, desc: { en: 'Quick little gecko who sticks to every corner.', ro: 'Un gecko mic și iute, lipit de fiecare curbă.' }, color: '#8ed04b', accent: '#ff7a45', height: 1.0, stats: { speed: 4, power: 2, handling: 5 }, build(c) {
       const G = '#8ed04b', D = '#4c9a3f', L = '#f7efb4', S = '#ff7a45';
       return {
@@ -2569,10 +2671,12 @@ const chars = Kit.chars3d = (() => {
     if (cache[id]) return cache[id];
     const d = DEFS[id].build(), g = f => Kit.gl.geometry(f), e = d.eyes, m = d.mouth, w = d.brow;
     const mirrored = f => b => { b.push([0, 0, 0], [0, 0, 0], [-1, 1, 1]); f(b); b.pop(); };
-    const out = { d, body: g(d.body), head: g(d.head), armL: g(d.arm.up), armR: g(mirrored(d.arm.up)), foreL: g(d.arm.low), foreR: g(mirrored(d.arm.low)), legL: g(d.leg.up), legR: g(mirrored(d.leg.up)), shinL: g(d.leg.low), shinR: g(mirrored(d.leg.low)) };
-    out.eyeL = g(e.custom || eye(e.r, e.iris, { white: e.white, look: -0.12 })); out.eyeR = g(e.custom || eye(e.r, e.iris, { white: e.white, look: 0.12 }));
+    const out = { d, body: g(d.body), head: g(d.head), armL: g(d.arm.up), armR: g(mirrored(d.arm.up)), foreL: g(d.arm.low), foreR: g(mirrored(d.arm.low)), legL: g(d.leg.up), legR: g(mirrored(d.leg.up)), shinL: g(d.leg.lowL || d.leg.low), shinR: g(mirrored(d.leg.low)) };
+    if (e.make) { out.eyeL = g(e.make(1)); out.eyeR = g(e.make(-1)); } else { out.eyeL = g(e.custom || eye(e.r, e.iris, { white: e.white, look: -0.12 })); out.eyeR = g(e.custom || eye(e.r, e.iris, { white: e.white, look: 0.12 })); }
+    if (d.extras) { out.extras = {}; for (const k in d.extras) out.extras[k] = g(d.extras[k].build); }
     if (d.tail) out.tail = g(d.tail.build);
-    if (m) { out.smile = g(b => { b.emissive(m.glow || 0); smile(m.w, m.d, m.t, m.color)(b); }); out.frown = g(b => { b.emissive(m.glow || 0); b.push([0, m.d * 0.6, 0], [0, 0, 0], [1, -1, 1]); smile(m.w * 0.8, m.d, m.t, m.color)(b); b.pop(); }); out.open = g(openMouth(m.w * 0.8, m.w * 0.62)); }
+    if (m && m.make) for (const k in m.make) out[k] = g(m.make[k]);
+    else if (m) { out.smile = g(b => { b.emissive(m.glow || 0); smile(m.w, m.d, m.t, m.color)(b); }); out.frown = g(b => { b.emissive(m.glow || 0); b.push([0, m.d * 0.6, 0], [0, 0, 0], [1, -1, 1]); smile(m.w * 0.8, m.d, m.t, m.color)(b); b.pop(); }); out.open = g(openMouth(m.w * 0.8, m.w * 0.62)); }
     if (w) out.brow = g(b => b.tube({ path: [[-w.w, 0, 0], [0, w.w * 0.22, w.w * 0.14], [w.w, 0, 0]], radius: [(w.t || 0.013) * 0.7, w.t || 0.013, (w.t || 0.013) * 0.7], color: w.color, seg: 6, steps: 3 }));
     return (cache[id] = out);
   }
@@ -2600,7 +2704,7 @@ const chars = Kit.chars3d = (() => {
   const JOINTS = ['body', 'head', 'armL', 'armR', 'foreL', 'foreR', 'legL', 'legR', 'shinL', 'shinR'];
 
   function create(id, o = {}) {
-    if (!DEFS[id]) { Kit.reportError('chars3d', new Error('unknown character: ' + id)); id = ids[0]; }
+    if (!DEFS[id]) { Kit.reportError('chars3d', new Error('unknown character: ' + id)); id = 'kimo'; }
     const G = parts(id), d = G.d, D = DEFS[id], N = (g, name, at) => new Node3D(g, { name, at });
     const root = new Node3D(null, { name: id }), rig = N(null, 'rig', [0, d.hip, 0]); root.add(rig);
     const p = { rig, body: N(G.body, 'body', [0, 0, 0]), head: N(G.head, 'head', d.neck) };
@@ -2609,10 +2713,11 @@ const chars = Kit.chars3d = (() => {
       p['arm' + s] = p.body.add(N(G['arm' + s], 'arm' + s, [d.arm.at[0] * k, d.arm.at[1], d.arm.at[2]])); p['fore' + s] = p['arm' + s].add(N(G['fore' + s], 'fore' + s, [0, -d.arm.len, 0]));
       p['leg' + s] = rig.add(N(G['leg' + s], 'leg' + s, [d.leg.at[0] * k, d.leg.at[1], d.leg.at[2]])); p['shin' + s] = p['leg' + s].add(N(G['shin' + s], 'shin' + s, [0, -d.leg.len, 0]));
       const e = p['eye' + s] = p.head.add(N(G['eye' + s], 'eye' + s, [d.eyes.x * k, d.eyes.y, d.eyes.z])); e.rotation.y = (d.eyes.turn || 0) * k;
-      if (G.brow) { const w = p['brow' + s] = p.head.add(N(G.brow, 'brow' + s, [d.eyes.x * k, d.eyes.y + d.brow.y, d.eyes.z + d.eyes.r * 0.45])); w.rotation.y = (d.eyes.turn || 0) * k; }
+      if (G.brow) { const w = p['brow' + s] = p.head.add(N(G.brow, 'brow' + s, [d.eyes.x * k, d.eyes.y + d.brow.y, d.eyes.z + (d.brow.z === undefined ? d.eyes.r * 0.45 : d.brow.z)])); w.rotation.y = (d.brow.turn === undefined ? d.eyes.turn || 0 : d.brow.turn) * k; }
     }
     if (G.tail) p.tail = p.body.add(N(G.tail, 'tail', d.tail.at));
     if (d.mouth) { const host = d.mouth.parent === 'body' ? p.body : p.head; for (const m of ['smile', 'frown', 'open']) p[m] = host.add(N(G[m], m, [0, d.mouth.y, d.mouth.z])); }
+    if (d.extras) for (const k in d.extras) { const q = d.extras[k]; p[k] = p[q.on].add(N(G.extras[k], k, q.at)); if (o.outline !== false && !q.plain) p[k].outline = true; if (q.plain) p[k].castShadow = false; }
     // small parts are too thin to matter in the shadow map
     for (const k of ['eyeL', 'eyeR', 'browL', 'browR', 'smile', 'frown', 'open']) if (p[k]) p[k].castShadow = false;
     if (o.outline !== false) for (const k of [...JOINTS, 'tail']) if (p[k]) p[k].outline = true;
@@ -2626,7 +2731,7 @@ const chars = Kit.chars3d = (() => {
       snap() { first = true; C.update(0); return C; },
       update(dt) {
         t += dt; animTime += dt;
-        const P = {}; POSES[C.anim](P, t, C.speed, { steer: C.steer, time: animTime });
+        const P = {}; (d.moves && d.moves[C.anim] || POSES[C.anim])(P, t, C.speed, { steer: C.steer, time: animTime });
         if (d.rest && RESTED.has(C.anim)) for (const [s, g] of [['L', 1], ['R', -1]]) if (!(C.anim === 'wave' && s === 'R')) { P['arm' + s][0] += d.rest[0]; P['arm' + s][2] += d.rest[1] * g; P['fore' + s][0] += d.rest[2]; }
         const k = first ? 1 : 1 - Math.exp(-(P.fast ? 34 : 15) * dt); first = false;
         for (const j of JOINTS) { const r = p[j].rotation, q = P[j] || [0, 0, 0]; r.x += (q[0] - r.x) * k; r.y += (q[1] - r.y) * k; r.z += (q[2] - r.z) * k; }
@@ -2639,6 +2744,7 @@ const chars = Kit.chars3d = (() => {
         const f = C.face === 'auto' ? FACE[C.anim] || 'happy' : C.face, eyes = blink < 0 ? 0.1 : f === 'wow' ? 1.18 : f === 'focus' ? 0.82 : f === 'sad' ? 0.78 : 1;
         for (const s of ['L', 'R']) { const e = p['eye' + s]; e.scale.y += (eyes - e.scale.y) * (blink < 0 ? 0.7 : 0.4); if (p['brow' + s]) { const sg = s === 'L' ? 1 : -1, tilt = f === 'focus' || f === 'angry' ? 0.42 : f === 'sad' ? -0.45 : d.brow.tilt || -0.06; p['brow' + s].rotation.z += (tilt * sg - p['brow' + s].rotation.z) * 0.3; p['brow' + s].position.y = d.eyes.y + d.brow.y * (f === 'wow' || f === 'open' ? 1.18 : f === 'focus' ? 0.9 : 1); } }
         if (p.smile) { p.smile.visible = f === 'happy'; p.frown.visible = f === 'sad' || f === 'focus' || f === 'angry'; p.open.visible = f === 'open' || f === 'wow'; }
+        if (d.live) d.live(p, { t, f, k, anim: C.anim });
         return C;
       },
       flash(amount, color) { root.setAll('flash', amount); if (color) root.setAll('flashColor', parseColor(color)); return C; },
@@ -2655,7 +2761,7 @@ const chars = Kit.chars3d = (() => {
     let img = shots[key];
     if (!img) {
       img = shots[key] = doc.createElement('canvas'); img.width = img.height = size;
-      const x = img.getContext('2d'), D = DEFS[id] || DEFS[ids[0]];
+      const x = img.getContext('2d'), D = DEFS[id] || DEFS.kimo;
       if (o.bg) { x.fillStyle = o.bg; x.fillRect(0, 0, size, size); }
       try {
         if (rend && (rend.lost || rend.gl.isContextLost())) rend = null;
@@ -2663,7 +2769,7 @@ const chars = Kit.chars3d = (() => {
         if (!rend) throw new Error('no webgl');
         const s = Kit.gl.scene('day', { shadowRadius: 2.2, outlineWidth: 3, sunDir: [0.5, 0.8, 0.75], ambient: 0.62, sunIntensity: 1.15 }); s.noSky = true;
         const c = create(id, { anim: pose }); c.root.rotation.y = angle; c.parts.eyeL.scale.y = c.parts.eyeR.scale.y = 1; s.add(c.root); c.root.setAll('fog', false);
-        const H = D.height, y = crop === 'head' ? H * 0.74 : H * (pose === 'sit' || pose === 'drive' ? 0.34 : D.wide ? 0.44 : 0.5), dist = crop === 'head' ? H * 1.75 * (D.wide ? 1.2 : 1) : H * 2.62 * (D.wide || 1);
+        const H = D.height, y = crop === 'head' ? H * (D.face ? D.face[0] : 0.74) : H * (pose === 'sit' || pose === 'drive' ? 0.34 : D.wide ? 0.44 : D.frame ? D.frame[0] : 0.5), dist = crop === 'head' ? H * (D.face ? D.face[1] : 1.75) * (D.wide ? 1.2 : 1) : H * 2.62 * (D.wide || D.frame && D.frame[1] || 1);
         rend.render(s, Kit.gl.camera({ pos: [0, y + H * 0.22, dist], target: [0, y, 0], fov: 24, near: 0.05, far: 40 }), { time: 1 });
         x.imageSmoothingQuality = 'high'; x.drawImage(rend.el, 0, 0, size, size);
       } catch (e) {
