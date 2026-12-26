@@ -34,19 +34,11 @@ html, body {
 #gameCanvas { display: block; width: 100%; height: 100%; }
 
 .hud-layer {
-  position: absolute; top: 10px; left: max(12px, var(--safe-left)); right: max(12px, var(--safe-right));
+  position: absolute; top: 10px; left: 12px; right: 12px;
   display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
   pointer-events: none; z-index: 15; flex-wrap: wrap;
 }
 .hud-left, .hud-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.hud-left.coop { flex-direction: column; align-items: flex-start; gap: 4px; }
-.hud-player { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.hud-player.dead { opacity: 0.45; }
-.p-tag { font-size: 10px; font-weight: 900; padding: 1px 5px; border-radius: 999px; background: #3b82f6; color: #fff; margin-right: 2px; }
-.p-tag-1 { background: #e11d48; }
-.debuff-chip { padding: 2px 6px; border-radius: 999px; background: rgba(15,23,42,0.82); border: 1px solid #f472b6; font-size: 11px; font-weight: 900; }
-.ship-pill.low-fuel { animation: lowFuelBlink 0.35s ease-in-out infinite alternate; }
-@keyframes lowFuelBlink { from { background: #ef4444; } to { background: #facc15; color: #1e1b4b; } }
 .hud-pill {
   padding: 5px 11px; border-radius: 999px;
   background: rgba(10, 18, 42, 0.72); border: 1px solid rgba(255,255,255,0.22);
@@ -127,8 +119,6 @@ html, body {
 .world-tile strong { font-size: 12px; }
 .wt-stars { font-size: 11px; }
 .wt-boss { position: absolute; top: 6px; right: 6px; font-size: 14px; }
-.wt-friend { position: absolute; top: 6px; left: 6px; font-size: 13px; }
-.total-stars-pill { margin-bottom: 0; }
 
 .primary-btn { padding: 11px 22px; border-radius: 14px; border: none; background: linear-gradient(135deg, #22c55e, #06b6d4); color: #052e16; font-family: inherit; font-weight: 900; font-size: 14px; cursor: pointer; }
 .ghost-btn { padding: 8px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.24); background: rgba(255,255,255,0.1); color: #fff; font-family: inherit; font-weight: 800; font-size: 13px; cursor: pointer; }

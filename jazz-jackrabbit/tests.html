@@ -157,168 +157,20 @@ rush.rushTimer = 0.05;
 for (let i = 0; i < 10; i++) rush.step(1/60, [{}, {}]);
 assert('Modes', '2P Gem Rush arena ends cleanly when timer hits 0', rush.status === 'rushOver');
 
-import { drawPrincessEvaSprite } from './js/render/sprites.js';
-import { audio, TRACKS, BOSS_TRACK } from './js/audio.js';
-import { createTouchController } from './js/ui/touch.js';
-
-// ============ v3 UPGRADE TESTS ============
-// v3-1: Walk smoothly across SLOPE_UP -> SOLID -> SLOPE_DOWN without jumping
-{
-  const lv = buildWorld(0);
-  const fR = lv.rows - 1;
-  for (let r = 1; r < fR; r++) for (let c = 0; c < lv.cols; c++) lv.grid[r][c] = TILES.EMPTY;
-  lv.grid[fR - 1][10] = TILES.SLOPE_UP;
-  lv.grid[fR - 1][11] = TILES.SOLID;
-  lv.grid[fR - 1][12] = TILES.SOLID;
-  lv.grid[fR - 1][13] = TILES.SLOPE_DOWN;
-  lv.enemySpawns = []; lv.bossSpawn = null;
-  const sw = new GameWorld(lv, { mode: '1p', p1Char: 'jazz' });
-  const sp = sw.players[0];
-  sp.x = 8.5 * TILE_SIZE;
-  sp.y = fR * TILE_SIZE - sp.h;
-  for (let i = 0; i < 80; i++) sw.step(1/60, [{ right: true }]);
-  assert('v3 Physics', 'Walks cleanly up SLOPE_UP onto SOLID plateau without jumping', sp.x > 12 * TILE_SIZE, `x=${Math.round(sp.x)} target>${12*TILE_SIZE}`);
-}
-
-// v3-2: One-Way drop-through when holding Down (without Jump)
-{
-  const lv = buildWorld(0);
-  const fR = lv.rows - 1;
-  for (let r = 1; r < fR; r++) for (let c = 0; c < lv.cols; c++) lv.grid[r][c] = TILES.EMPTY;
-  lv.grid[fR - 4][6] = TILES.ONEWAY; lv.grid[fR - 4][7] = TILES.ONEWAY;
-  lv.enemySpawns = []; lv.bossSpawn = null;
-  const dw = new GameWorld(lv, { mode: '1p', p1Char: 'jazz' });
-  const dp = dw.players[0];
-  dp.x = 6.2 * TILE_SIZE;
-  dp.y = (fR - 4) * TILE_SIZE - dp.h;
-  dp.isGrounded = true;
-  const startY = dp.y;
-  for (let i = 0; i < 18; i++) dw.step(1/60, [{ down: true }]);
-  assert('v3 Physics', 'Holding Down on ONEWAY platform drops player through cleanly', dp.y > startY + 20, `startY=${Math.round(startY)} endY=${Math.round(dp.y)}`);
-}
-
-// v3-3: Ducking shrinks hurtbox and dodges head-height shots
-{
-  const dw = new GameWorld(buildWorld(0), { mode: '1p', p1Char: 'jazz' });
-  const dp = dw.players[0];
-  dp.isGrounded = true; dp.isDucking = true;
-  const hb = dp.getHurtbox();
-  assert('v3 Physics', 'Ducking shrinks player hurtbox height by 16px', hb.h === dp.h - 16 && hb.y === dp.y + 16, `h=${hb.h} base=${dp.h}`);
-}
-
-// v3-4: Grounded player Blaster hits roboTurtle at default spawn + triggers hitFlashTimer
-{
-  const bw = new GameWorld(buildWorld(0), { mode: '1p', p1Char: 'jazz' });
-  const bp = bw.players[0];
-  const boss = bw.boss;
-  boss.activated = true;
-  bp.x = boss.x - 120;
-  bp.y = (bw.level.rows - 1) * TILE_SIZE - bp.h;
-  bp.facing = 1;
-  bp.shoot(bw);
-  const startHp = boss.hp;
-  for (let i = 0; i < 30; i++) bw.step(1/60, [{}]);
-  assert('v3 Boss', 'Grounded Blaster hits roboTurtle at default spawn & triggers hit-flash', boss.hp < startHp && boss.hitFlashTimer >= 0, `hp=${boss.hp}/${startHp}`);
-}
-
-// v3-5: Bouncer reflects vertically on flat floor across column seams
-{
-  const lv = buildWorld(0);
-  const fR = lv.rows - 1;
-  for (let r = 1; r < fR; r++) for (let c = 0; c < lv.cols; c++) lv.grid[r][c] = TILES.EMPTY;
-  lv.enemySpawns = []; lv.bossSpawn = null;
-  const rw = new GameWorld(lv, { mode: '1p', p1Char: 'jazz' });
-  const pr = new Projectile(5 * TILE_SIZE - 2, fR * TILE_SIZE - 3, 620, 260, 'bouncer', rw.players[0]);
-  rw.projectiles.push(pr);
-  pr.update(1/60, rw);
-  assert('v3 Weapons', 'Bouncer reflects upward (vy < 0) preserving vx > 0 on flat floor seam', pr.vy < 0 && pr.vx > 0, `vx=${Math.round(pr.vx)} vy=${Math.round(pr.vy)}`);
-}
-
-// v3-6: Helmet Turtle front Blaster deflection deals 0 damage across 30 frames
-{
-  const hw = new GameWorld(buildWorld(0), { mode: '1p', p1Char: 'jazz' });
-  hw.enemies = [];
-  const tur = new Enemy('helmetTurtle', 10, hw.level.rows - 2);
-  tur.dir = -1;
-  hw.enemies.push(tur);
-  const startHp = tur.hp;
-  const bShot = new Projectile(tur.x + 2, tur.y + 18, 520, 0, 'blaster', hw.players[0]);
-  hw.projectiles.push(bShot);
-  for (let i = 0; i < 30; i++) hw.step(1/60, [{}]);
-  assert('v3 Weapons', 'Helmet Turtle front deflection does not self-hit next frame', tur.hp === startHp, `hp=${tur.hp}/${startHp}`);
-}
-
-// v3-7: Frozen Shatter Combo destroys frozen enemy in 1 stomp + bonus score
-{
-  const fw = new GameWorld(buildWorld(0), { mode: '1p', p1Char: 'jazz' });
-  fw.enemies = [];
-  const ft = new Enemy('helmetTurtle', 8, fw.level.rows - 2);
-  ft.frozenTimer = 4.0;
-  fw.enemies.push(ft);
-  const fp = fw.players[0];
-  fp.x = ft.x + 2; fp.y = ft.y - fp.h + 12; fp.vy = 400; fp.isStomping = true;
-  fw.step(1/60, [{}]);
-  assert('v3 Combos', 'Butt-Stomp shatters frozen enemy in 1 hit for bonus score', !ft.alive && fp.score >= 400, `alive=${ft.alive} score=${fp.score}`);
-}
-
-// v3-8: 2-HP Elemental shields & Water freeze immunity
-{
-  const shw = new GameWorld(buildWorld(0), { mode: '1p', p1Char: 'jazz' });
-  const shp = shw.players[0];
-  shp.giveShield('water');
-  shw.damagePlayer(shp, 1);
-  const afterFirst = shp.shield === 'water' && shp.shieldHp === 1;
-  shp.invulnTimer = 0;
-  shw.damagePlayer(shp, 1);
-  const afterSecond = shp.shield === null;
-  assert('v3 Shields', 'Elemental shields absorb 2 hits before breaking', afterFirst && afterSecond, `h1=${afterFirst} h2=${afterSecond}`);
-}
-
-// v3-9: 2P Co-Op Partner Warp + Checkpoint Revive + 2P Touch Stomp button
-{
-  const cw = new GameWorld(buildWorld(0), { mode: '2p', p1Char: 'jazz', p2Char: 'spaz' });
-  cw.players[0].x = 1800; cw.players[1].x = 200;
-  for (let i = 0; i < 80; i++) cw.step(1/60, [{}, {}]);
-  const warped = Math.abs(cw.players[0].x - cw.players[1].x) < 120;
-  cw.players[1].alive = false; cw.players[1].hp = 0;
-  cw.activateCheckpoint(20, cw.level.rows - 2);
-  const tmpTouch = document.createElement('div');
-  const tc = createTouchController(tmpTouch, () => {});
-  tc.render('2p');
-  const downCount = tmpTouch.querySelectorAll('[data-a="down"]').length;
-  assert('v3 Co-Op', 'Partner warp, checkpoint revive & 2P touch down buttons all work', warped && cw.players[1].alive && downCount === 2, `warped=${warped} revived=${cw.players[1].alive} downBtns=${downCount}`);
-}
-
-// v3-10: 32-step 4-channel Chiptune tracker & Boss BGM mode switch
-{
-  const all32 = TRACKS.length === 6 && TRACKS.every(tr => tr.bass.length === 32 && tr.lead.length === 32 && tr.arp.length === 32 && tr.drums.length === 32) && BOSS_TRACK.lead.length === 32;
-  audio.startMusic(0);
-  const mWorld = audio.getMusicMode();
-  audio.startBossMusic();
-  const mBoss = audio.getMusicMode();
-  audio.stopMusic();
-  assert('v3 Audio', 'All 6 world tracks + Boss track are 32-step 4-channel patterns', all32 && mWorld === 'world' && mBoss === 'boss', `${mWorld}->${mBoss}`);
-}
-
-// Visual Showcase 1: Trio + 6 Bosses + Princess Eva (caged & freed)
+// Visual Showcase 1: Trio + 6 Bosses
 const castCv = document.getElementById('castCanvas');
 const cCtx = castCv.getContext('2d');
 cCtx.fillStyle = '#091224'; cCtx.fillRect(0, 0, castCv.width, castCv.height);
 CHARACTERS.forEach((ch, idx) => {
-  const cx = 62 + idx * 80;
-  drawRabbitSprite(cCtx, ch.id, cx, 92, 60, { facing: 1, animTime: 0.4, weaponId: idx === 1 ? 'rf' : (idx === 2 ? 'freezer' : 'blaster') });
-  cCtx.fillStyle = '#86efac'; cCtx.font = 'bold 11px sans-serif'; cCtx.textAlign = 'center';
+  const cx = 75 + idx * 96;
+  drawRabbitSprite(cCtx, ch.id, cx, 92, 68, { facing: 1, animTime: 0.4, weaponId: idx === 1 ? 'rf' : (idx === 2 ? 'freezer' : 'blaster') });
+  cCtx.fillStyle = '#86efac'; cCtx.font = 'bold 12px sans-serif'; cCtx.textAlign = 'center';
   cCtx.fillText(ch.id.toUpperCase(), cx, 162);
 });
-drawPrincessEvaSprite(cCtx, 305, 92, 58, { caged: true, timeSec: 0.4 });
-cCtx.fillStyle = '#f9a8d4'; cCtx.font = 'bold 10px sans-serif'; cCtx.textAlign = 'center';
-cCtx.fillText('EVA (CAGED)', 305, 162);
-drawPrincessEvaSprite(cCtx, 378, 92, 58, { caged: false, timeSec: 0.4 });
-cCtx.fillText('EVA (FREE)', 378, 162);
 WORLDS.forEach((w, idx) => {
-  const bx = 456 + idx * 82;
-  drawBossSprite(cCtx, { type: w.bossType, x: bx - 32, y: 56, w: 64, h: 64, dir: -1, phase: idx === 5 ? 3 : 1 }, 1.2);
-  cCtx.fillStyle = '#fca5a5'; cCtx.font = 'bold 9px sans-serif'; cCtx.textAlign = 'center';
+  const bx = 380 + idx * 96;
+  drawBossSprite(cCtx, { type: w.bossType, x: bx - 36, y: 52, w: 72, h: 72, dir: -1, phase: idx === 5 ? 3 : 1 }, 1.2);
+  cCtx.fillStyle = '#fca5a5'; cCtx.font = 'bold 10px sans-serif'; cCtx.textAlign = 'center';
   cCtx.fillText(w.bossType, bx, 162);
 });
 

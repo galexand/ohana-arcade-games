@@ -12,7 +12,7 @@
   <!-- Top HUD -->
   <header id="hudTop" class="hud-top" hidden>
     <div class="hud-left">
-      <a id="hudHome" class="hud-btn" href="../index.html" title="Ohana Arcade" aria-label="Ohana Arcade">🏠</a>
+      <a class="hud-btn" href="../index.html" title="Ohana Arcade">🏠</a>
       <div id="hudLvl" class="hud-pill">LVL 1</div>
       <div id="hudWind" class="hud-pill wind-pill" hidden>🌬️ → 2.0</div>
     </div>
@@ -20,10 +20,8 @@
       <div id="hudGoals" class="hud-pill">⚽ 0/2</div>
       <div id="hudShots" class="hud-pill">👟 4</div>
       <div id="hudScore" class="hud-pill">⭐ 0</div>
-      <button type="button" id="btnSuper" class="hud-pill super-pill" hidden>⚡ SUPER</button>
     </div>
     <div class="hud-right">
-      <button type="button" id="btnMusic" class="hud-btn" aria-label="Toggle music">🎵</button>
       <button type="button" id="btnMute" class="hud-btn" aria-label="Toggle sound">🔊</button>
       <button type="button" id="btnPause" class="hud-btn" aria-label="Pause">⏸</button>
     </div>
@@ -45,33 +43,14 @@
       <h1 id="titleMain" class="title-main">⚽ Goals</h1>
       <p id="titleSub" class="title-sub">3D Beach Stadium Penalty Shootout</p>
 
-      <div id="heroBlock" class="hero-block">
-        <div id="heroLabel" class="picker-label">Choose Striker &amp; Keeper</div>
-        <div id="heroGrid" class="hero-grid"></div>
-        <div id="heroPerkText" class="hero-perk"></div>
-      </div>
-
-      <div class="mode-tabs mode-tabs-4">
+      <div class="mode-tabs">
         <button type="button" id="btnModeCamp" class="tab-btn active">🏆 12 Stadiums</button>
-        <button type="button" id="btnModeCup" class="tab-btn">🥇 Ohana Cup</button>
-        <button type="button" id="btnMode2p" class="tab-btn">👥 2P Duel</button>
-        <button type="button" id="btnModeEnd" class="tab-btn">🔥 Endless</button>
+        <button type="button" id="btnModeEnd" class="tab-btn">🔥 Endless Shootout</button>
       </div>
 
       <div id="levelBlock">
         <div id="levelLabel" class="picker-label">Choose Stadium</div>
         <div id="levelGrid" class="level-grid"></div>
-      </div>
-
-      <div id="cupBlock" class="endless-block" hidden>
-        <p id="cupDescText" class="dialog-sub"></p>
-        <p id="cupsWonText" class="endless-best"></p>
-        <button type="button" id="btnStartCup" class="btn-primary">🥇 Enter Ohana Cup</button>
-      </div>
-
-      <div id="duelBlock" class="endless-block" hidden>
-        <p id="duelDescText" class="dialog-sub"></p>
-        <button type="button" id="btnStart2p" class="btn-primary">👥 Start 2P Duel</button>
       </div>
 
       <div id="endlessBlock" class="endless-block" hidden>
@@ -102,7 +81,6 @@
   <section id="resModal" class="modal-backdrop" hidden>
     <div class="dialog-card">
       <div id="resStars" class="res-stars">⭐⭐⭐</div>
-      <canvas id="resCanvas" width="320" height="135" class="res-canvas" hidden></canvas>
       <h2 id="resTitle">Stadium Cleared!</h2>
       <p id="resSub" class="dialog-sub"></p>
       <div id="resScore" class="res-score">Score: 0</div>

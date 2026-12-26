@@ -2,52 +2,7 @@
 
 import { tr } from '../i18n.js';
 
-export function buildTouchControls(container, stateRef, mode = '1p', stateRefP2 = null) {
-  if (mode === '2p' && stateRefP2) {
-    container.innerHTML = `
-      <div class="touch-left" data-tp="p1">
-        <button type="button" class="touch-btn steer-btn" data-p="p1" data-steer="-1">◀</button>
-        <button type="button" class="touch-btn steer-btn" data-p="p1" data-steer="1">▶</button>
-      </div>
-      <div class="touch-right" data-tp="p1">
-        <button type="button" class="touch-btn action-btn drift-btn" data-p="p1" data-hold="drift">${tr('touchDrift')}</button>
-        <button type="button" class="touch-btn action-btn item-btn" data-p="p1" data-item="1">${tr('touchItem')}</button>
-      </div>
-      <div class="touch-left p2-top-left" style="top:54px;bottom:auto;" data-tp="p2">
-        <button type="button" class="touch-btn steer-btn" data-p="p2" data-steer="-1">◀</button>
-        <button type="button" class="touch-btn steer-btn" data-p="p2" data-steer="1">▶</button>
-      </div>
-      <div class="touch-right p2-top-right" style="top:54px;bottom:auto;" data-tp="p2">
-        <button type="button" class="touch-btn action-btn drift-btn" data-p="p2" data-hold="drift">${tr('touchDrift')}</button>
-        <button type="button" class="touch-btn action-btn item-btn" data-p="p2" data-item="1">${tr('touchItem')}</button>
-      </div>
-    `;
-    const refs = { p1: stateRef, p2: stateRefP2 };
-    container.querySelectorAll('[data-p][data-steer]').forEach(btn => {
-      const ref = refs[btn.dataset.p];
-      const dir = Number(btn.dataset.steer);
-      btn.addEventListener('pointerdown', e => { e.preventDefault(); ref.steer = dir; btn.classList.add('pressed'); });
-      const clr = () => { if (ref.steer === dir) ref.steer = 0; btn.classList.remove('pressed'); };
-      btn.addEventListener('pointerup', clr);
-      btn.addEventListener('pointercancel', clr);
-    });
-    container.querySelectorAll('[data-p][data-hold]').forEach(btn => {
-      const ref = refs[btn.dataset.p];
-      const k = btn.dataset.hold;
-      btn.addEventListener('pointerdown', e => { e.preventDefault(); ref[k] = true; btn.classList.add('pressed'); });
-      const clr = () => { ref[k] = false; btn.classList.remove('pressed'); };
-      btn.addEventListener('pointerup', clr);
-      btn.addEventListener('pointercancel', clr);
-    });
-    container.querySelectorAll('[data-p][data-item]').forEach(btn => {
-      const ref = refs[btn.dataset.p];
-      btn.addEventListener('pointerdown', e => { e.preventDefault(); ref.useItem = true; btn.classList.add('pressed'); });
-      btn.addEventListener('pointerup', () => btn.classList.remove('pressed'));
-      btn.addEventListener('pointercancel', () => btn.classList.remove('pressed'));
-    });
-    return;
-  }
-
+export function buildTouchControls(container, stateRef) {
   container.innerHTML = `
     <div class="touch-left" id="touchSteerZone">
       <button type="button" class="touch-btn steer-btn" data-steer="-1">◀</button>

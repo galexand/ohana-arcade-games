@@ -23,21 +23,12 @@ export function renderWorldFrame(ctx, world, vpW, vpH, camX, timeMs) {
   const visLeft = Math.max(0, Math.floor(camX / TILE_SIZE) - 2);
   const visRight = Math.min(world.level.cols - 1, Math.ceil((camX + vpW / scaleY) / TILE_SIZE) + 2);
 
-  // Tiles (with bonk bounce offsets & spring squash animation!)
-  const bonkOff = (c, r) => {
-    const b = world.bonkOffsets?.find(x => x.col === c && x.row === r);
-    return b ? -Math.sin((b.t / 0.18) * Math.PI) * 9 : 0;
-  };
-  const springSq = (c, r) => {
-    const sp = world.springAnims?.find(x => x.col === c && x.row === r);
-    return sp ? Math.sin((sp.t / 0.24) * Math.PI) * 8 : 0;
-  };
+  // Tiles
   for (let r = 0; r < world.level.rows; r++) {
     for (let c = visLeft; c <= visRight; c++) {
       const t = grid[r][c];
       if (t === TILES.EMPTY) continue;
-      const x = c * TILE_SIZE;
-      const y = r * TILE_SIZE + bonkOff(c, r);
+      const x = c * TILE_SIZE, y = r * TILE_SIZE;
       if (t === TILES.GROUND) {
         ctx.fillStyle = meta.groundBody;
         ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
@@ -48,7 +39,6 @@ export function renderWorldFrame(ctx, world, vpW, vpH, camX, timeMs) {
       } else if (t === TILES.BRICK) {
         ctx.fillStyle = '#b45309'; ctx.fillRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2);
         ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2);
-        ctx.beginPath(); ctx.moveTo(x + 2, y + TILE_SIZE * 0.5); ctx.lineTo(x + TILE_SIZE - 2, y + TILE_SIZE * 0.5); ctx.stroke();
       } else if (t === TILES.QBLOCK || t === TILES.MBLOCK) {
         ctx.fillStyle = t === TILES.QBLOCK ? '#facc15' : '#f472b6';
         ctx.fillRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2);
@@ -58,11 +48,10 @@ export function renderWorldFrame(ctx, world, vpW, vpH, camX, timeMs) {
       } else if (t === TILES.USED) {
         ctx.fillStyle = '#64748b'; ctx.fillRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2);
       } else if (t === TILES.SPRING) {
-        const sq = springSq(c, r);
         ctx.fillStyle = '#ec4899';
-        ctx.fillRect(x + 6, y + 22 + sq * 0.5, TILE_SIZE - 12, Math.max(6, 14 - sq * 0.5));
+        ctx.fillRect(x + 6, y + 22, TILE_SIZE - 12, 12);
         ctx.fillStyle = '#fde047';
-        ctx.fillRect(x + 2, y + 14 + sq, TILE_SIZE - 4, 10);
+        ctx.fillRect(x + 2, y + 14, TILE_SIZE - 4, 10);
       } else if (t === TILES.SPIKE) {
         ctx.fillStyle = '#e2e8f0';
         for (let k = 0; k < 3; k++) {
@@ -129,24 +118,6 @@ export function renderWorldFrame(ctx, world, vpW, vpH, camX, timeMs) {
   // Boss
   if (world.boss && world.boss.alive) {
     drawBossSprite(ctx, world.boss, world.boss.x, world.boss.y, timeMs);
-  }
-
-  // Pleakley golden coin magnet aura & tether beams!
-  for (const p of world.players) {
-    if (!p.alive || !p.magnetBuff) continue;
-    ctx.save();
-    ctx.strokeStyle = `rgba(250, 204, 21, ${0.28 + 0.14 * Math.sin(timeMs * 0.008)})`;
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 6]);
-    ctx.beginPath(); ctx.arc(p.x, p.y, 175, 0, Math.PI * 2); ctx.stroke();
-    ctx.setLineDash([]);
-    for (const c of world.level.coins) {
-      if (c.collected) continue;
-      if (Math.hypot(p.x - c.x, p.y - c.y) < 175) {
-        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(c.x, c.y); ctx.stroke();
-      }
-    }
-    ctx.restore();
   }
 
   // Players

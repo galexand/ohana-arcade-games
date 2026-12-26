@@ -3,7 +3,6 @@
 export const RACERS = [
   {
     id: 'stitch',
-    perkId: 'plasma_drift',
     topSpeed: 88,
     accel: 86,
     handling: 84,
@@ -18,7 +17,6 @@ export const RACERS = [
   },
   {
     id: 'lilo',
-    perkId: 'ohana_spirit',
     topSpeed: 82,
     accel: 94,
     handling: 90,
@@ -32,7 +30,6 @@ export const RACERS = [
   },
   {
     id: 'angel',
-    perkId: 'siren_charm',
     topSpeed: 84,
     accel: 92,
     handling: 94,
@@ -47,7 +44,6 @@ export const RACERS = [
   },
   {
     id: 'reuben',
-    perkId: 'double_deli',
     topSpeed: 90,
     accel: 80,
     handling: 76,
@@ -62,7 +58,6 @@ export const RACERS = [
   },
   {
     id: 'jumba',
-    perkId: 'mad_science',
     topSpeed: 96,
     accel: 72,
     handling: 70,
@@ -77,7 +72,6 @@ export const RACERS = [
   },
   {
     id: 'leroy',
-    perkId: 'red_menace',
     topSpeed: 94,
     accel: 82,
     handling: 78,

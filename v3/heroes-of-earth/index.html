@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Heroes of Earth</title>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="top-control-bar" id="topControlBar">
+    <a id="homeLink" href="../index.html">← Games</a>
+    <div class="bar-title" id="barTitle">HEROES OF EARTH</div>
+    <div class="bar-right">
+      <button type="button" class="icon-pill" id="topMuteBtn" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+      <div class="langToggle" id="langToggle" role="group" aria-label="Language">
+        <button type="button" data-lang="en">🇬🇧 EN</button>
+        <button type="button" data-lang="ro">🇷🇴 RO</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="gameRoot">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- In-game HUD overlays (hidden on title/setup screens) -->
+    <div id="topResourceBar" class="resource-bar hidden" aria-live="polite"></div>
+
+    <div id="minimapContainer" class="minimap-panel hidden">
+      <div class="minimap-header">
+        <span id="minimapTitle">Map</span>
+        <button type="button" id="minimapCloseBtn" class="mini-icon-btn" aria-label="Close Minimap">✕</button>
+      </div>
+      <canvas id="minimapCanvas" width="168" height="168"></canvas>
+    </div>
+
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+    <div id="bottomActionBar" class="bottom-bar hidden"></div>
+
+    <!-- Full-screen Title & Setup overlay -->
+    <div id="screenOverlay" class="screen-overlay"></div>
+
+    <!-- Modal dialogs (Chest, Level-up, Hero Sheet, Castle Overview, Encounter Preview, etc.) -->
+    <div id="modalOverlay" class="modal-overlay hidden"></div>
+
+    <!-- Contextual inspector popover (long-press / right-click / inspect) -->
+    <div id="tooltipPopover" class="tooltip-popover hidden"></div>
+  </main>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

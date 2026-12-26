@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Goals • 3D Ballistics Tests</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; }
+    #summary { font-size: 20px; font-weight: 800; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px; }
+    .ok { background: #14532d; color: #bbf7d0; }
+    .bad { background: #7f1d1d; color: #fecaca; }
+    li { margin: 6px 0; font-family: monospace; font-size: 14px; }
+    .pass { color: #4ade80; }
+    .fail { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h1>Goals 3D • Automated Ballistics &amp; Engine Tests</h1>
+  <div id="summary">Running...</div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px">
+    <canvas id="prevDay" width="380" height="220" style="width:100%;border-radius:10px;border:1px solid #334155"></canvas>
+    <canvas id="prevNight" width="380" height="220" style="width:100%;border-radius:10px;border:1px solid #334155"></canvas>
+    <canvas id="prevTrophy" width="380" height="220" style="width:100%;border-radius:10px;border:1px solid #334155"></canvas>
+  </div>
+  <ul id="results"></ul>
+
+  <script type="module">
+    import { DICT } from './js/i18n.js';
+    import { getLevelConfig, HEROES, LEVEL_COUNT } from './js/data/levels.js';
+    import {
+      BALL_R,
+      GOAL_H,
+      GOAL_HALF_W,
+      GOAL_Z,
+      computeLaunchVelocity,
+      predictArc,
+      project3D,
+      stepBallPhysics,
+    } from './js/engine/ballistics.js';
+    import {
+      commandKeeperDive,
+      createKeeperMind,
+      createSession,
+      recordKeeperMemory,
+      shootoutVerdict,
+      stepWorld,
+      takeShot,
+      toggleSuperShot,
+    } from './js/engine/world.js';
+    import { createInputController } from './js/engine/input.js';
+    import { SONGS, sfx } from './js/audio.js';
+    import { drawTrophyCeremony, getSceneDepthOrder, renderStadium, STAR_COORDS } from './js/render/stadium.js';
+    import { LEADERBOARD_KEY, STARS_PREFIX, UNLOCKED_KEY, getStars, getUnlocked, loadLeaderboard, saveScore, setStars, setUnlocked } from './js/storage.js';
+
+    const results = [];
+    function assert(c, m) { if (!c) throw new Error(m); }
+    function test(name, fn) {
+      try { fn(); results.push({ name, ok: true }); }
+      catch (e) { results.push({ name, ok: false, error: e.message }); }
+    }
+
+    function simShot(aimX, power, curveAmt, curveSign, ctxOverrides = {}) {
+      const lv = computeLaunchVelocity(aimX, power, curveAmt, curveSign);
+      const ball = {
+        x: 0, y: 0.22, z: 0,
+        vx: lv.vx, vy: lv.vy, vz: lv.vz, omega: lv.omega,
+        rot: 0, active: true, scored: false, rebounded: false, hitPost: false, flightAge: 0, wallJumpH: 0,
+      };
+      const ctx = { windX: 0, wallCount: 0, wallHalfW: 0, wallHeight: 1.48, keeperX: 99, keeperY: 0.95, ...ctxOverrides };
+      let outcome = null;
+      for (let i = 0; i < 200 && ball.active; i++) {
+        ball.flightAge += 1 / 60;
+        const ev = stepBallPhysics(ball, ctx, 1 / 60);
+        if (ev) { outcome = ev; break; }
+      }
+      return { outcome, ball };
+    }
+
+    test('1. project3D maps farther Z closer to center horizon', () => {
+      const near = project3D(2, 0, 0, 1280, 720);
+      const far = project3D(2, 0, 11, 1280, 720);
+      assert(far.scale < near.scale, 'Far objects must scale smaller');
+      assert(far.sx < near.sx, 'Perspective converges toward center');
+    });
+
+    test('2. Straight mid-power shot scores cleanly in open goal', () => {
+      const r = simShot(0, 0.55, 0, 1);
+      assert(r.outcome === 'goal', `Expected goal, got ${r.outcome}`);
+      assert(r.ball.y > 0.2 && r.ball.y < GOAL_H, `Height inside goal: ${r.ball.y}`);
+    });
+
+    test('3. Weak shot drops short, full overdrive sails over bar', () => {
+      const weak = simShot(0, 0.05, 0, 1);
+      assert(weak.outcome === 'short' || weak.outcome === 'wide' || weak.ball.y < 0.4, `Weak shot should fail: ${weak.outcome}`);
+      const over = simShot(0, 1.0, 0, 1);
+      assert(over.outcome === 'over', `Expected over crossbar, got ${over.outcome}`);
+    });
+
+    test('4. Magnus curve deflects lateral trajectory vs straight', () => {
+      const straight = predictArc(0, 0.65, 0, 1, 0, 16);
+      const curved = predictArc(0, 0.65, 0.9, 1, 0, 16);
+      assert(curved[curved.length - 1].x > straight[straight.length - 1].x + 0.5, 'Positive omega must bend right');
+    });
+
+    test('5. Defensive wall blocks low center shot, chip sails over', () => {
+      const cfg = getLevelConfig(5);
+      const low = simShot(0, 0.26, 0, 1, { wallCount: cfg.wallCount, wallHalfW: cfg.wallHalfW, wallHeight: cfg.wallHeight });
+      assert(low.outcome === 'wall', `Expected low shot blocked by wall, got ${low.outcome}`);
+      const chip = simShot(0, 0.85, 0, 1, { wallCount: cfg.wallCount, wallHalfW: cfg.wallHalfW, wallHeight: cfg.wallHeight });
+      assert(chip.outcome === 'goal', `Expected high chip to clear wall, got ${chip.outcome}`);
+    });
+
+    test('6. Crosswind deflects ball on L9-L12', () => {
+      const nowind = simShot(0, 0.6, 0, 1, { windX: 0 });
+      const windy = simShot(0, 0.6, 0, 1, { windX: 2.8 });
+      assert(windy.ball.x > nowind.ball.x + 0.15, 'Positive wind must push ball right');
+    });
+
+    test('7. Fairness guarantee: all 12 levels leave corners open beyond keeperReach', () => {
+      for (let n = 1; n <= LEVEL_COUNT; n++) {
+        const cfg = getLevelConfig(n);
+        assert(cfg.keeperReach < GOAL_HALF_W - 0.5, `L${n} keeperReach too huge: ${cfg.keeperReach}`);
+      }
+    });
+
+    test('8. World goal resolves top-bin bonus ring (+150 extra)', () => {
+      const s = createSession({ levelNum: 2, phase: 'aim' });
+      s.targetRing = { x: 0, y: 1.4, r: 0.9, hit: false };
+      takeShot(s, 0, 0.6, 0, 1, () => 0.5);
+      s.keeperDiveTarget = 3.5; // keep keeper out of way
+      s.keeperX = 3.5;
+      for (let i = 0; i < 120 && !s.lastShotOutcome; i++) stepWorld(s, 1 / 60);
+      assert(s.lastShotOutcome === 'goal' && s.targetRing.hit, 'Expected goal through target ring');
+      assert(s.score >= 250, `Expected >=250 (100+150), got ${s.score}`);
+    });
+
+    test('9. Keeper dive save stops dead-center shot', () => {
+      const r = simShot(0, 0.5, 0, 1, { keeperX: 0, keeperY: 1.0 });
+      assert(r.outcome === 'save', `Expected keeper save, got ${r.outcome}`);
+    });
+
+    test('10. Endless mode deducts life on miss & ends at 0 lives', () => {
+      const s = createSession({ mode: 'endless', phase: 'aim' });
+      for (let attempt = 0; attempt < 3; attempt++) {
+        takeShot(s, 1.25, 0.6, 0, 1);
+        for (let i = 0; i < 200 && s.phase !== 'aim' && s.phase !== 'endlessOver'; i++) stepWorld(s, 1 / 60);
+      }
+      assert(s.phase === 'endlessOver', `Expected endlessOver after 3 misses, got ${s.phase}`);
+    });
+
+    test('11. Legacy localStorage keys goalsUnlocked, goalsStars & goalsLeaderboard preserved', () => {
+      const pu = localStorage.getItem(UNLOCKED_KEY);
+      const ps = localStorage.getItem(`${STARS_PREFIX}0`);
+      const pl = localStorage.getItem(LEADERBOARD_KEY);
+      try {
+        localStorage.removeItem(UNLOCKED_KEY);
+        localStorage.removeItem(`${STARS_PREFIX}0`);
+        localStorage.removeItem(LEADERBOARD_KEY);
+        setUnlocked(4); setStars(0, 3); setStars(0, 1);
+        saveScore('Stitch', 850); saveScore('Lilo', 1200);
+        assert(getUnlocked() === 4 && getStars(0) === 3, 'Unlocked/stars mismatch');
+        const lb = loadLeaderboard();
+        assert(lb[0].name === 'Lilo' && lb[0].score === 1200, 'Leaderboard sort mismatch');
+      } finally {
+        if (pu === null) localStorage.removeItem(UNLOCKED_KEY); else localStorage.setItem(UNLOCKED_KEY, pu);
+        if (ps === null) localStorage.removeItem(`${STARS_PREFIX}0`); else localStorage.setItem(`${STARS_PREFIX}0`, ps);
+        if (pl === null) localStorage.removeItem(LEADERBOARD_KEY); else localStorage.setItem(LEADERBOARD_KEY, pl);
+      }
+    });
+
+    test('12. Bilingual EN/RO i18n key parity', () => {
+      const en = Object.keys(DICT.en);
+      const ro = Object.keys(DICT.ro);
+      const mRo = en.filter((k) => !(k in DICT.ro));
+      const mEn = ro.filter((k) => !(k in DICT.en));
+      assert(mRo.length === 0, `Missing RO: ${mRo.join(',')}`);
+      assert(mEn.length === 0, `Missing EN: ${mEn.join(',')}`);
+    });
+
+    // --- v3 Standout Tests ---
+    test('13. v3 Physics: 60Hz vs 120Hz frame-rate-independent ground shot parity (<0.03m)', () => {
+      const runAt = (hz) => {
+        const lv = computeLaunchVelocity(0, 0.16, 0, 1);
+        const b = { x: 0, y: BALL_R, z: 0, vx: lv.vx, vy: lv.vy, vz: lv.vz, omega: 0, rot: 0, active: true, scored: false, rebounded: false, hitPost: false, flightAge: 0, wallJumpH: 0 };
+        const ctx = { windX: 0, wallCount: 0, wallHalfW: 0, wallHeight: 1.48, keeperX: 99, keeperY: 99 };
+        for (let i = 0; i < Math.round(0.45 * hz) && b.active; i++) stepBallPhysics(b, ctx, 1 / hz);
+        return b;
+      };
+      const b60 = runAt(60);
+      const b120 = runAt(120);
+      assert(Math.abs(b60.z - b120.z) < 0.03, `60Hz z=${b60.z.toFixed(3)} vs 120Hz z=${b120.z.toFixed(3)}`);
+    });
+
+    test('14. v3 Post normals: inner post graze deflects INWARD; outer post graze bounces OUTWARD (no ghost goal)', () => {
+      const ctx = { windX: 0, wallCount: 0, wallHalfW: 0, wallHeight: 1.48, keeperX: 99, keeperY: 99 };
+      const inner = { x: GOAL_HALF_W - 0.08, y: 1.1, z: GOAL_Z - 0.1, vx: 1.5, vy: 0, vz: 18, omega: 0, rot: 0, active: true, scored: false, rebounded: false, hitPost: false, flightAge: 0, wallJumpH: 0 };
+      const evIn = stepBallPhysics(inner, ctx, 1 / 60);
+      assert(evIn === 'postIn' && inner.scored && inner.vx < 0, `Inner post must deflect inward: ev=${evIn} vx=${inner.vx}`);
+
+      const outer = { x: GOAL_HALF_W + 0.08, y: 1.1, z: GOAL_Z - 0.1, vx: -1.5, vy: 0, vz: 18, omega: 0, rot: 0, active: true, scored: false, rebounded: false, hitPost: false, flightAge: 0, wallJumpH: 0 };
+      const evOut = stepBallPhysics(outer, ctx, 1 / 60);
+      assert(evOut === 'post' && !outer.scored && outer.vx > 0 && outer.vz < 0, `Outer post must bounce wide: ev=${evOut} scored=${outer.scored}`);
+    });
+
+    test('15. v3 2D Diving Keeper saves dead-center high top-shelf shot (closes y > 1.80m exploit)', () => {
+      const s = createSession({ levelNum: 12, phase: 'aim' });
+      s.cfg.windX = 0;
+      s.cfg.wallCount = 0;
+      takeShot(s, 0, 0.84, 0, 1, () => 0.5); // zero keeper error!
+      for (let i = 0; i < 120 && !s.lastShotOutcome; i++) stepWorld(s, 1 / 60);
+      assert(s.lastShotOutcome === 'save' && s.keeperY > 1.35, `Expected high center save, got ${s.lastShotOutcome} keeperY=${s.keeperY.toFixed(2)}`);
+    });
+
+    test('16. v3 Jumping Wall peaks at WALL_Z (~0.31s) & lets low worm-burners slip underneath', () => {
+      const s = createSession({ levelNum: 8, phase: 'aim' });
+      s.wallWillJump = true;
+      s.kickX = 0; s.cfg.wallCenterX = 0;
+      takeShot(s, 0, 0.15, 0, 1, () => 0.5); // low worm-burner
+      s.keeperX = 3.5; s.keeperDiveTarget = 3.5;
+      let maxJump = 0;
+      for (let i = 0; i < 120 && !s.lastShotOutcome; i++) {
+        stepWorld(s, 1 / 60);
+        if (s.ball.wallJumpH > maxJump) maxJump = s.ball.wallJumpH;
+      }
+      assert(maxJump > 0.3, `Wall never jumped during flight: maxJump=${maxJump}`);
+      assert(s.lastShotOutcome !== 'wall', `Worm-burner should slip under jumping wall, got ${s.lastShotOutcome}`);
+    });
+
+    test('17. v3 4 Ohana Heroes & Super-Shot Meter (Stitch spin > Reuben, Reuben km/h > Stitch)', () => {
+      assert(HEROES.length === 4, 'Expected 4 playable Ohana heroes');
+      const st = computeLaunchVelocity(0, 0.65, 0.8, 1, { spinMult: HEROES[0].spinMult, speedMult: HEROES[0].speedMult });
+      const rb = computeLaunchVelocity(0, 0.65, 0.8, 1, { spinMult: HEROES[2].spinMult, speedMult: HEROES[2].speedMult });
+      assert(Math.abs(st.omega) > Math.abs(rb.omega) * 1.2, 'Stitch must generate >20% more spin than Reuben');
+      assert(rb.mps > st.mps * 1.15, 'Reuben must launch >15% faster than Stitch');
+
+      const s = createSession({ levelNum: 1, heroId: 'reuben', phase: 'aim', superCharge: 100 });
+      assert(toggleSuperShot(s) === true && s.superArmed === true, 'Super shot failed to arm at 100');
+      takeShot(s, 0, 0.6, 0, 1, () => 0.5);
+      assert(s.superCharge === 0 && s.ball.superKind === 'meteor_cannon', 'Super shot must consume charge & set superKind');
+    });
+
+    test('18. v3 Shootout Verdict: early 3-0 clinch, 4-4 Sudden Death & equal-kick resolution', () => {
+      assert(shootoutVerdict(3, 3, 0, 3, 5) === 'winA', '3-0 after 3 rounds must clinch early');
+      assert(shootoutVerdict(2, 3, 0, 3, 5) === 'pending', '2-0 with 2 left is not clinched');
+      assert(shootoutVerdict(4, 5, 4, 5, 5) === 'suddenDeath', '4-4 after 5 enters Sudden Death');
+      assert(shootoutVerdict(5, 6, 4, 5, 5) === 'pending', 'Sudden Death waits for Team B equal kick');
+      assert(shootoutVerdict(5, 6, 4, 6, 5) === 'winA', '5-4 after 6 each wins');
+    });
+
+    test('19. v3 2P Shootout Duel hides aim arc, allows Human Keeper dive save & alternates shooter', () => {
+      const s = createSession({ mode: '2p', phase: 'aim' });
+      assert(s.hideAimArc === true && s.shooterPlayer === 0, '2P must hide aim arc & start with P1');
+      takeShot(s, 0.7, 0.55, 0, 1);
+      commandKeeperDive(s, 0.82, 0.45);
+      for (let i = 0; i < 150 && s.phase !== 'aim'; i++) stepWorld(s, 1 / 60);
+      assert(s.lastShotOutcome === null && s.shooterPlayer === 1, `Expected turn switch to P2, got ${s.shooterPlayer}`);
+      assert(s.shootout.takenA === 1 && s.shootout.goalsA === 0, 'Human keeper dive should save the shot');
+    });
+
+    test('20. v3 Adaptive 6-Zone KeeperMind shifts pre-shot bias toward repeated corner', () => {
+      const mind = createKeeperMind();
+      for (let i = 0; i < 4; i++) recordKeeperMemory(mind, 2.5, 1.9);
+      assert(mind.biasX > 0.35 && mind.favZone === 5, `Expected positive right bias & zone 5, got bias=${mind.biasX} zone=${mind.favZone}`);
+    });
+
+    test('21. v3 Audio: 32-step 4-voice stadium BGM (day/sunset/night) & independent mute toggles', () => {
+      for (const k of ['day', 'sunset', 'night']) {
+        const sg = SONGS[k];
+        assert(sg && sg.lead.length === 32 && sg.harmony.length === 32 && sg.bass.length === 32 && sg.drums.length === 32, `Invalid 32-step song: ${k}`);
+      }
+      sfx.setMuted(true); sfx.setMusicMuted(false);
+      assert(sfx.isMuted() === true && sfx.isMusicMuted() === false, 'SFX and Music mutes must be independent');
+      sfx.setMuted(false);
+    });
+
+    test('22. v3 Depth sorting & Halton starfield invariance', () => {
+      const afterGoal = getSceneDepthOrder(11.8);
+      assert(afterGoal.indexOf('ball') < afterGoal.indexOf('goalFront') && afterGoal.indexOf('ball') < afterGoal.indexOf('keeper'),
+        'Ball inside net (z > GOAL_Z) must render behind front crossbar & keeper');
+      assert(STAR_COORDS.length >= 40 && STAR_COORDS.every((c) => c.u >= 0 && c.u <= 1 && c.v >= 0 && c.v <= 1),
+        'Halton stars must be normalized');
+    });
+
+    test('23. v3 Input hardening: Space & M inside <input> are NOT hijacked', () => {
+      const dummyCv = document.createElement('canvas');
+      const inp = document.createElement('input');
+      document.body.appendChild(inp);
+      let shotFired = false, muteToggled = false;
+      createInputController(dummyCv, {
+        onKeyShoot: () => { shotFired = true; },
+        onToggleMute: () => { muteToggled = true; },
+      });
+      const evSpace = new KeyboardEvent('keydown', { code: 'Space', bubbles: true, cancelable: true });
+      const evM = new KeyboardEvent('keydown', { code: 'KeyM', bubbles: true, cancelable: true });
+      inp.dispatchEvent(evSpace);
+      inp.dispatchEvent(evM);
+      inp.remove();
+      assert(!evSpace.defaultPrevented && !shotFired && !muteToggled, 'Input typing must not trigger shoot or mute');
+    });
+
+    // Render visual showcase previews
+    const sDay = createSession({ mode: 'campaign', levelNum: 6, heroId: 'stitch', phase: 'aim' });
+    sDay.superCharge = 100; sDay.superArmed = true; sDay.curveAmt = 0.65; sDay.curveSign = -1;
+    renderStadium(document.getElementById('prevDay').getContext('2d'), sDay, 380, 220);
+
+    const sNight = createSession({ mode: 'cup', cupRound: 2, heroId: 'reuben', phase: 'flight' });
+    sNight.shootout.goalsA = 4; sNight.shootout.goalsB = 4; sNight.lastShotKmh = 136;
+    sNight.ball.active = true; sNight.ball.x = 1.6; sNight.ball.y = 1.75; sNight.ball.z = 8.4; sNight.ball.superKind = 'meteor_cannon';
+    sNight.ball.trail = [{ x: 0.2, y: 0.6, z: 2 }, { x: 0.8, y: 1.2, z: 5 }, { x: 1.3, y: 1.55, z: 7 }];
+    sNight.keeperDiving = true; sNight.keeperX = 1.1; sNight.keeperY = 1.45; sNight.keeperDiveDir = 1;
+    renderStadium(document.getElementById('prevNight').getContext('2d'), sNight, 380, 220);
+
+    drawTrophyCeremony(document.getElementById('prevTrophy'), '#2563eb', 1400);
+
+    const ul = document.getElementById('results');
+    let passed = 0;
+    for (const r of results) {
+      const li = document.createElement('li');
+      if (r.ok) { passed++; li.className = 'pass'; li.textContent = `PASS  ${r.name}`; }
+      else { li.className = 'fail'; li.textContent = `FAIL  ${r.name} -> ${r.error}`; }
+      ul.appendChild(li);
+    }
+    const failed = results.length - passed;
+    const sum = document.getElementById('summary');
+    sum.className = failed === 0 ? 'ok' : 'bad';
+    sum.textContent = failed === 0
+      ? `ALL ${passed}/${results.length} TESTS PASSED`
+      : `${failed} FAILED (${passed}/${results.length} passed)`;
+  </script>
+</body>
+</html>

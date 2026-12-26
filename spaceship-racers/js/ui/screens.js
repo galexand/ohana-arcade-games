@@ -13,16 +13,11 @@ export function renderTitleScreen(container, callbacks) {
       <span class="badge-pill">${tr('badgeSub')}</span>
       <h1>🚀 ${tr('gameTitle')}</h1>
       <p class="title-sub">${tr('titleSub')}</p>
-      <div class="mode-grid mode-grid-3">
-        <button type="button" class="mode-card m1" data-mode="cup">
-          <span class="mode-emoji">🏆</span>
-          <strong>${tr('modeCup')}</strong>
-          <small>${tr('mode1pDesc')}</small>
-        </button>
+      <div class="mode-grid">
         <button type="button" class="mode-card m1" data-mode="1p">
           <span class="mode-emoji">🛸</span>
-          <strong>${tr('modeQuick')}</strong>
-          <small>${tr('tracksLabel')}</small>
+          <strong>${tr('mode1p')}</strong>
+          <small>${tr('mode1pDesc')}</small>
         </button>
         <button type="button" class="mode-card m2" data-mode="2p">
           <span class="mode-emoji">👥</span>
@@ -46,25 +41,14 @@ export function renderSelectScreen(container, cfg, callbacks) {
     </button>
   `).join('');
   const d = getShip(cfg.p1Ship);
-  const d2 = getShip(cfg.p2Ship);
-  const isCup = cfg.mode === 'cup';
-  const statsOf = (def) => `
-    <div class="stat-bars">
-      <div><span>${tr('statSpeed')}</span><i><b style="width:${def.speed}%"></b></i></div>
-      <div><span>${tr('statHandle')}</span><i><b style="width:${def.handling}%"></b></i></div>
-      <div><span>${tr('statShield')}</span><i><b style="width:${Math.min(100, Math.round(def.maxShield / 1.3))}%"></b></i></div>
-    </div>
-    <div class="perk-pill">✨ ${tr(`perk_${def.perkId}`)}</div>
-  `;
 
   container.innerHTML = `
     <div class="screen-card select-card">
       <div class="sel-head">
         <button type="button" class="ghost-btn" id="selBack">← ${tr('backBtn')}</button>
-        <h2>${isCup ? tr('modeCup') : tr('selectTitle')}</h2>
+        <h2>${tr('selectTitle')}</h2>
         <span></span>
       </div>
-      ${isCup ? '' : `
       <div class="sel-label">${tr('tracksLabel')}</div>
       <div class="track-grid">
         ${LEVEL_DEFS.map(lv => {
@@ -78,11 +62,15 @@ export function renderSelectScreen(container, cfg, callbacks) {
             </button>
           `;
         }).join('')}
-      </div>`}
-      <div class="sel-label">${is2p ? `${tr('p1Label')} — ${tr(`ship_${cfg.p1Ship}`)}` : tr(`ship_${cfg.p1Ship}`)}</div>
+      </div>
+      <div class="sel-label">${is2p ? tr('p1Label') : tr(`ship_${cfg.p1Ship}`)}</div>
       <div class="ship-row">${shipStrip(cfg.p1Ship, 'data-p1')}</div>
-      ${statsOf(d)}
-      ${is2p ? `<div class="sel-label" style="margin-top:10px">${tr('p2Label')} — ${tr(`ship_${cfg.p2Ship}`)}</div><div class="ship-row">${shipStrip(cfg.p2Ship, 'data-p2')}</div>${statsOf(d2)}` : ''}
+      <div class="stat-bars">
+        <div><span>${tr('statSpeed')}</span><i><b style="width:${d.speed}%"></b></i></div>
+        <div><span>${tr('statHandle')}</span><i><b style="width:${d.handling}%"></b></i></div>
+        <div><span>${tr('statShield')}</span><i><b style="width:${Math.min(100, Math.round(d.maxShield / 1.3))}%"></b></i></div>
+      </div>
+      ${is2p ? `<div class="sel-label" style="margin-top:10px">${tr('p2Label')}</div><div class="ship-row">${shipStrip(cfg.p2Ship, 'data-p2')}</div>` : ''}
       <div class="sel-foot"><button type="button" class="primary-btn" id="selLaunch">🚀 ${tr('startRaceBtn')}</button></div>
     </div>
   `;
@@ -114,7 +102,7 @@ export function renderPauseModal(container, callbacks) {
 
 export function renderResultsModal(container, info, callbacks) {
   container.classList.remove('hidden');
-  const { results, score, isChampion, isNewBest, hasNext, winnerShip, cupStandings } = info;
+  const { results, score, isChampion, isNewBest, hasNext, p1Ship } = info;
   container.innerHTML = `
     <div class="modal-card">
       <h2>${isChampion ? tr('championTitle') : tr('resultsTitle')}</h2>
@@ -122,19 +110,14 @@ export function renderResultsModal(container, info, callbacks) {
       <canvas id="champCv" width="500" height="190" class="cer-cv"></canvas>
       ${isChampion ? `<p class="sub-line">${tr('championSub')}</p>` : ''}
       <div class="res-stats"><span>⭐ ${tr('scoreLabel')}: <strong>${score}</strong></span></div>
-      ${cupStandings ? `<div class="sel-label">${tr('cupStandings')}</div>` : ''}
       <div class="res-list">
-        ${results.map((r, i) => {
-          const ptsKey = r.isHuman ? (r.playerIndex === 0 ? 'p1' : 'p2') : r.id;
-          const cupPts = cupStandings ? ` · ${cupStandings[ptsKey] || 0} pts` : '';
-          return `
-            <div class="res-row ${r.isHuman ? 'human' : ''}">
-              <span>${formatPlace(i + 1)}</span>
-              <strong>${tr(`ship_${r.id}`)}${r.isHuman ? ` (${r.playerIndex === 0 ? tr('p1Tag') : tr('p2Tag')})` : ''}</strong>
-              <span>${formatTime(r.finishTime)}${cupPts}</span>
-            </div>
-          `;
-        }).join('')}
+        ${results.map((r, i) => `
+          <div class="res-row ${r.isHuman ? 'human' : ''}">
+            <span>${formatPlace(i + 1)}</span>
+            <strong>${tr(`ship_${r.id}`)}${r.isHuman ? ` (${r.playerIndex === 0 ? tr('p1Tag') : tr('p2Tag')})` : ''}</strong>
+            <span>${formatTime(r.finishTime)}</span>
+          </div>
+        `).join('')}
       </div>
       <div class="modal-btns">
         ${hasNext ? `<button type="button" class="primary-btn" id="rNext">▶ ${tr('nextTrackBtn')}</button>` : ''}
@@ -143,16 +126,8 @@ export function renderResultsModal(container, info, callbacks) {
       </div>
     </div>
   `;
-  const cv = container.querySelector('#champCv');
-  let rafId = 0;
-  const tick = (ts) => {
-    if (!cv || !document.body.contains(cv)) return;
-    drawChampionCeremony(cv, winnerShip || 'stitch', ts);
-    rafId = requestAnimationFrame(tick);
-  };
-  rafId = requestAnimationFrame(tick);
-  const stop = () => cancelAnimationFrame(rafId);
-  container.querySelector('#rNext')?.addEventListener('click', () => { stop(); callbacks.onNext(); });
-  container.querySelector('#rRestart')?.addEventListener('click', () => { stop(); callbacks.onRestart(); });
-  container.querySelector('#rMenu')?.addEventListener('click', () => { stop(); callbacks.onMenu(); });
+  drawChampionCeremony(container.querySelector('#champCv'), p1Ship, performance.now());
+  container.querySelector('#rNext')?.addEventListener('click', callbacks.onNext);
+  container.querySelector('#rRestart')?.addEventListener('click', callbacks.onRestart);
+  container.querySelector('#rMenu')?.addEventListener('click', callbacks.onMenu);
 }

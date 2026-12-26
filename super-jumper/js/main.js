@@ -15,7 +15,7 @@ import {
   renderTitleScreen, renderWorldMapScreen,
   renderPauseModal, renderScoresModal, renderOutcomeModal,
 } from './ui/screens.js';
-import { saveWorldStars, unlockWorld, saveWorldFriend } from './storage.js';
+import { saveWorldStars, unlockWorld } from './storage.js';
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -49,13 +49,10 @@ let camX = 0;
 const demoWorld = new SuperJumperWorld(0, { mode: 'stitch' });
 
 const keys = new Set();
-const touchState = { left: false, right: false, jump: false, down: false, fire: false };
-function mountTouchControls() {
-  buildTouchControls(touchLayer, touchState, () => {
-    if (screen === 'play') openWorldMap();
-  });
-}
-mountTouchControls();
+const touchState = { left: false, right: false, jump: false, fire: false };
+buildTouchControls(touchLayer, touchState, () => {
+  if (screen === 'play') openWorldMap();
+});
 
 function syncChrome() {
   document.documentElement.lang = getLang();
@@ -96,7 +93,6 @@ function showTitle() {
 function openWorldMap() {
   screen = 'map';
   paused = false;
-  stopMusic();
   modalOverlay.classList.add('hidden');
   renderWorldMapScreen(screenOverlay, worldIdx, {
     onBack: () => { sfx.click(); showTitle(); },
@@ -125,7 +121,6 @@ function togglePause() {
   if (screen !== 'play' || !world || world.status !== 'playing') return;
   paused = !paused;
   if (paused) {
-    stopMusic();
     renderPauseModal(modalOverlay, {
       onResume: () => { sfx.click(); togglePause(); },
       onWorldMap: () => { sfx.click(); openWorldMap(); },
@@ -134,25 +129,16 @@ function togglePause() {
     });
   } else {
     modalOverlay.classList.add('hidden');
-    startMusic(world.level.meta.music);
   }
   syncChrome();
 }
-
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    stopMusic();
-  } else if (screen === 'play' && world && !paused && world.status === 'playing') {
-    startMusic(world.level.meta.music);
-  }
-});
 
 function gatherInputs() {
   const p1 = {
     left: touchState.left || keys.has('ArrowLeft') || (mode !== '2p' && keys.has('KeyA')),
     right: touchState.right || keys.has('ArrowRight') || (mode !== '2p' && keys.has('KeyD')),
     jump: touchState.jump || keys.has('ArrowUp') || keys.has('Space') || (mode !== '2p' && keys.has('KeyW')),
-    down: touchState.down || keys.has('ArrowDown') || (mode !== '2p' && keys.has('KeyS')),
+    down: keys.has('ArrowDown') || (mode !== '2p' && keys.has('KeyS')),
     fire: touchState.fire || keys.has('KeyF') || keys.has('Enter'),
   };
   const p2 = {
@@ -170,48 +156,37 @@ const callbacks = {
   onSpring: () => sfx.spring(),
   onCoin: () => sfx.coin(),
   onBrick: () => sfx.brick(),
-  onStomp: (combo) => sfx.stomp(combo),
-  onLaserHit: () => sfx.laserHit(),
-  onShieldBreak: () => sfx.shieldBreak(),
-  onLowFuel: () => sfx.lowFuel(),
+  onStomp: () => sfx.stomp(),
   onFire: () => sfx.pistol(),
   onShip: () => sfx.ship(),
   onPowerup: () => sfx.powerup(),
-  onFriend: (fr) => {
-    sfx.aloha();
-    if (fr?.code) saveWorldFriend(worldIdx, fr.code);
-  },
+  onFriend: () => sfx.aloha(),
   onCheckpoint: () => sfx.checkpoint(),
   onScream: () => sfx.scream(),
   onHurt: () => sfx.hurt(),
   onBossHit: () => sfx.bossHit(),
-  onBossEnter: () => startMusic('boss'),
-  onClear() {
-    stopMusic();
+  onClear(isVictory) {
     sfx.win();
     saveWorldStars(worldIdx, world.stars);
     unlockWorld(worldIdx + 1);
-    const showOutcome = () => renderOutcomeModal(modalOverlay, world, {
+    renderOutcomeModal(modalOverlay, world, {
       onNext: () => { sfx.click(); startWorld(worldIdx + 1); },
-      onSaveScore: () => renderScoresModal(modalOverlay, showOutcome, {
+      onSaveScore: () => renderScoresModal(modalOverlay, () => startWorld(isVictory ? 0 : worldIdx), {
         score: world.score, coins: world.coins, world: worldIdx + 1,
       }),
       onRestart: () => { sfx.click(); startWorld(worldIdx); },
       onMenu: () => { sfx.click(); showTitle(); },
     });
-    showOutcome();
   },
   onGameOver() {
-    stopMusic();
     sfx.lose();
-    const showOutcome = () => renderOutcomeModal(modalOverlay, world, {
-      onSaveScore: () => renderScoresModal(modalOverlay, showOutcome, {
+    renderOutcomeModal(modalOverlay, world, {
+      onSaveScore: () => renderScoresModal(modalOverlay, () => showTitle(), {
         score: world.score, coins: world.coins, world: worldIdx + 1,
       }),
       onRestart: () => { sfx.click(); startWorld(worldIdx); },
       onMenu: () => { sfx.click(); showTitle(); },
     });
-    showOutcome();
   },
 };
 
@@ -224,14 +199,6 @@ window.addEventListener('keydown', e => {
   keys.add(e.code);
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
-window.addEventListener('blur', () => {
-  keys.clear();
-  touchState.left = false;
-  touchState.right = false;
-  touchState.jump = false;
-  touchState.down = false;
-  touchState.fire = false;
-});
 
 document.getElementById('langToggle').addEventListener('click', e => {
   const b = e.target.closest('button[data-lang]');
@@ -241,12 +208,7 @@ document.getElementById('langToggle').addEventListener('click', e => {
 document.getElementById('sfxBtn').addEventListener('click', () => { unlockAudio(); toggleSfxMute(); syncChrome(); });
 document.getElementById('musicBtn').addEventListener('click', () => { unlockAudio(); toggleMusicMute(); syncChrome(); });
 pauseBtn.addEventListener('click', () => { sfx.click(); togglePause(); });
-onLangChange(() => {
-  mountTouchControls();
-  syncChrome();
-  if (screen === 'title') showTitle();
-  else if (screen === 'map') openWorldMap();
-});
+onLangChange(() => { syncChrome(); if (screen === 'title') showTitle(); else if (screen === 'map') openWorldMap(); });
 
 let lastTime = performance.now();
 let accum = 0;
