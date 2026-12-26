@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Ohana Arcade</title>
+<title>Ohana Arcade • Neon Games</title>
 <style>
   :root {
     --sky-grad-a: #1a2456;
@@ -964,10 +964,10 @@
 
 <div class="wrap">
   <header class="topBar">
-    <div class="brandMini"><span class="brandDot"></span> OHANA ARCADE</div>
+    <div class="brandMini"><span class="brandDot"></span> OHANA ARCADE · NEON GAMES</div>
     <div class="topControls">
       <a class="pillBtn" id="v1Link" href="v1/index.html" style="text-decoration:none;background:var(--glass);border:1px solid var(--glass-border);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:8px 13px;box-shadow:0 6px 20px rgba(0,0,0,0.22);">🕹️ Classic v1</a>
-      <a class="pillBtn" id="carbonLink" href="v3/index.html" style="text-decoration:none;background:var(--glass);border:1px solid var(--glass-border);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:8px 13px;box-shadow:0 6px 20px rgba(0,0,0,0.22);">💎 Carbon v3</a>
+      <a class="pillBtn" id="carbonLink" href="v3/index.html" style="text-decoration:none;background:linear-gradient(135deg,rgba(6,182,212,0.28),rgba(59,130,246,0.28));border:1px solid rgba(103,232,249,0.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:8px 13px;box-shadow:0 6px 20px rgba(6,182,212,0.25);">💎 Carbon v3</a>
       <a class="pillBtn" id="opusLink" href="v4/index.html" style="text-decoration:none;background:var(--glass);border:1px solid var(--glass-border);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:8px 13px;box-shadow:0 6px 20px rgba(0,0,0,0.22);">🌺 Opus 5.6</a>
       <div class="glassGroup" id="skyToggle" role="group" aria-label="Sky mood">
         <button type="button" class="pillBtn" data-sky="sunset" title="Sunset">🌅</button>
@@ -986,10 +986,10 @@
     <div class="mascotWrap" id="mascotBtn" title="Aloha!">
       <canvas id="mascotCanvas" width="144" height="144"></canvas>
     </div>
-    <h1 class="heroTitle">Ohana Arcade</h1>
+    <h1 class="heroTitle">Ohana Arcade · Neon Games</h1>
     <p class="heroSub" id="sub"></p>
     <div class="heroMeta">
-      <span class="metaPill" id="countPill">🎮 15 Games</span>
+      <span class="metaPill" id="countPill">⚡ 15 Neon Games</span>
       <span class="metaPill" id="devicePill">📱 iPad · iPhone · Desktop</span>
       <button type="button" class="surpriseBtn" id="surpriseBtn">
         <span class="diceIcon">🎲</span>
@@ -1294,10 +1294,11 @@ const GAMES = [
 const TEXT = {
   en: {
     v1Label: '🕹️ Classic v1',
-    sub: 'Pick a game and play — on iPad, iPhone or computer!',
+    carbonLabel: '💎 Carbon v3',
+    sub: 'Neon Games Edition — pick a game and play on iPad, iPhone or computer!',
     play: 'PLAY',
     playNow: 'PLAY NOW',
-    gamesCount: '{n} Games',
+    gamesCount: '{n} Neon Games',
     surprise: 'Surprise Me!',
     spinAgain: 'Spin Again',
     featured: 'Featured',
@@ -1326,10 +1327,11 @@ const TEXT = {
   },
   ro: {
     v1Label: '🕹️ Clasic v1',
-    sub: 'Alege un joc și joacă-te — pe iPad, iPhone sau computer!',
+    carbonLabel: '💎 Carbon v3',
+    sub: 'Ediția Neon Games — alege un joc și joacă-te pe iPad, iPhone sau computer!',
     play: 'JOACĂ',
     playNow: 'JOACĂ ACUM',
-    gamesCount: '{n} Jocuri',
+    gamesCount: '{n} Jocuri Neon',
     surprise: 'Alege Tu!',
     spinAgain: 'Alt Joc',
     featured: 'Recomandat',
@@ -2800,7 +2802,8 @@ function renderAll() {
   subEl.textContent = t.sub;
   footerEl.textContent = t.footer;
   document.getElementById('v1Link').textContent = t.v1Label;
-  countPill.textContent = `🎮 ${t.gamesCount.replace('{n}', sortedGames.length)}`;
+  document.getElementById('carbonLink').textContent = t.carbonLabel;
+  countPill.textContent = `⚡ ${t.gamesCount.replace('{n}', sortedGames.length)}`;
   surpriseLabel.textContent = t.surprise;
   searchInput.placeholder = t.searchPh;
   document.getElementById('sfxToggle').textContent = sfxMuted ? '🔇' : '🔊';

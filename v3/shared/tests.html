@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Ohana Carbon v3 • Shared Engine Tests</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; }
+    #summary { font-size: 20px; font-weight: 800; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px; }
+    .ok { background: #14532d; color: #bbf7d0; }
+    .bad { background: #7f1d1d; color: #fecaca; }
+    li { margin: 6px 0; font-family: monospace; font-size: 14px; }
+    .pass { color: #4ade80; }
+    .fail { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h1>Ohana Carbon v3 • Shared Engine Tests</h1>
+  <div id="summary">Running...</div>
+  <ul id="results"></ul>
+
+  <script type="module">
+    import {
+      assertI18nParity,
+      createRng,
+      createSoundEngine,
+      el,
+      expLerp,
+      frameDamp,
+      halton,
+      hash01,
+      isTypingTarget,
+      loadLeaderboardEntries,
+      resolveCircleAABB,
+      saveLeaderboardEntry,
+      setClass,
+      setHidden,
+      setText,
+      setWidthPct,
+    } from './engine.js';
+
+    const results = [];
+    function assert(cond, msg) { if (!cond) throw new Error(msg); }
+    function test(name, fn) {
+      try { fn(); results.push({ name, ok: true }); }
+      catch (e) { results.push({ name, ok: false, error: e.message }); }
+    }
+
+    test('1. Frame-rate invariant frameDamp & expLerp match across 60Hz and 120Hz', () => {
+      let v60 = 300;
+      let v120 = 300;
+      for (let i = 0; i < 60; i++) v60 *= frameDamp(0.92, 1 / 60);
+      for (let i = 0; i < 120; i++) v120 *= frameDamp(0.92, 1 / 120);
+      assert(Math.abs(v60 - v120) < 1e-6, `60Hz vs 120Hz mismatch: ${v60} vs ${v120}`);
+
+      let p60 = 0;
+      let p120 = 0;
+      for (let i = 0; i < 60; i++) p60 = expLerp(p60, 100, 5, 1 / 60);
+      for (let i = 0; i < 120; i++) p120 = expLerp(p120, 100, 5, 1 / 120);
+      assert(Math.abs(p60 - p120) < 1e-6, `expLerp mismatch: ${p60} vs ${p120}`);
+    });
+
+    test('2. Deterministic Mulberry32 RNG & hash01 / halton distribution', () => {
+      const r1 = createRng(42);
+      const r2 = createRng(42);
+      for (let i = 0; i < 20; i++) {
+        assert(r1() === r2(), 'Seeded RNG must reproduce identical sequence');
+      }
+      for (let i = 1; i <= 50; i++) {
+        const h = hash01(i);
+        const hl = halton(i, 3);
+        assert(h >= 0 && h < 1 && hl > 0 && hl < 1, 'Hash/Halton out of [0,1)');
+      }
+    });
+
+    test('3. resolveCircleAABB pushes overlapping circles cleanly outside box', () => {
+      const res = resolveCircleAABB(95, 120, 15, { x: 100, y: 100, w: 60, h: 40 });
+      assert(res.hit && Math.abs(res.x - 85) < 1e-4 && res.nx === -1, `Unexpected AABB push: ${JSON.stringify(res)}`);
+    });
+
+    test('4. Zero-thrash DOM helpers memoize text, hidden, classes & width%', () => {
+      const node = el('div', 'pill', 'Hello');
+      assert(node.tagName === 'DIV' && node.textContent === 'Hello', 'el() failed');
+      setText(node, 'World');
+      assert(node.textContent === 'World', 'setText failed');
+      setHidden(node, true);
+      assert(node.hidden === true, 'setHidden failed');
+      setClass(node, 'urgent', true);
+      assert(node.classList.contains('urgent'), 'setClass failed');
+      setWidthPct(node, 73.6);
+      assert(node.style.width === '74%', `Expected 74%, got ${node.style.width}`);
+    });
+
+    test('5. isTypingTarget guards form controls without blocking buttons/canvas', () => {
+      assert(isTypingTarget(document.createElement('input')), 'INPUT should be typing target');
+      assert(isTypingTarget(document.createElement('textarea')), 'TEXTAREA should be typing target');
+      assert(!isTypingTarget(document.createElement('button')), 'BUTTON must not be typing target');
+      assert(!isTypingTarget(document.createElement('canvas')), 'CANVAS must not be typing target');
+    });
+
+    test('6. Sound engine manages mute, musicMute & song config safely headless', () => {
+      const snd = createSoundEngine({ bpm: 128, lead: [440, 0, 523.25, 0] });
+      assert(!snd.isMuted() && !snd.isMusicMuted(), 'Initial mute state should be false');
+      snd.setMuted(true);
+      snd.setMusicMuted(true);
+      assert(snd.isMuted() && snd.isMusicMuted(), 'Mute setters failed');
+      snd.tone(440, 0.05); // no-op when muted
+      snd.startBgm();
+      snd.stopBgm();
+    });
+
+    test('7. Safe leaderboard & assertI18nParity validator', () => {
+      const k = '__ohanaSharedEngineTestLb__';
+      try {
+        localStorage.removeItem(k);
+        saveLeaderboardEntry(k, { name: '<b>Stitch</b>', score: 900, meta: { wave: 3 } });
+        saveLeaderboardEntry(k, { name: 'Lilo', score: 1250, meta: { wave: 5 } });
+        const b = loadLeaderboardEntries(k);
+        assert(b.length === 2 && b[0].name === 'Lilo' && b[0].score === 1250, 'Leaderboard sort failed');
+      } finally {
+        localStorage.removeItem(k);
+      }
+      assert(assertI18nParity({ en: { a: '1', b: '2' }, ro: { a: '1', b: '2' } }), 'Valid parity should pass');
+      let threw = false;
+      try { assertI18nParity({ en: { a: '1', b: '2' }, ro: { a: '1' } }); } catch { threw = true; }
+      assert(threw, 'Missing key must throw');
+    });
+
+    const ul = document.getElementById('results');
+    let passed = 0;
+    for (const r of results) {
+      const li = document.createElement('li');
+      if (r.ok) { passed++; li.className = 'pass'; li.textContent = `PASS  ${r.name}`; }
+      else { li.className = 'fail'; li.textContent = `FAIL  ${r.name} -> ${r.error}`; }
+      ul.appendChild(li);
+    }
+    const failed = results.length - passed;
+    const sum = document.getElementById('summary');
+    sum.className = failed === 0 ? 'ok' : 'bad';
+    sum.textContent = failed === 0
+      ? `ALL ${passed}/${results.length} TESTS PASSED`
+      : `${failed} FAILED (${passed}/${results.length} passed)`;
+  </script>
+</body>
+</html>
