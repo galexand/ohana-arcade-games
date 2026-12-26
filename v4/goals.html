@@ -53,6 +53,9 @@
   @media (max-height: 480px) and (min-width: 560px) { .g-chips { max-width: 196px; } .kit-banner { top: calc(9px + var(--st)); padding: 0 calc(72px + var(--sr)) 0 calc(214px + var(--sl)); } .kit-banner strong { font-size: clamp(22px, 3.7vw, 30px); } .kit-banner span { font-size: 15px; padding: 4px 12px; margin-top: 4px; } }
   @media (max-height: 480px) and (min-width: 560px) { .g-card, .g-tip:not(.up) { left: auto; right: calc(12px + var(--sr)); transform: none; max-width: min(300px, 37vw); } .g-card.out { transform: translateY(16px); } .g-tip { font-size: 15px; padding: 8px 14px; } }
   @media (max-width: 350px) { .g-bars em { font-size: 16px; } .g-foot .kit-btn { min-width: 44px; padding: 8px; } .g-foot .kit-seg button { min-width: 42px; padding: 5px 8px; } .kit-select .kit-actions .kit-btn { min-width: 0 !important; padding: 10px 8px !important; } }
+  @media (max-width: 559px) { .g-cupcard .kit-actions { flex-wrap: wrap; } .g-cupcard .kit-card.wide .kit-actions .kit-btn { flex: 1 1 auto; min-width: max-content; } .g-cupcard .kit-card.wide .kit-actions .kit-btn.primary { flex-basis: 100%; } }
+  @media (max-height: 480px) and (min-width: 560px) and (max-width: 760px) { .kit-select .kit-desc { display: none; } .kit-select .kit-cell { font-size: 11.5px; gap: 1px; padding: 3px 3px 4px; } .kit-select .kit-body { margin-top: 6px; gap: 6px; } .kit-select .kit-thumb canvas { width: 31px !important; } }
+  @media (max-width: 374px) { .g-modes .g-mode strong { font-size: 15px; } .g-modes .g-mode { padding: 9px 10px; column-gap: 8px; } }
   @keyframes g-now { to { transform: scale(1.22); } }
 
   /* ---- title */
@@ -142,6 +145,9 @@ const T = Kit.t;
 // ================================================================ the cast: the only place that names Kit characters
 // char: Kit.chars3d id, h: height on the pitch in metres, tint: shade of this individual, style: how they shoot
 const CAST = {
+  // the lead heroes. joy: how they celebrate, slim: narrows shirt numbers on a short round body, trim: leaves out what hangs behind the back (Maia's rucksack stays at home on match days)
+  bip:   { char: 'bip',    name: 'Bip',   num: 7,  h: 1.3,  style: 'trick', joy: 'cheer', slim: 0.42 },
+  maia:  { char: 'maia',   name: 'Maia',  num: 8,  h: 1.42, style: 'curl',  joy: 'cheer', trim: -0.15 },
   kimo:  { char: 'kimo',   name: 'Kimo',  num: 10, h: 1.3,  style: 'trick' },
   luma:  { char: 'tilly',  name: 'Luma',  num: 6,  h: 1.25, style: 'calm',  tint: '#fff0d0' },
   momi:  { char: 'momi',   name: 'Momi',  num: 8,  h: 1.25, style: 'curl' },
@@ -161,6 +167,8 @@ const CAST = {
   // keepers. react s, speed m/s of the hands, reach m, top m, low/high extra s, read 0..1 (believes the run-up), mem 0..1 (learns), gamble 0..1, curl 0..1 (reads curl), grip m/s
   keko: { char: 'nalu',   name: 'Keko', num: 1, h: 1.3,  tint: '#cfe8ff', k: { react: 0.27, speed: 6.5, reach: 3.05, top: 2.25, low: 0.03, high: 0.03, read: 0.35, mem: 0.75, gamble: 0.05, curl: 0.55, grip: 21, hand: 0.21, side: [1, 0.13] },
     weak: { en: 'Slower to dive to your right', ro: 'Mai lent spre dreapta ta' } },
+  zigi: { char: 'mango',  name: 'Zigi', num: 1, h: 1.3,  tint: '#ffd9ee', k: { react: 0.27, speed: 6.5, reach: 3.05, top: 2.25, low: 0.03, high: 0.03, read: 0.35, mem: 0.75, gamble: 0.05, curl: 0.55, grip: 21, hand: 0.21, side: [1, 0.13] }, // same body and gloves as Keko
+    weak: { en: 'Slower to dive to your right', ro: 'Mai lent spre dreapta ta' } },
   olu:  { char: 'tilly',  name: 'Olu',  num: 1, h: 1.25, tint: '#ffe6c9', k: { react: 0.26, speed: 6.3, reach: 2.95, top: 1.75, low: 0, high: 0.1, read: 0.3, mem: 1, gamble: 0, curl: 0.7, grip: 23, hand: 0.21 },
     weak: { en: 'Learns fast, but cannot reach high', ro: 'Învață repede, dar nu ajunge sus' } },
   moku: { char: 'pohaku', name: 'Moku', num: 1, h: 1.7,  k: { react: 0.27, speed: 6.1, reach: 3.1, top: 2.5, low: 0.17, high: 0, read: 0.2, mem: 0.6, gamble: 0, curl: 0.4, grip: 27, hand: 0.25 },
@@ -177,6 +185,7 @@ const CAST = {
     weak: { en: 'Never sees the curl coming', ro: 'Nu vede niciodată efectul' } },
 };
 const TEAMS = [
+  { id: 'sta', lead: true, code: 'STA', name: { en: 'Shooting Stars', ro: 'Stelele Căzătoare' }, c1: '#59dcc0', c2: '#4b2a99', gk: '#ff6a4d', pattern: 'comet', crest: 'comet', shooters: ['bip', 'maia'], keeper: 'zigi' },
   { id: 'gek', code: 'GEK', name: { en: 'Gecko Bay', ro: 'Golful Gecko' }, c1: '#57b53f', c2: '#fff2c8', gk: '#ff8a3c', pattern: 'hoops', crest: 'spiral', shooters: ['kimo', 'luma'], keeper: 'keko' },
   { id: 'cor', code: 'COR', name: { en: 'Coral Club', ro: 'Clubul Coral' }, c1: '#ff7a6b', c2: '#ffffff', gk: '#7a5cd6', pattern: 'halves', crest: 'coral', shooters: ['momi', 'rio'], keeper: 'olu' },
   { id: 'lav', code: 'LAV', name: { en: 'Lava Rocks', ro: 'Stâncile de Lavă' }, c1: '#2f2a35', c2: '#ff5a2a', gk: '#ffc23c', pattern: 'sash', crest: 'volcano', shooters: ['koa', 'ember'], keeper: 'moku' },
@@ -186,6 +195,7 @@ const TEAMS = [
   { id: 'wav', code: 'WAV', name: { en: 'Big Wave', ro: 'Valul Mare' }, c1: '#1f9fc4', c2: '#ffffff', gk: '#f2d13a', pattern: 'waves', crest: 'wave', shooters: ['nalu', 'skip'], keeper: 'zuri' },
   { id: 'jun', code: 'JUN', name: { en: 'Jungle Mechanics', ro: 'Mecanicii Junglei' }, c1: '#f2a52b', c2: '#1f6b57', gk: '#d84fa0', pattern: 'quarters', crest: 'gear', shooters: ['mango', 'pueo'], keeper: 'bolo' },
 ];
+const RIVALS = TEAMS.filter(t => !t.lead); // the lead team is always the player's: opponents come from the other eight
 const teamOf = id => TEAMS.find(t => t.id === id) || TEAMS[0];
 const teamOfKeeper = key => TEAMS.find(t => t.keeper === key) || TEAMS[0];
 
@@ -504,6 +514,7 @@ function crest(x, t, cx, cy, s) { // s = height in px
     claw() { x.beginPath(); x.moveTo(-8, 32); x.quadraticCurveTo(-34, 4, -18, -26); x.quadraticCurveTo(-16, -8, 0, -4); x.quadraticCurveTo(6, -16, 2, -31); x.quadraticCurveTo(32, -14, 24, 10); x.quadraticCurveTo(18, 26, 8, 32); x.closePath(); x.fill(); },
     feather() { x.beginPath(); x.moveTo(-18, 28); x.quadraticCurveTo(-26, -12, 20, -34); x.quadraticCurveTo(28, 6, -10, 20); x.closePath(); x.fill(); x.strokeStyle = c1; x.lineWidth = 4; x.beginPath(); x.moveTo(-20, 32); x.quadraticCurveTo(-6, 0, 14, -22); x.stroke(); },
     wave() { x.lineWidth = 7; for (const y of [22, 8]) { x.beginPath(); for (let a = -28; a <= 28; a += 2) x.lineTo(a, y + Math.sin(a * 0.24) * 5); x.stroke(); } x.beginPath(); x.arc(2, -15, 15, PI * 0.95, PI * 2.25); x.stroke(); },
+    comet() { x.lineWidth = 8; for (const [a, b, l] of [[-20, 26, 24], [-31, 10, 17], [-4, 33, 17]]) { x.beginPath(); x.moveTo(a, b); x.lineTo(a + l, b - l); x.stroke(); } Kit.draw.star(x, 11, -13, 24, 5, 0.48, -1.25); x.fill(); },
     gear() { x.beginPath(); for (let i = 0; i < 32; i++) { const a = i / 32 * TAU, r = i % 4 < 2 ? 28 : 20; x.lineTo(Math.cos(a) * r, Math.sin(a) * r - 3); } x.closePath(); x.fill(); x.fillStyle = c1; x.beginPath(); x.arc(0, -3, 9, 0, TAU); x.fill(); },
   };
   P[t.crest](); x.restore();
@@ -511,8 +522,8 @@ function crest(x, t, cx, cy, s) { // s = height in px
 const crestEl = (t, size = 48) => { const d = Kit.view.dpr, c = document.createElement('canvas'); c.width = c.height = Math.ceil(size * d); c.style.width = c.style.height = size + 'px'; crest(c.getContext('2d'), t, c.width / 2, c.height / 2, c.width * 0.94); return c; };
 
 const shirtTex = {};
-function shirtTexture(t, gk, num) { // u runs round the chest: 0.25 = back, 0.75 = front (see shirtShell)
-  const key = t.id + gk + num; if (shirtTex[key]) return shirtTex[key];
+function shirtTexture(t, gk, num, slim = 1) { // u runs round the chest: 0.25 = back, 0.75 = front (see shirtShell)
+  const key = t.id + gk + num + slim; if (shirtTex[key]) return shirtTex[key];
   return (shirtTex[key] = Kit.gl.texture(512, { height: 256, repeat: true, draw(x, W, H) {
     const a = gk ? t.gk : t.c1, b = gk ? Kit.draw.mix(t.gk, '#1c1620', 0.35) : t.c2; x.fillStyle = a; x.fillRect(0, 0, W, H); x.fillStyle = b;
     if (gk) { x.fillRect(0, H * 0.72, W, H * 0.1); x.fillRect(0, H * 0.88, W, H * 0.04); }
@@ -521,12 +532,13 @@ function shirtTexture(t, gk, num) { // u runs round the chest: 0.25 = back, 0.75
     else if (t.pattern === 'halves') { x.fillRect(W * 0.25, 0, W * 0.5, H); }
     else if (t.pattern === 'quarters') { x.fillRect(W * 0.25, 0, W * 0.5, H / 2); x.fillRect(0, H / 2, W * 0.25, H / 2); x.fillRect(W * 0.75, H / 2, W * 0.25, H / 2); }
     else if (t.pattern === 'sash') for (const o of [0, W / 2]) { x.beginPath(); x.moveTo(o + W * 0.08, 0); x.lineTo(o + W * 0.19, 0); x.lineTo(o + W * 0.42, H); x.lineTo(o + W * 0.31, H); x.fill(); }
+    else if (t.pattern === 'comet') { x.fillRect(0, H * 0.86, W, H * 0.14); x.fillRect(0, 0, W, H * 0.07); for (const c of [0, 0.5, 1]) { x.save(); x.translate(W * c, H * 0.45); x.scale(slim, 1); Kit.draw.star(x, 0, 0, H * 0.27, 5, 0.48); x.fill(); x.restore(); } } // a big star on each side
     else if (t.pattern === 'chevron') for (const o of [0, W / 2]) { x.beginPath(); x.moveTo(o, H * 0.18); x.lineTo(o + W / 4, H * 0.55); x.lineTo(o + W / 2, H * 0.18); x.lineTo(o + W / 2, H * 0.4); x.lineTo(o + W / 4, H * 0.77); x.lineTo(o, H * 0.4); x.fill(); }
     else if (t.pattern === 'waves') for (const y of [0.3, 0.62]) { x.beginPath(); for (let i = 0; i <= W; i += 8) x.lineTo(i, H * (y + 0.05 * Math.sin(i / W * TAU * 6))); for (let i = W; i >= 0; i -= 8) x.lineTo(i, H * (y + 0.13 + 0.05 * Math.sin(i / W * TAU * 6))); x.fill(); }
     else { x.fillRect(0, 0, W, H * 0.13); x.fillRect(0, H * 0.87, W, H * 0.13); }
     for (const [cx, big] of [[0.25, true], [0.75, false]]) { // number on the back, crest and number in front
-      const q = big ? H * 0.68 : H * 0.42; if (!big) crest(x, t, W * cx + 40, H * 0.27, 62);
-      Kit.draw.text(x, String(num), W * cx - (big ? 0 : 26), H * (big ? 0.53 : 0.6), { size: q, weight: 900, align: 'center', baseline: 'middle', color: '#fff', outline: '#1c1620', outlineWidth: q * 0.15 });
+      const q = big ? H * 0.68 : H * (slim < 1 ? 0.62 : 0.42); x.save(); x.translate(W * cx, 0); x.scale(slim, 1); if (!big) crest(x, t, slim < 1 ? 66 : 40, H * (slim < 1 ? 0.45 : 0.27), slim < 1 ? 88 : 62);
+      Kit.draw.text(x, String(num), big ? 0 : slim < 1 ? -44 : -26, H * (big ? 0.53 : 0.6), { size: q, weight: 900, align: 'center', baseline: 'middle', color: '#fff', outline: '#1c1620', outlineWidth: q * 0.15 }); x.restore();
     }
   } }));
 }
@@ -558,12 +570,15 @@ function recolor(g, pick) { // copy of a geometry with some vertices painted
   return Object.assign({}, g, { vertices: buf });
 }
 const gloveGeo = Kit.gl.geometry(b => { b.sphere({ rx: 0.1, ry: 0.12, rz: 0.055, at: [0, -0.05, 0], color: '#fff', seg: 14 }); for (let i = -1; i <= 1; i++) b.capsule({ r: 0.032, h: 0.13, at: [i * 0.06, -0.15, 0], color: '#fff', seg: 8 }); b.capsule({ r: 0.03, h: 0.11, at: [0.1, -0.04, 0.02], rot: [0, 0, 0.9], color: '#fff', seg: 8 }); b.cylinder({ r: 0.07, h: 0.06, at: [0, 0.06, 0], color: '#2b2228', seg: 12 }); });
+const trimmed = {};
+const trimBack = (id, g, z) => trimmed[id] = trimmed[id] || (() => { const f = new Float32Array(g.vertices), I = g.indices, out = []; for (let t = 0; t < I.length; t += 3) if ([0, 1, 2].every(k => f[I[t + k] * 7 + 2] > z)) out.push(I[t], I[t + 1], I[t + 2]); return Object.assign({}, g, { indices: new I.constructor(out), triangles: out.length / 3 }); })();
 const armCache = {};
 // a dressed character: {c, root, h, key}
 function dress(key, team, o = {}) {
   const q = CAST[key], c = Kit.chars3d.create(q.char, { outline: o.outline }), p = c.parts, k = q.h / c.height, gk = !!q.k; c.root.scale.set(k);
   if (q.tint) c.root.setAll('tint', Kit.color(q.tint));
-  const shell = shirtShell(q.char, p.body.geometry, p.head.position.y), node = Kit.gl.node(shell, o.flat ? { tint: Kit.color(gk ? team.gk : team.c1) } : { texture: shirtTexture(team, gk, q.num) }); p.body.add(node);
+  if (q.trim) p.body.geometry = trimBack(q.char, p.body.geometry, q.trim);
+  const shell = shirtShell(q.char, p.body.geometry, p.head.position.y), node = Kit.gl.node(shell, o.flat ? { tint: Kit.color(gk ? team.gk : team.c1) } : { texture: shirtTexture(team, gk, q.num, q.slim) }); p.body.add(node);
   const col = Kit.color(gk ? team.gk : team.pattern === 'sleeves' ? team.c2 : team.c1), inv = q.tint ? Kit.color(q.tint).map((v, i) => Math.min(1, col[i] / v)) : col;
   for (const s of ['L', 'R']) {
     const a = p['arm' + s], ck = q.char + s + team.id + gk + (q.tint || ''), low = a.geometry.min[1] * 0.62; a.geometry = armCache[ck] = armCache[ck] || recolor(a.geometry, (x, y) => y > low ? inv : null);
@@ -763,7 +778,7 @@ const crowdBed = A.loop('crowd', { vol: 0.34 }), rainBed = A.loop('wind', { vol:
 
 // ================================================================ state
 const DIFF = { easy: { k: -0.25, s: 0, assist: 1.6, wait: 1.12 }, normal: { k: 0.15, s: 0.4, assist: 0.95, wait: 1 }, hard: { k: 0.6, s: 0.68, assist: 0.8, wait: 0.9 } };
-const save = Kit.save('goals', { version: 1, defaults: { stars: {}, cups: 0, taught: false, cup: null, diff: 'normal', team: 'gek', tips: 0, bestStreak: 0 } });
+const save = Kit.save('goals', { version: 1, defaults: { stars: {}, cups: 0, taught: false, cup: null, diff: 'normal', team: 'sta', tips: 0, bestStreak: 0 } });
 const G = { mode: 'title', phase: 'none', t: 0, clock: 0, ts: 1, k: null, shot: null, kb: null, rng: Kit.rng(1), auto: null, exc: 0.2, tension: 0.3, cheer: 0, rec: [], drag: null, dive: null, stat: null, session: 0, manual: false };
 const M = { aim: { x: 0, y: 1.2, c: 0, charge: -1, p: 0, cue: 0, x0: 0 } };
 const timers = []; // game-time timers: they stop with the pause and die with the session
@@ -852,7 +867,7 @@ function wantedView() {
   if (G.phase === 'flight' || G.phase === 'after') {
     const s = G.shot, u = V.norm([-k.ball[0], 0, -k.ball[1]]), q = smoothstep(0, 0.7, s.t), aim = V.lerp(v.target, [bp[0] * 0.6, Math.max(0.9, bp[1] * 0.7), Math.min(0, bp[2])], 0);
     if (G.phase === 'after' && G.t > (s.out === 'goal' ? 0.55 : 0.5) && !k.duo) {
-      if (s.out === 'goal') { const a = G.vis; return { id: 'hero', pos: [a.sx + u[0] * 3.6 + 1.1, 1.35, a.sz + u[2] * 3.6], target: [a.sx, 0.85, a.sz], fov: Kit.view.portrait ? 46 : 32 }; }
+      if (s.out === 'goal') { const a = G.vis; return { id: 'hero', pos: [a.sx + u[0] * 3.6 + 1.1, 1.35, a.sz + u[2] * 3.6], target: [a.sx, k.sTeam.lead && flat() ? 1.14 : 0.85, a.sz], fov: Kit.view.portrait ? 46 : 32 }; }
       if (s.out === 'save') { const kb = G.kb; return { id: 'keeper', pos: [kb.fx * 0.5 + u[0], 1.5, 5.2], target: [kb.hx * 0.85, 0.8, 0], fov: Kit.view.portrait ? 48 : 34 }; }
     }
     return { pos: V.mad(v.pos, u, 2.4 * q), target: V.lerp(aim, [bp[0], bp[1], Math.min(0, bp[2])], 0.22 * q), fov: v.fov * (1 - 0.1 * q) };
@@ -1026,7 +1041,7 @@ function poseActors(dt) {
   else if (G.phase === 'runup') {
     const q = clamp(G.t / G.dur); f = D ? q : lerp(G.app || 0, 1, q); v.sa = G.dur - G.t < 0.2 ? 'kick' : 'run';
     if (D) { if (q < 0.6) look = [k.plan.glance * 0.75, 0]; const hip = lerp(0.55, 0.24, clamp(k.lvl)); face += -k.plan.cue * 0.75 * smoothstep(1 - hip, 1 - hip * 0.45, q); } else face += -G.s.cue * 0.55 * smoothstep(0.1, 0.7, q);
-  } else { G.app = 0; f = 1; v.sa = G.phase === 'flight' && G.shot.t < 0.24 ? 'kick' : 'idle'; if (G.phase === 'after' || G.phase === 'ended') { const won = G.shot.out === 'goal'; v.sa = won ? (k.shooter.length % 2 ? 'cheer' : 'dance') : G.t > 0.25 ? 'sad' : 'idle'; const away = clamp(G.t * 1.2) * 0.8; f = 1 - (won ? away * 0.6 : 0); if (won) face = G.face - 0.35 * smoothstep(0, 0.4, G.t); } }
+  } else { G.app = 0; f = 1; v.sa = G.phase === 'flight' && G.shot.t < 0.24 ? 'kick' : 'idle'; if (G.phase === 'after' || G.phase === 'ended') { const won = G.shot.out === 'goal'; v.sa = won ? CAST[k.shooter].joy || (k.shooter.length % 2 ? 'cheer' : 'dance') : G.t > 0.25 ? 'sad' : 'idle'; const away = clamp(G.t * 1.2) * 0.8; f = 1 - (won ? away * 0.6 : 0); if (won) face = G.face - 0.35 * smoothstep(0, 0.4, G.t); } }
   const p = shooterPath(k, f); v.sx = p[0]; v.sz = p[1]; v.sry = face; v.look = look;
   if (G.kb) { const b = G.kb; v.kx = b.fx; v.ky = b.fy; v.kr = -(Math.sign(b.hx - b.x0) || 1) * (b.state === 'dive' ? b.roll : 0); const far = Math.abs(b.hx - b.x0) > 0.5 || b.state === 'dive' && Math.abs(b.tx - b.x0) > 0.7;
     v.ka = b.state === 'ready' ? (b.passive ? 'wave' : 'ready') : far ? 'dive' : b.hy > b.h * 1.02 || b.fy > 0.05 ? 'jump' : 'ready';
@@ -1210,7 +1225,7 @@ function matchOver(w) {
 }
 // ---- bracket
 function newCup(teamId) {
-  const r = Kit.rng(Math.floor(G.rng() * 1e9)), o = r.shuffle(TEAMS.map(t => t.id).filter(i => i !== teamId)), ids = [teamId, ...o], tie = (a, b) => ({ a, b, sa: null, sb: null });
+  const r = Kit.rng(Math.floor(G.rng() * 1e9)), o = r.shuffle(RIVALS.map(t => t.id).filter(i => i !== teamId)), ids = [teamId, ...o], tie = (a, b) => ({ a, b, sa: null, sb: null });
   const c = { team: teamId, round: 0, seed: Math.floor(r() * 1e9), rounds: [[tie(ids[0], ids[1]), tie(ids[2], ids[3]), tie(ids[4], ids[5]), tie(ids[6], ids[7])], [], []] }; save.set('cup', c); save.set('team', teamId); return c;
 }
 const won = t => t.sa > t.sb ? t.a : t.b;
@@ -1229,7 +1244,7 @@ function playTie() { const c = save.get('cup'); if (!c || c.round > 2) return pi
 const teamItems = () => TEAMS.map(t => ({ id: t.id, label: t.name, thumb: crestEl(t, 62), desc: () => `${t.shooters.map(k => CAST[k].name).join(', ')} · ${Kit.L({ en: 'Keeper', ro: 'Portar' })}: ${CAST[t.keeper].name}` }));
 function diffPicker() { const g = h('div', 'g-seg', [UI.live(h('span'), 'g.level'), UI.segmented({ aria: 'g.level', value: save.get('diff'), options: ['easy', 'normal', 'hard'].map(v => ({ value: v, label: 'g.' + v })), onChange: v => save.set('diff', v) })]); return g; }
 function pickCup() { UI.closeAll(); idleScene(teamOf(save.get('team'))); const s = UI.select({ title: 'g.pickTeam', items: teamItems(), value: save.get('team'), confirm: 'g.next', onBack: title, onChange: id => idleScene(teamOf(id)), onPick: id => { newCup(id); bracket(); } }); s.body.appendChild(diffPicker()); }
-function pickDuo() { idleScene(TEAMS[0]); UI.select({ title: 'g.pickP1', items: teamItems(), value: 'gek', confirm: 'g.next', onBack: title, onChange: id => idleScene(teamOf(id)), onPick: a => { UI.select({ title: 'g.pickP2', items: teamItems().map(i => Object.assign(i, { locked: i.id === a })), value: a === 'pir' ? 'gek' : 'pir', confirm: 'g.kickoff', onBack: pickDuo, onChange: id => idleScene(teamOf(id)), onPick: b => { setInput(2); startMatch({ duo: true, a: teamOf(a), b: teamOf(b), env: 'sunset' }); } }); } }); }
+function pickDuo() { idleScene(TEAMS[0]); UI.select({ title: 'g.pickP1', items: teamItems(), value: TEAMS[0].id, confirm: 'g.next', onBack: title, onChange: id => idleScene(teamOf(id)), onPick: a => { UI.select({ title: 'g.pickP2', items: teamItems().map(i => Object.assign(i, { locked: i.id === a })), value: a === 'pir' ? 'gek' : 'pir', confirm: 'g.kickoff', onBack: pickDuo, onChange: id => idleScene(teamOf(id)), onPick: b => { setInput(2); startMatch({ duo: true, a: teamOf(a), b: teamOf(b), env: 'sunset' }); } }); } }); }
 
 // ---- the trophy
 let cupGeo = null;
@@ -1238,7 +1253,7 @@ function party(team, sc) {
   cupGeo = cupGeo || Kit.gl.geometry(b => { b.gloss(0.9); b.lathe({ profile: [[0.13, 0], [0.14, 0.03], [0.05, 0.07], [0.035, 0.16], [0.08, 0.2], [0.17, 0.3], [0.2, 0.46], [0.215, 0.5], [0.19, 0.5], [0.15, 0.32], [0, 0.26]], color: '#ffc93c', color2: '#ffe58a', seg: 24 }); for (const s of [-1, 1]) b.torus({ r: 0.09, tube: 0.018, at: [s * 0.2, 0.38, 0], rot: [PI / 2, 0, 0], color: '#ffb52a', seg: 18, sides: 6 }); });
   const g = Kit.gl.node(); scene.add(g); stageNodes.push(g); g.add(Kit.gl.mesh(b => { b.roundedBox({ w: 1.7, h: 0.62, d: 1.3, r: 0.08, at: [0, 0.31, 9], color: '#fff4df' }); b.box({ w: 1.72, h: 0.14, d: 1.32, at: [0, 0.4, 9], color: team.c1 }); for (const s of [-1, 1]) { b.roundedBox({ w: 1.5, h: 0.34, d: 1.3, r: 0.08, at: [s * 1.62, 0.17, 9], color: '#fff4df' }); b.box({ w: 1.52, h: 0.1, d: 1.32, at: [s * 1.62, 0.2, 9], color: team.c2 === '#ffffff' ? '#ffbe3c' : team.c2 }); } }));
   const a = actor(team.shooters[0], team), b = actor(team.shooters[1], team), k = actor(team.keeper, team), cup = Kit.gl.node(cupGeo, { scale: 1.25 }); g.add(cup); [[a, 0, 0.62], [b, -1.62, 0.34], [k, 1.62, 0.34]].forEach(([q, x, y]) => { q.root.visible = true; q.root.position.set(x, y, 9); q.root.rotation.set(0, 0, 0); q.c.look = null; q.c.setFace('auto'); q.last = ''; });
-  a.c.play('cheer'); b.c.play('dance'); k.c.play('cheer'); let ft = 0;
+  a.c.play('cheer'); b.c.play(CAST[b.key].joy || 'dance'); k.c.play('cheer'); let ft = 0;
   G.tick = dt => { ft -= dt; G.exc = 1; if (ft < 0) { ft = 0.55; const x = G.rng.range(-12, 12), c = G.rng.pick(['#ffbe3c', '#ff5f7a', '#7fe3ff', '#8ff0a0', team.c1]); fire.burst([x, G.rng.range(7, 11), G.rng.range(-14, -6)], { count: 34, speed: 6, life: 1.3, size: 0.28, gravity: 2.4, drag: 1.1, colors: [c, '#fff'] }); A.play('boom', { vol: 0.16, pitch: G.rng.range(1.2, 1.8), pan: x / 14 }); confetti.burst([G.rng.range(-3, 3), 5.5, 8], { count: 26, speed: 2, life: 3.4, size: 0.07, gravity: 1.6, drag: 1.3, spin: 6, sizeEnd: 0.05, colors: [team.c1, team.c2, '#ffbe3c', '#fff'] }); } };
   G.scenePose = d => { for (const q of [a, b, k]) q.c.update(d); const w = a.c.parts.body.worldPosition(); cup.position.set(0, w[1] + a.h * 0.86, 9.02); cup.rotation.y = G.clock * 0.9; };
   setBoard({ title: () => T('g.champs'), note: team.name && (() => Kit.L(team.name)) }); hud.banner('g.champs', { sub: () => T('g.champsSub', { t: Kit.L(team.name) }), ms: 3600, color: '#ffd257', low: true });
@@ -1248,7 +1263,7 @@ function party(team, sc) {
 // ================================================================ endless
 function startEndless() {
   newSession(); hud.clear(); UI.closeAll(); G.mode = 'endless'; G.match = null; G.stat = { goals: 0, saves: 0, fast: 0 }; const t = teamOf(save.get('team'));
-  G.end = { n: 0, lives: 3, score: 0, streak: 0, best: 0, team: t, order: G.rng.shuffle(TEAMS.filter(q => q.id !== t.id)), mind: null, kshots: 0 }; shell.setEnabled(true); A.music('match', { intensity: 0.4 }); camCut = true; G.board = () => ({ title: () => Kit.num(G.end.score), note: () => `${T('g.streak')} ${G.end.streak}` }); nextEndless();
+  G.end = { n: 0, lives: 3, score: 0, streak: 0, best: 0, team: t, order: G.rng.shuffle(RIVALS.filter(q => q.id !== t.id)), mind: null, kshots: 0 }; shell.setEnabled(true); A.music('match', { intensity: 0.4 }); camCut = true; G.board = () => ({ title: () => Kit.num(G.end.score), note: () => `${T('g.streak')} ${G.end.streak}` }); nextEndless();
 }
 const endlessHud = () => { const e = G.end; hud.chips([{ marks: [0, 1, 2].map(i => ['heart', i < e.lives ? 'hot' : 'off']) }, { icon: 'target', value: () => Kit.num(e.score) }, e.streak > 1 && { icon: 'bolt', value: 'x' + (1 + Math.min(20, e.streak - 1) * 0.1).toFixed(1) }]); };
 function endlessPlan(e, r) { // pure: what kick number n looks like
@@ -1310,7 +1325,7 @@ const starsOf = i => save.get('stars')[i] || 0, starSum = () => STAGES.reduce((a
 const stageWin = (st, s) => st.bar ? s.frame === 'bar' : s.out === 'goal' && s.rings.every(Boolean) && (!(st.stage && st.stage.targets) || s.targetHit >= 0);
 const taskOf = st => st.bar ? { en: 'Hit the crossbar', ro: 'Lovește transversala' } : st.stage.rings ? st.stage.rings.length > 1 ? { en: 'Through both rings into the goal', ro: 'Prin ambele inele, în poartă' } : { en: 'Through the ring into the goal', ro: 'Prin inel, în poartă' } : st.stage.targets ? { en: 'Hit the target', ro: 'Lovește ținta' } : st.keeper ? { en: 'Beat the keeper', ro: 'Învinge portarul' } : { en: 'Score', ro: 'Marchează' };
 function startStage(i) {
-  newSession(); hud.clear(); UI.closeAll(); G.mode = 'challenge'; G.match = null; const st = STAGES[i], t = teamOf(save.get('team')), kt = st.keeper ? teamOfKeeper(st.keeper[0]) : TEAMS[(i + 2) % 8].id === t.id ? TEAMS[(i + 3) % 8] : TEAMS[(i + 2) % 8]; G.ch = { i, st, miss: 0, hit: 0, t, kt, mind: new Mind(), T: 0 }; G.stat = { goals: 0, saves: 0, fast: 0 };
+  newSession(); hud.clear(); UI.closeAll(); G.mode = 'challenge'; G.match = null; const st = STAGES[i], t = teamOf(save.get('team')), kt = st.keeper ? teamOfKeeper(st.keeper[0]) : RIVALS[(i + 2) % 8].id === t.id ? RIVALS[(i + 3) % 8] : RIVALS[(i + 2) % 8]; G.ch = { i, st, miss: 0, hit: 0, t, kt, mind: new Mind(), T: 0 }; G.stat = { goals: 0, saves: 0, fast: 0 };
   setEnv(st.env); paintCrowd(t, kt); shell.setEnabled(true); A.music(st.env === 'lava' ? 'arena' : 'match', { intensity: 0.4 }); camCut = true; G.board = () => ({ title: () => T('g.stage', { n: i + 1 }), note: () => Kit.L(st.name) }); setBoard(G.board()); hud.banner(st.name, { sub: () => `${T('g.stage', { n: i + 1 })}: ${Kit.L(taskOf(st))}`, ms: 2000, color: '#ffd257', low: true }); nextTry();
 }
 function stageHud() { const c = G.ch, st = c.st; hud.chips([{ marks: [0, 1, 2].map(i => ['star', i < 3 - c.miss ? 'on' : 'off']) }, { icon: 'target', value: `${c.hit}/${st.goals}` }, st.wind && { icon: st.wind > 0 ? 'right' : 'left', text: 'g.wind', value: Math.abs(st.wind).toFixed(0) }]); }
@@ -1336,7 +1351,7 @@ function stagePicker() {
 // ================================================================ first lesson: one shot, one save
 function withLesson(go) { if (save.get('taught') || G.auto) return go(); lesson(go); }
 function lesson(go) {
-  newSession(); hud.clear(); UI.closeAll(); G.mode = 'lesson'; G.match = null; G.stat = null; const a = teamOf(save.get('team')), b = a.id === 'cor' ? TEAMS[0] : TEAMS[1]; setEnv('sunset'); paintCrowd(a, b); shell.setEnabled(true); G.board = () => ({ title: () => T('g.goal') }); setBoard(G.board()); A.music('match', { intensity: 0.35 }); camCut = true; let tries = 0;
+  newSession(); hud.clear(); UI.closeAll(); G.mode = 'lesson'; G.match = null; G.stat = null; const a = teamOf(save.get('team')), b = a.id === 'cor' ? RIVALS[0] : RIVALS[1]; setEnv('sunset'); paintCrowd(a, b); shell.setEnabled(true); G.board = () => ({ title: () => T('g.goal') }); setBoard(G.board()); A.music('match', { intensity: 0.35 }); camCut = true; let tries = 0;
   const leave = () => { save.set('taught', true); hud.clear(); newSession(); go(); }; hud.skip(leave);
   const shoot = () => { startKick({ view: 'shoot', shooterHuman: 0, shooter: a.shooters[0], sTeam: a, keeper: b.keeper, kTeam: b, passive: true, tut: true, noReplay: true, hold: 1.2, done: s => { tries++; if (s.out === 'goal' || tries > 2) { tries = 0; dive(); } else shoot(); } }); hud.lesson(hint('tut1')); };
   const dive = () => { startKick({ view: 'defend', diver: 0, shooter: b.shooters[0], sTeam: b, keeper: a.keeper, kTeam: a, lvl: 0, tut: true, noReplay: true, hold: 1.2, slow: 1.1, assist: 1.9, plan: { x: tries % 2 ? 2.2 : -2.2, y: 1, c: 0, raw: true, p: 0, mps: 10.6, cue: tries % 2 ? 0.8 : -0.8, glance: tries % 2 ? 1 : -1 }, done: s => { tries++; if (s.out !== 'goal' || tries > 2) { save.set('taught', true); hud.clear(); hud.banner('g.tutDone', { ms: 1100, color: '#8ff0a0' }); after(1, leave); } else dive(); } }); hud.lesson(hint('tut2')); };
@@ -1345,9 +1360,11 @@ function lesson(go) {
 
 // ================================================================ title
 function idleScene(team) { // the captain juggles in front of the goal
-  if (G.idle === team.id && G.mode === 'title') return; newSession(); G.mode = 'title'; G.k = null; G.shot = null; G.match = null; G.tick = null; setPhase('none'); G.idle = team.id; hideActors(); buildStage({ stage: null }); net.reset(); W3.sock.visible = false; trail.clear(); const o = TEAMS[(TEAMS.indexOf(team) + 3) % 8]; setEnv('sunset'); paintCrowd(team, o); G.board = () => ({ title: () => Kit.L(team.name), note: () => team.shooters.concat(team.keeper).map(q => CAST[q].name).join(' · ') }); setBoard(G.board()); G.tension = 0.2;
-  const a = actor(team.shooters[0], team), k = actor(o.keeper, o); a.root.visible = k.root.visible = true; a.root.rotation.set(0, 0, 0); a.last = k.last = ''; a.c.look = k.c.look = null; a.c.setFace('auto'); k.root.rotation.set(0, 0, 0); a.c.play('idle'); k.c.play('ready'); ballNode.visible = true; const z = 6.2;
-  G.scenePose = d => { const q = (G.clock * 1.25) % 1, y = a.h * 0.42 + 4 * q * (1 - q) * 1.05; a.root.position.set(0, 0, z); ballNode.position.set(0.52, y + 0.1, z + a.h * 0.3); ballQ = Kit.gl.quat.mul(Kit.gl.quat.axis([1, 0, 0.2], d * 5), ballQ); ballNode.quaternion = Kit.gl.quat.norm(ballQ); if (q < 0.1 && a.beat !== Math.floor(G.clock * 1.25)) { a.beat = Math.floor(G.clock * 1.25); a.c.play('walk', { restart: true }); a.c.speed = 0.75; } a.c.look = [0, q < 0.6 ? 0.05 - y * 0.18 : 0.1]; a.c.update(d); k.root.position.set(Math.sin(G.clock * 0.8) * 1.1, 0, KZ); k.c.update(d); };
+  if (G.idle === team.id && G.mode === 'title') return; newSession(); G.mode = 'title'; G.k = null; G.shot = null; G.match = null; G.tick = null; setPhase('none'); G.idle = team.id; hideActors(); buildStage({ stage: null }); net.reset(); W3.sock.visible = false; trail.clear(); const o = RIVALS[(Math.max(0, RIVALS.indexOf(team)) + 3) % 8]; setEnv('sunset'); paintCrowd(team, o); G.board = () => ({ title: () => Kit.L(team.name), note: () => team.shooters.concat(team.keeper).map(q => CAST[q].name).join(' · ') }); setBoard(G.board()); G.tension = 0.2;
+  const a = actor(team.shooters[0], team), k = actor(o.keeper, o); a.root.visible = k.root.visible = true; a.root.rotation.set(0, 0, 0); a.last = k.last = ''; a.c.look = k.c.look = null; a.c.setFace('auto'); k.root.rotation.set(0, 0, 0); a.c.play('idle'); k.c.play('ready'); ballNode.visible = true;
+  // Bip and Maia are always there: playing, or cheering for the team you picked
+  const pals = (team.lead ? [[team.shooters[1], -1.3]] : [['bip', -1.45], ['maia', 1.75]]).map(([key, x]) => { const p = actor(key, TEAMS[0]); p.root.visible = true; p.root.position.set(x, 0, 5.3); p.root.rotation.set(0, x < 0 ? 0.35 : -0.35, 0); p.c.look = null; p.c.setFace('auto'); p.last = ''; p.c.play('idle'); return p; }); const z = 6.2;
+  G.scenePose = d => { const q = (G.clock * 1.25) % 1, y = a.h * 0.42 + 4 * q * (1 - q) * 1.05; a.root.position.set(0, 0, z); ballNode.position.set(0.52, y + 0.1, z + a.h * 0.3); ballQ = Kit.gl.quat.mul(Kit.gl.quat.axis([1, 0, 0.2], d * 5), ballQ); ballNode.quaternion = Kit.gl.quat.norm(ballQ); if (q < 0.1 && a.beat !== Math.floor(G.clock * 1.25)) { a.beat = Math.floor(G.clock * 1.25); a.c.play('walk', { restart: true }); a.c.speed = 0.75; } a.c.look = [0, q < 0.6 ? 0.05 - y * 0.18 : 0.1]; a.c.update(d); pals.forEach((p, i) => { const j = (G.clock + i * 3.5) % 7 > 5.2 ? 'cheer' : 'idle'; if (p.last !== j) { p.last = j; p.c.play(j); } p.c.update(d); }); k.root.position.set(Math.sin(G.clock * 0.8) * 1.1, 0, KZ); k.c.update(d); };
 }
 let titleScreen = null;
 function title() {
@@ -1387,7 +1404,7 @@ function headless(s, o = {}) { // one kick without graphics: same classes, same 
   const q = new Shot({ ball: o.ball || [0, 11], wind: o.wind || 0, stage: st, t0: o.T || 0, keeper: kb }, s); let n = 0; while (!q.out && n++ < 700) q.step(); return q;
 }
 window.__game = {
-  G, M, hud, taskOf, get device() { return device; }, save, STAGES, TEAMS, CAST, Shot, Keeper, Mind, STEP, BR, GW, GH, PX, KZ, FLIGHT, NET_PLANES, aiShot, goodShot, headless, stageWin, solveKick, freeCross, mpsOf, verdict, playOut, gestureShot, shootView, endlessPlan, zoneRect, R, cam, net,
+  G, M, hud, taskOf, get device() { return device; }, save, STAGES, TEAMS, RIVALS, CAST, Shot, Keeper, Mind, STEP, BR, GW, GH, PX, KZ, FLIGHT, NET_PLANES, aiShot, goodShot, headless, stageWin, solveKick, freeCross, mpsOf, verdict, playOut, gestureShot, shootView, endlessPlan, zoneRect, R, cam, net,
   get state() { return { mode: G.mode, phase: G.phase, t: G.t, view: G.k && G.k.view, out: G.shot && G.shot.out, kicks: G.match && G.match.kicks, end: G.end, ch: G.ch && { i: G.ch.i, hit: G.ch.hit, miss: G.ch.miss } }; },
   shoot: s => takeShot(Object.assign({ p: 0.6, c: 0 }, s)),
   dive: (x, up) => playerDive(x, up), step(n = 1) { for (let i = 0; i < n; i++) { update(1 / 120); if (input) input.clearEdges(); } }, render: () => render(1),

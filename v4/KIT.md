@@ -227,12 +227,14 @@ if (r) {
 
 ## 12. Characters (`Kit.chars3d`)
 
-An **original cast** made for V4. Heights in metres; stats 1..5 are suggestions.
+An **original cast** made for V4. Heights in metres; stats 1..5 are suggestions. **Bip and Maia are the lead heroes** of the arcade; Kimo and Lehua are their best friends.
 
 | id | Name (EN / RO) | Who | Height | Speed / power / handling | Natural role |
 |---|---|---|---|---|---|
-| `kimo` | Kimo | green gecko, orange scarf | 1.00 | 4 / 2 / 5 | lead hero |
-| `lehua` | Lehua | scarlet honeycreeper | 1.25 | 5 / 1 / 4 | second hero, fast |
+| `bip` | Bip | little berry-violet alien: one antenna, star eyes, big orange boots | 1.10 | 5 / 2 / 4 | **lead hero** |
+| `maia` | Maia | girl of eight: curly hair puffs, yellow jacket, red boots, spyglass | 1.18 | 4 / 3 / 5 | **lead hero** |
+| `kimo` | Kimo | green gecko, orange scarf | 1.00 | 4 / 2 / 5 | best friend, quick |
+| `lehua` | Lehua | scarlet honeycreeper | 1.25 | 5 / 1 / 4 | best friend, fast |
 | `nalu` | Nalu | monk seal with goggles | 1.07 | 3 / 4 / 3 | keeper, all-rounder |
 | `momi` | Momi | coral octopus with pearls | 1.02 | 3 / 3 / 4 | friendly rival |
 | `tilly` | Tilly / Tili | turtle with glasses | 1.04 | 2 / 4 / 5 | technical |
@@ -247,14 +249,16 @@ An **original cast** made for V4. Heights in metres; stats 1..5 are suggestions.
 - `c.steer` (-1 left..+1 right) for `drive`. `c.speed` scales `walk` and `run`. `c.look = [yaw, pitch]` adds to the head, `null` to clear.
 - `c.setFace('auto'|'happy'|'open'|'sad'|'focus'|'angry'|'wow')`, `c.flash(0..1, color)`, `c.snap()` (jump to the pose without blending).
 - Origin is between the feet. For `sit` and `drive` the origin is the **seat surface**: put `c.root` at the seat height.
-- `c.parts`: `rig body head armL armR foreL foreR legL legR shinL shinR eyeL eyeR tail? smile? frown? open? browL? browR?`, all Nodes (attach props: `c.parts.foreR.add(node)`). `update` rewrites the rotation of joints, so change them after it. `?` = not on every character.
+- `c.parts`: `rig body head armL armR foreL foreR legL legR shinL shinR eyeL eyeR tail? smile? frown? open? browL? browR?` (Bip also `antenna antennaTop bulb`, Maia `puffL puffR`: moved by `update`), all Nodes (attach props: `c.parts.foreR.add(node)`). `update` rewrites the rotation of joints, so change them after it. `?` = not on every character.
+- Bip and Maia have their own `idle` and `cheer`. Bip's antenna follows his face: it droops and dims when `sad`, waves and flashes when `open` or `wow`. Nothing to call.
+- An unknown id reports an error and gives Kimo. `ids` lists the heroes first; name the ids you want instead of relying on order or length.
 - `info(id)` = `{id, name, desc, color, accent, height, stats}`; `ids`, `anims`, `faces`.
 - `portrait(id, {size=160, pose='idle', angle=0.42, crop='full'|'head', bg, dpr})` returns a fresh transparent `<canvas>` for 2D games, pickers and HUD. Rendered once, then cached; create them on a loading screen, not in the loop. Falls back to a coloured badge without WebGL.
-- Crowd: `Kit.gl.instances(Kit.gl.bake(Kit.chars3d.create('nalu', {anim:'cheer'}).root), 40, {bob: 0.2, items})`. A baked character is 5k to 15k triangles: use simpler figures for hundreds.
+- Crowd: `Kit.gl.instances(Kit.gl.bake(Kit.chars3d.create('nalu', {anim:'cheer'}).root), 40, {bob: 0.2, items})`. A baked character is 5k to 19k triangles: use simpler figures for hundreds.
 
 ## 13. Performance budget (iPhone)
 
-Up to about 250 draw calls and 500k triangles per frame, both views together. Each character costs about 17 draws, plus about 11 for outlines and about 11 for shadows; pass `outline:false` for distant ones. Merge static scenery into one mesh per area, set `castShadow:false` on ground and sea, and avoid allocating in `update`.
+Up to about 250 draw calls and 500k triangles per frame, both views together. Each character costs about 17 draws, plus about 11 for outlines and about 11 for shadows (Bip 19 + 13 + 13, 16k triangles; Maia 17 + 12 + 12, 19k); pass `outline:false` for distant ones. Merge static scenery into one mesh per area, set `castShadow:false` on ground and sea, and avoid allocating in `update`.
 
 ## 14. Testing
 
