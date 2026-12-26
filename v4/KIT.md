@@ -56,13 +56,13 @@ For another game, append to `GAMES` in `index.html`.
 `Kit.pause(reason='game')`, `Kit.resume(reason='game')`, `Kit.paused`. Reasons stack: play resumes when all are gone. Reasons used by Kit: `menu help screen hidden blur`.
 Tab hide, window blur and pagehide pause by themselves. With a shell, the pause menu opens and the player resumes.
 
-`Kit.on(type, fn)` returns an unsubscribe function; `Kit.off`, `Kit.emit(type, data)`. Types: `pause resume away back resize(view) lang('en'|'ro') sound touch(bool) audio(state) screens(count) padstart gllost glrestored`.
+`Kit.on(type, fn)` returns an unsubscribe function; `Kit.off`, `Kit.emit(type, data)`. Types: `pause resume away back resize(view) lang('en'|'ro') sound touch(bool) device('touch'|'mouse'|'keys'|'pad') audio(state) screens(count) padstart gllost glrestored`.
 `Kit.errors` (count), `Kit.lastError`, `Kit.reportError(where, error)` (rate-limited console).
 
 ## 3. Language
 
 - `Kit.lang`, `Kit.setLang('en'|'ro')` (stored in `ohanaLang`, shared with the older games).
-- `Kit.addText({en:{k:v}, ro:{k:v}})`; `Kit.t(key, {name: value})` fills `{name}`. `Kit.L({en,ro}, params)` picks from an object.
+- `Kit.addText({en:{k:v}, ro:{k:v}})`; `Kit.t(key, {name: value})` fills `{name}`. `Kit.L({en,ro}, params)` picks from an object; the values may also be lists, numbers or nodes (returned as they are) or functions (called with `params`).
 - `Kit.plural(n, {en:['point','points'], ro:['punct','puncte']})` gives `20 points` / `20 de puncte`.
 - `Kit.num(12450)`, `Kit.time(62.35)` = `1:02.35`. `Kit.textParity()` = `{missingInRo:[], missingInEn:[]}`; assert both are empty.
 - In HTML use `<p data-t="key">` and `data-t-aria="key"`. Use ș ț (comma below) in Romanian.
@@ -105,12 +105,17 @@ Touch controls appear only on touch devices (`always:true` forces them) and hide
 - `button({action, player, icon|label, slot=0..3, side='right'|'left', size, color, right|left, bottom})`: slot 0 is under the thumb. Offsets in px, safe areas are added.
 - `zone` = `{left, top, width, height}` in fractions of the screen. `setTouchVisible(bool)`, `removeWidgets()`.
 
+**Mouse without a button:** `input.on('hover', m => {})` while the mouse moves over the target with no button down, and once when it leaves; `m` = `{x, y, dx, dy, inside}`. `input.mouse` holds the same object at any time, also during a drag. Nothing fires while a screen is open.
+
+**Control hints:** `Kit.device` is the input used last: `'touch'|'mouse'|'keys'|'pad'` (starts as `touch` on touch screens, else `keys`; a nudged mouse does not count). Event `device`, or CSS `html[data-device="touch"] .hint-touch {}`.
+
 `Kit.isTouch`, `Kit.pads()`, `Kit.lockPage()` (stops scroll, zoom, selection; done by `input` and `shell`).
 
 ## 6. Shell
 
-`Kit.shell({id, title:{en,ro}, help, onPause, onResume, onRestart, onQuit})`: pause button (top right, 48 px: keep the HUD clear of the right 68 px), pause menu, Escape / P / pad Start.
+`Kit.shell({id, title:{en,ro}, help, menuItems, onPause, onResume, onRestart, onQuit})`: pause button (top right, 48 px: keep the HUD clear of the right 68 px), pause menu, Escape / P / pad Start.
 - `help`: `{en,ro}` text, or `[{icon, text:{en,ro}}]`.
+- `menuItems`: array, or function returning one each time the menu opens; falsy entries are skipped. A button spec (`{label, icon, onClick}`) goes above "Back to arcade"; the menu closes and play resumes before `onClick` runs, unless `keepOpen:true`. A toggle (`{label, icon, iconOff, get, set}`) or a DOM node joins the settings.
 - `onRestart` runs after the menu closes and play has resumed. Return `false` from `onQuit` to cancel leaving.
 - `shell.pause() resume() showHelp() quit() setEnabled(bool) destroy() menuOpen`. The menu never opens over another screen.
 - `Kit.goto(href)` leaves with a fade; `Kit.menuHref`.
@@ -120,12 +125,13 @@ Touch controls appear only on touch devices (`always:true` forces them) and hide
 All screens are keyboard and gamepad navigable, trap focus, scroll when tall and respect safe areas.
 - `screen({title, subtitle, body, buttons, onBack(screen), onClose, pause, wide, clear, className})` returns `{el, card, body, open, show(), close(), setBody(), setButtons(), focus()}`. Call `.show()`. `body`: node, node array or text. `pause:true` pauses play while open. `clear:true` removes the dimming. Escape / pad B calls `onBack`.
 - Button spec: `{label, icon, kind:'primary'|'secondary'|'ghost'|'danger', onClick, small, disabled, aria, sound}`. Buttons do **not** close the screen by themselves. `button(spec)` returns an element.
-- `results({title, subtitle, score, scoreLabel, unit:'points'|'time', stars:0..3, best:'text', isBest, rows:[[label, value]], extra:node, buttons, onBack})`: shown at once, returns the screen.
-- `select({title, items:[{id,label,desc,thumb:node,locked}], value, onPick(id), onChange(id), confirm:label, onBack})`: picker, shown at once. Without `confirm`, a tap picks.
+- `results({title, subtitle, score, scoreLabel, unit:'points'|'time', stars:0..3, best:'text', isBest, rows:[[label, value]], extra:node, buttons, onBack, className, layout})`: shown at once, returns the screen. **Use `layout:'split'` in new games:** buttons stay visible without scrolling, and landscape phones get two columns (headline left, `rows` and `extra` right). The default layout is unchanged.
+- `select({title, items:[{id,label,desc,thumb:node,locked}], value, onPick(id), onChange(id), confirm:label, onBack})`: picker, shown at once. Without `confirm`, a tap picks. With `confirm`, Enter / Space / pad A selects a cell and pressing it again on the selected cell confirms; mouse and touch use the button.
 - `submitScore(save, score, extra)`: Promise of rank or -1; asks for a name only if the score is in the top 10.
 - `leaderboard({save, highlight, unit})` returns an element; `showLeaderboard(same)` a screen.
 - `countdown({from=3, stepMs=800, go, onStep(n)})`: Promise, true after "Go!"; freezes while paused; `promise.cancel()` resolves false.
-- `banner(text, {sub, ms=1500, color})` big announcement; `toast(text, {icon, ms=2200})`.
+- `banner(text, {sub, ms=1500, color, at})` big announcement. `at`: `'top'` (below the HUD row), `'middle'`, `'bottom'` (above touch buttons) or 0..1 of the screen height; default 0.27.
+- `toast(text, {icon, ms=2200, at:'auto'|'top'|'bottom'})`. `auto` is at the bottom, but moves to the top when it would cover a button of an open screen. During play use `at:'top'` if you have touch buttons at the bottom, or set `Kit.ui.toastAt = 'top'` once.
 - `stat({icon, label, value, side:'left'|'center'|'right'})` HUD chip: `.set(v)` (cheap to call every frame), `.bump()`, `.remove()`; `clearStats()`.
 - `toggle({label, icon, iconOff, get, set})`, `segmented({options:[{value,label}], value, onChange, aria})`, `languagePicker()`, `stars(n)`.
 - `el(tag, className, children|text)`, `live(el, text)`, `icon(name)` (SVG string), `closeAll()`, `active`, `top`, `navScope`.
@@ -252,4 +258,87 @@ Up to about 250 draw calls and 500k triangles per frame, both views together. Ea
 
 ## 14. Testing
 
-Open `kit-test.html`: the title becomes `PASS n/n` or `FAIL k/n`. Demo: `kit-test.html?demo=1&view=race|split|lineup|cards|perf&env=dusk|day|night|lava&anim=run&char=kimo&ui=pause|help|results|select|board|banner|touch&lang=ro`.
+Open `kit-test.html`: the title becomes `PASS n/n` or `FAIL k/n`. Demo: `kit-test.html?demo=1&view=race|split|lineup|cards|perf&env=dusk|day|night|lava&anim=run&char=kimo&ui=pause|items|help|results|split|select|board|banner|touch&lang=ro`.
+
+## 15. Platformer module (`kit-platform.js`, `Kit.platform`)
+
+Load it after `kit.js`. Pure logic: no drawing, no randomness, same inputs give the same run. **Units are tiles and seconds, y down.** Every body has `x` = centre, `y` = feet (bottom edge), `w`, `h`, `vx`, `vy`, and `px`, `py` from the previous step.
+
+```js
+const PF = Kit.platform;
+const map = PF.map([
+  '....................',
+  '.........C..........',
+  '........===.....G...',
+  '.P.../##......####..',
+  '####################',
+], { legend: { P: { spawn: 'player' }, G: { spawn: 'goal' }, C: { spawn: 'coin' } } });
+const world = PF.world(map), at = map.named('player')[0];
+const hero = PF.player(world, { x: at.x, y: at.y, config: { airJumps: 1 } });
+PF.platform(world, { w: 2, path: [[12, 3], [12, 1]], speed: 2 });
+const foe = PF.body(world, { kind: 'walker', x: 14, y: 4, speed: 1.5 });
+world.on('jump', () => Kit.audio.play('jump'));
+world.on('land', e => { if (e.fall > 2) Kit.audio.play('land'); });
+const cv = Kit.canvas2d(), input = Kit.input(), cam = PF.camera({ level: map }).size(cv.w, cv.h).snap([hero]);
+Kit.on('resize', v => cam.size(v.w, v.h));
+Kit.loop({
+  update(dt) {
+    world.step(dt, [PF.read(input, 0)]);
+    if (!foe.dead && PF.overlap(hero, foe)) { if (hero.stomp(foe)) foe.kill(); else hero.hurt({ x: foe.x }); }
+    cam.step(dt, [hero]);
+  },
+  render(alpha) {
+    const c = cv.begin(), v = cam.view(alpha), s = v.scale;
+    c.fillStyle = '#1d8a5f';
+    map.each(v.left, v.top, v.left + v.w, v.top + v.h, (d, x, y) => { if (d.block || d.oneWay) c.fillRect((x - v.left) * s, (y - v.top) * s, s + 1, d.oneWay ? s / 4 : s + 1); });
+    c.fillStyle = '#ffbe3c';
+    for (const b of [hero, foe, ...world.solids]) { if (b.dead) continue; const p = PF.lerp(b, alpha); c.fillRect((p.x - b.w / 2 - v.left) * s, (p.y - b.h - v.top) * s, b.w * s, b.h * s); }
+  },
+});
+```
+
+**Map** `PF.map(rows | string, {legend, outside})`. Legend values: a tile name, `{spawn:'coin', ...any data, tile}`, or a new tile `{name, like:'solid', spring:9, ...}`.
+- Default characters: `.` or space empty, `#` solid, `=` oneWay, `/` `\` 45° slopes, `1` `2` rising 1:2 slope (low, high half), `3` `4` falling 1:2 slope (high, low half), `H` ladder, `~` water, `^` hazard, `X` spikes (solid), `<` `>` conveyors, `I` ice, `S` spring, `B` breakable, `?` bump. Your legend overrides these. The gentle slope is 1:2, which is 26.6°.
+- Tile fields: `solid oneWay slope:[left,right] ladder water hazard conveyor friction spring(height) breakable bump block name id`.
+- `outside` = `{left:'solid', right:'solid', top:'empty', bottom:'empty'}`.
+- `at(tx,ty)`, `atPoint(x,y)`, `set(tx,ty,name|char)`, `reset()`, `takeChanges()` (list of `[tx,ty]` for cached drawings), `version`, `clone()`, `each(left,top,right,bottom, (def,tx,ty)=>{})`, `ray(x0,y0,x1,y1,{oneWay})` returns `{hit,x,y,tx,ty,nx,ny,t,tile}`, `spawns`, `named(name)` returns `[{name,x,y,tx,ty,...}]` with x, y at the bottom centre of the cell, `w`, `h`.
+
+**World** `PF.world(map, {gravity:40})` (gravity is for simple bodies). `step(dt, inputs[])` with one `{x,y,jump,dash}` per player; `PF.read(input, player, {jump:'a', dash:'b'})` builds it from `Kit.input`. Also `players bodies solids time after(s, fn) on(type, fn)` (returns unsubscribe; `'*'` = all).
+
+**Player** `PF.player(world, {x, y, w=0.7, h=1.3, config})`. State for animation: `state` = `idle run jump fall wall climb swim crouch dash hurt`, plus `facing ground invulnT airTime crouching swimming`.
+- `teleport(x,y)`, `bounce(height)`, `hurt({x, vx, vy, lock, invuln})` (false while invulnerable), `stomp(enemy, height=1.7)` (true when landing on it; test it **before** treating the touch as damage), `snapshot()`, `restore(s)`, `dead = true` freezes.
+- Events `{type, body, ...}`: `jump{kind:'ground|air|wall|ladder|water|swim'} land{speed,fall,tile,platform} head{tx,ty,tile} bump{tx,ty} break{tx,ty} spring wall wallSlide dash crouch drop climb splashIn splashOut hazard{tx,ty} hurt stomp{target} fell platformShake platformFall platformBack`. `hazard` and `fell` only report: call `hurt`, respawn or `teleport` yourself.
+
+Feel numbers (`PF.CONFIG`; pass only what you change):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `run accel decel turn` | 8.5, 75, 85, 130 | ground speed (tiles/s) and accelerations |
+| `airAccel airDecel airTurn` | 55, 24, 85 | the same in the air |
+| `jumpHeight jumpTime` | 3.3, 0.38 | tiles when held, seconds to the top. A tap gives about 1.3 tiles |
+| `fallGravity cutGravity maxFall` | 1.55, 2.8, 17 | falling, early release, fall speed cap |
+| `apexSpeed apexGravity` | 1.8, 0.55 | short hang at the top while held |
+| `coyote buffer corner` | 0.1, 0.12, 0.34 | late jump (s), early jump (s), corner slide (tiles) |
+| `airJumps airJumpHeight` | 0, 2.6 | set 1 for a double jump |
+| `wall` ... | false | `wallSlide 3.5, wallJumpHeight 2.9, wallJumpX 9, wallLock 0.15, wallCoyote 0.09` |
+| `dash` ... | false | `dashSpeed 21, dashTime 0.15, dashCooldown 0.3, airDashes 1` |
+| `crouch` ... | false | `crouchHeight 0.6, crouchSpeed 2.8` |
+| `dropWith` | `'jump'` | `'down'` = drop through thin floors with down alone |
+| `climb ladderSnap` | 5, 12 | ladder speed, pull to its centre |
+| `swimGravity swimFall swimStroke swimRun` | 0.22, 3.2, 6.5, 0.7 | water: each jump press is a stroke |
+| `hurtX hurtY hurtLock invuln` | 7, 9, 0.32, 1.4 | knockback |
+| `hazardInset inherit` | 0.14, 1 | forgiving hazards, share of the platform's speed kept in a jump |
+
+**Moving platforms** `PF.platform(world, {x, y, w=3, h=0.5, oneWay=true, path:[[x,y]..], speed=2, pause=0.5, mode:'pingpong'|'loop'|'once', start:0..1, fall:{delay=0.5, respawn=3}, conveyor, friction, active})`. Path points are the platform's bottom centre. Riders are carried exactly. `oneWay:false` makes a solid block that pushes; if a body has no room it waits (`blocked`) and never squashes. `fall.respawn: 0` = never returns. Fields `state:'move|shaking|falling|gone' off top() riders() reset()`.
+
+**Simple bodies** `PF.body(world, {kind, x, y, w=0.8, h=0.8, ...})`, removed when `dead`; `kill()`.
+- `walker {speed, dir, edges=true}` turns at walls and edges; `bouncer {speed, hop}`; `item` falls and rests; `flyer {path, speed, mode}` or `{ax, ay, period, phase}`; `shot {vx, vy, gravity=0, bounces, restitution, life, pierce}`.
+- Events: `turn{edge} hop bodyLand bodyFell shotHit{tx,ty,tile} ricochet expire`.
+- `PF.grid(cell=2).fill(list).hits(body, filter)` for many overlaps; `PF.overlap(a, b, pad)`; `PF.fits(world, x, y, w, h)`.
+
+**Camera** `PF.camera({tiles=11 (visible height), maxTiles=18, minWidth=14, deadX, deadY, lookX=2.4, margin=2.2, up=0.8, level:{w,h}, splitDelay=0.6})`: `.size(px, px)`, `.snap(targets)`, `.step(dt, targets)`, `.view(alpha)` returns `{scale (px per tile), left, top, x, y, w, h}`. One target gets a dead zone and look-ahead, two are framed by zooming. `cam.out` = `[{index, body, dx, dy}]` for players outside the picture (bubble rescue); `cam.wantSplit` turns true when they stay too far apart for `maxTiles` and false once they are close again (then use one camera each).
+
+**Validator** `PF.validate(map, {config, start, targets, platforms:[options], player:{w,h}, phases=7, maxNodes=6000})` plays the level with the real controller and returns `{ok, targets:[{name,x,y,reached}], missing, places, full, exact, ms, route(name), cells}`. Default start: spawn `player` or `start`; default targets: spawns `goal coin secret key gem`.
+- What it reaches is reachable; it can miss very hard routes, so `missing` means "make it easier or check by hand".
+- `PF.replay(map, result, name, {config})` proves a route in a fresh world. This is exact only without moving platforms (`exact:true`); with them, each platform is tried standing still at `phases` places along its path, so timing is assumed, not proven.
+- It ignores enemies and falling platforms' timers. Breakable tiles it hits count as solid again for the next move. Use the same `config` as the game, and run it in your tests, not at start-up.
