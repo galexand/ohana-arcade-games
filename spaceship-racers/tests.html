@@ -39,12 +39,9 @@ import { TEXT } from './js/i18n.js';
 import { SHIPS } from './js/data/ships.js';
 import { LEVEL_DEFS, buildSpaceLevel } from './js/data/levels.js';
 import { stepShipPhysics } from './js/engine/physics.js';
-import { SpaceRaceWorld, aggregateCupPoints, CUP_POINTS } from './js/engine/world.js';
+import { SpaceRaceWorld } from './js/engine/world.js';
 import { drawShipPortrait, drawLeroyInterceptor } from './js/render/sprites.js';
 import { renderSpaceViewport } from './js/render/spaceRenderer.js';
-import { SONGS } from './js/audio.js';
-import { renderHud } from './js/ui/hud.js';
-import { buildTouchControls } from './js/ui/touch.js';
 
 const results = [];
 let passed = 0, failed = 0;
@@ -118,117 +115,6 @@ assert('Race', 'Crossing finishDist completes race with ranked results', wFin.ph
 // 7. 2P Split-Screen creates 2 distinct humans
 const w2 = new SpaceRaceWorld({ mode: '2p', levelIdx: 3, p1Ship: 'stitch', p2Ship: 'angel' });
 assert('2P Mode', '2P Split-Screen spawns 2 humans + 4 AI rivals', w2.getHumanRacers().length === 2 && w2.racers.length === 6);
-
-// 8. v3 Deterministic Regression & Feature Tests
-// 8a. Afterburner boost drains boostEnergy & increases speed >18%; shield reboot after 3.5s
-const wBoost = new SpaceRaceWorld({ mode: '1p', levelIdx: 0, p1Ship: 'stitch' });
-wBoost.phase = 'race';
-const bp = wBoost.getHumanRacers()[0];
-const baseW = new SpaceRaceWorld({ mode: '1p', levelIdx: 0, p1Ship: 'stitch' });
-const baseP = baseW.getHumanRacers()[0];
-for (let i = 0; i < 60; i++) {
-  stepShipPhysics(bp, { steer: 0, gas: true, brake: false, roll: false }, wBoost.level, 1/60);
-  stepShipPhysics(baseP, { steer: 0, gas: false, brake: false, roll: false }, baseW.level, 1/60);
-}
-assert('v3 Boost', 'Afterburner boost increases speed >18% & drains boostEnergy',
-  bp.speed > baseP.speed * 1.18 && bp.boostEnergy < 75,
-  `boostSpd=${Math.round(bp.speed)} baseSpd=${Math.round(baseP.speed)} energy=${Math.round(bp.boostEnergy)}`);
-
-bp.shield = 0; bp.outOfCombatT = 0;
-for (let i = 0; i < 250; i++) stepShipPhysics(bp, { steer: 0, gas: false, brake: false, roll: false }, wBoost.level, 1/60);
-assert('v3 Shield', 'Emergency Shield Reboot restores shield after 3.5s out-of-combat',
-  bp.shield > 0, `shield=${bp.shield.toFixed(1)}`);
-
-// 8b. Swept segment trigger catches Warp Ring even crossing 2 segments in 1 tick
-const wSweep = new SpaceRaceWorld({ mode: '1p', levelIdx: 0, p1Ship: 'stitch' });
-const swP = wSweep.getHumanRacers()[0];
-const ringSeg = wSweep.level.segments.find(s => s.warpRingLane !== null);
-swP.z = ringSeg.z - 120; swP.x = ringSeg.warpRingLane; swP.speed = 20000; swP.warpT = 0; swP.lastWarpSeg = -1;
-stepShipPhysics(swP, { steer: 0, gas: false, brake: false, roll: false }, wSweep.level, 1/60);
-assert('v3 Physics', 'Swept segment check triggers Warp Ring across multi-seg step',
-  swP.warpT > 1.2, `warpT=${swP.warpT.toFixed(2)}`);
-
-// 8c. Leroy telegraph + toward-player vz < 0 + bolt interception + P2 shooter reward
-const wBoss = new SpaceRaceWorld({ mode: '2p', levelIdx: 4, p1Ship: 'stitch', p2Ship: 'lilo' });
-wBoss.phase = 'race';
-const [bp1, bp2] = wBoss.getHumanRacers();
-wBoss.leroy.active = true; wBoss.leroy.hp = 1; wBoss.leroy.z = bp1.z + 1750; wBoss.leroy.x = 0; wBoss.leroy.fireCd = 0.01; wBoss.leroy.telegraphT = 0;
-let locked = false;
-wBoss.step([{ steer: 0, gas: false, brake: false, roll: false, fire: false }, { steer: 0, gas: false, brake: false, roll: false, fire: false }], 1/60, { onLeroyLock() { locked = true; } });
-assert('v3 Boss', 'Leroy locks on with telegraphT > 0 before firing', locked && wBoss.leroy.telegraphT > 0.3);
-for (let i = 0; i < 40; i++) {
-  wBoss.step([{ steer: 0, gas: false, brake: false, roll: false, fire: false }, { steer: 0, gas: false, brake: false, roll: false, fire: false }], 1/60);
-}
-const shot0 = wBoss.enemyShots[0];
-assert('v3 Boss', 'Leroy fires bolts TOWARD racers (vz < 0)', Boolean(shot0 && shot0.vz < 0), `vz=${shot0?.vz}`);
-
-// Bolt interception
-wBoss.enemyShots = [{ z: 2000, x: 0, vz: -2600, life: 2 }];
-wBoss.playerShots = [{ ownerUid: bp1.uid, z: 1900, x: 0, vz: 9000, pierce: false, life: 1 }];
-let intercepted = false;
-wBoss.step([{ steer: 0, gas: false, brake: false, roll: false, fire: false }, { steer: 0, gas: false, brake: false, roll: false, fire: false }], 1/60, { onIntercept() { intercepted = true; } });
-assert('v3 Combat', 'Player laser intercepts incoming Leroy bolt (+75)', intercepted && wBoss.enemyShots.length === 0 && wBoss.score >= 75);
-
-// P2 shooting Leroy rewards P2 (not P1!)
-bp1.warpT = 0; bp2.warpT = 0;
-wBoss.leroy.active = true; wBoss.leroy.hp = 1; wBoss.leroy.z = bp2.z + 1750; wBoss.leroy.x = bp2.x;
-wBoss.playerShots = [{ ownerUid: bp2.uid, z: wBoss.leroy.z, x: bp2.x, vz: 0, pierce: false, life: 1 }];
-wBoss.step([{ steer: 0, gas: false, brake: false, roll: false, fire: false }, { steer: 0, gas: false, brake: false, roll: false, fire: false }], 1/60);
-assert('v3 2P', 'P2 defeating Leroy grants Warp Boost to P2, not P1', bp2.warpT > 1.0 && bp1.warpT === 0);
-
-// 8d. All 4 pilot perks
-const wPk = new SpaceRaceWorld({ mode: '1p', levelIdx: 0, p1Ship: 'stitch' });
-const sp = wPk.getHumanRacers()[0];
-sp.ammo = 5; sp.fireCd = 0; wPk.fireLaser(sp);
-const stitchTwin = wPk.playerShots.length === 2;
-
-const wAn = new SpaceRaceWorld({ mode: '1p', levelIdx: 0, p1Ship: 'angel' });
-const ap = wAn.getHumanRacers()[0];
-ap.shield = 50; ap.outOfCombatT = 5; ap.rollCd = 0;
-stepShipPhysics(ap, { steer: 0, gas: false, brake: false, roll: true }, wAn.level, 1/60);
-const angelOk = ap.shield > 50 && ap.rollCd < 1.1;
-
-const wJu = new SpaceRaceWorld({ mode: '1p', levelIdx: 0, p1Ship: 'jumba' });
-const jp = wJu.getHumanRacers()[0];
-jp.ammo = 5; jp.fireCd = 0; wJu.fireLaser(jp);
-const jumbaPierce = wJu.playerShots[0]?.pierce === true;
-
-assert('v3 Perks', 'Stitch twin bolts, Angel regen+fast roll & Jumba piercing bolt',
-  stitchTwin && angelOk && jumbaPierce && SHIPS.every(s => TEXT.en[`perk_${s.perkId}`] && TEXT.ro[`perk_${s.perkId}`]));
-
-// 8e. Curve-aware AI stays off guardrails >90% of 600 steps on Level 4
-const wAi = new SpaceRaceWorld({ mode: '1p', levelIdx: 3, p1Ship: 'stitch' });
-wAi.phase = 'race';
-let aiOffRail = 0;
-const aiTarget = wAi.racers[2];
-for (let i = 0; i < 600; i++) {
-  wAi.step([{ steer: 0, gas: false, brake: false, roll: false, fire: false }], 1/60);
-  if (Math.abs(aiTarget.x) < 1.17) aiOffRail++;
-}
-assert('v3 AI', 'Curve-aware AI stays off guardrails >90% on Level 4',
-  aiOffRail / 600 > 0.90, `offRail=${Math.round((aiOffRail / 600) * 100)}%`);
-
-// 8f. Galactic Cup standings helper
-const cup = aggregateCupPoints({}, [{ id: 'stitch', isHuman: true, playerIndex: 0 }, { id: 'lilo', isHuman: false, playerIndex: -1 }]);
-assert('v3 Cup', 'aggregateCupPoints sums [10, 8, ...] accurately', cup.p1 === CUP_POINTS[0] && cup.lilo === CUP_POINTS[1]);
-
-// 8g. Zero-thrash HUD node stability & 2P touch controls
-const hudEl = document.createElement('div');
-renderHud(hudEl, w);
-const b1 = hudEl.querySelector('.place-badge');
-renderHud(hudEl, w);
-const b2 = hudEl.querySelector('.place-badge');
-const tEl = document.createElement('div');
-buildTouchControls(tEl, { steer: 0, gas: false, roll: false, fire: false }, '2p', { steer: 0, gas: false, roll: false, fire: false });
-assert('v3 UI', 'Zero-thrash renderHud & 2P touch mounts P1+P2 BOOST pads',
-  b1 && b1 === b2 && tEl.querySelectorAll('[data-tp="p1"]').length === 2 && tEl.querySelectorAll('[data-tp="p2"]').length === 2 && tEl.querySelector('#srBoost2'));
-
-// 8h. 32-step 4-voice SONGS
-assert('v3 Audio', '3 music themes (beach, synth, boss) each have 32 steps x 4 voices',
-  ['beach', 'synth', 'boss'].every(k => {
-    const s = SONGS[k];
-    return s && s.lead.length === 32 && s.harmony.length === 32 && s.bass.length === 32 && s.drums.length === 32;
-  }));
 
 // Visual Showcase
 const fCv = document.getElementById('fleetCv').getContext('2d');

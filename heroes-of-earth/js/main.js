@@ -408,7 +408,7 @@ function openCastleModal(castleId) {
       refreshView();
     },
     onBuild(res) {
-      sound.build();
+      sound.mine();
       showToast(els.toastContainer, t('toastCastleBuilt', { name: t(`bld_${res.buildingId}`) }));
       if (res.learnedSpells && res.learnedSpells.length > 0) {
         showToast(els.toastContainer, t('toastCastleSpells', { list: res.learnedSpells.map(id => t(`spell_${id}`)).join(', ') }));
@@ -591,25 +591,17 @@ function handleInteractionResult(res, hero) {
       });
 
       openCombatScreen(els.modalOverlay, state, combat, res, {
-        onOpenScene: () => sound.setScene('combat'),
-        onCloseScene: () => sound.setScene('adventure'),
         onClick: () => sound.click(),
         onStep: () => sound.step(),
-        onShoot: () => sound.shoot(),
-        onHit: () => sound.melee(),
-        onSpell: (spId) => {
-          if (spId === 'fireball' || spId === 'meteorShower') sound.fireball();
-          else if (spId === 'chainLightning' || spId === 'lightningBolt') sound.lightning();
-          else if (spId === 'cure' || spId === 'resurrection') sound.heal();
-          else sound.shrine();
-        },
+        onHit: () => sound.mine(),
+        onSpell: () => sound.shrine(),
         onError(reason) {
           sound.error();
           showToast(els.toastContainer, t(`err_${reason}`));
         },
         onComplete(finishedCombat) {
-          if (finishedCombat.status === 'attackerWin') sound.victory();
-          else sound.defeat();
+          if (finishedCombat.status === 'attackerWin') sound.chest();
+          else sound.error();
           // Ensure selectedHeroId points to a living hero
           if (!getHeroById(state, state.selectedHeroId)) {
             const left = getPlayerHeroes(state, state.activePlayerIndex);
@@ -659,22 +651,14 @@ function runPendingAiTurns(lastDayResult = null, safetyBudget = state ? state.pl
         seed: state.seed + state.totalDays * 53,
       });
       openCombatScreen(els.modalOverlay, state, combat, enc.context, {
-        onOpenScene: () => sound.setScene('combat'),
-        onCloseScene: () => sound.setScene('adventure'),
         onClick: () => sound.click(),
         onStep: () => sound.step(),
-        onShoot: () => sound.shoot(),
-        onHit: () => sound.melee(),
-        onSpell: (spId) => {
-          if (spId === 'fireball' || spId === 'meteorShower') sound.fireball();
-          else if (spId === 'chainLightning' || spId === 'lightningBolt') sound.lightning();
-          else if (spId === 'cure' || spId === 'resurrection') sound.heal();
-          else sound.shrine();
-        },
+        onHit: () => sound.mine(),
+        onSpell: () => sound.shrine(),
         onError: (r) => { sound.error(); showToast(els.toastContainer, t(`err_${r}`)); },
         onComplete(finishedCombat) {
-          if (finishedCombat.status === 'defenderWin') sound.victory();
-          else sound.defeat();
+          if (finishedCombat.status === 'defenderWin') sound.chest();
+          else sound.error();
           // Stop a surviving attacker from immediately re-triggering the same tile battle
           if (enc.attackerHero && enc.attackerHero.alive) enc.attackerHero.movePoints = 0;
           refreshView();
@@ -809,15 +793,6 @@ const hudCallbacks = {
       refreshView();
     }
   },
-  isMusicMuted: () => sound.isMusicMuted(),
-  onToggleMusic() {
-    const m = sound.toggleMusic();
-    showToast(els.toastContainer, t(m ? 'musicOff' : 'musicOn'));
-    refreshView();
-  },
-  onZoom(factor) {
-    camera.setZoom(camera.zoom * factor);
-  },
   onOpenSaveLoad() {
     sound.open();
     openSaveLoadModal(true);
@@ -937,9 +912,7 @@ function handleTileTap(tx, ty) {
   refreshView();
 }
 
-// ============ POINTER, PINCH-ZOOM, WHEEL & KEYBOARD INPUT ============
-const activePointers = new Map();
-let lastPinchDist = 0;
+// ============ POINTER, WHEEL & KEYBOARD INPUT ============
 const pointerState = {
   down: false,
   moved: false,
@@ -953,14 +926,6 @@ const pointerState = {
 els.gameCanvas.addEventListener('pointerdown', (e) => {
   sound.unlock();
   if (appScreen !== 'game') return;
-  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (activePointers.size === 2) {
-    clearTimeout(pointerState.longPressTimer);
-    pointerState.moved = true;
-    const pts = Array.from(activePointers.values());
-    lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-    return;
-  }
   pointerState.down = true;
   pointerState.moved = false;
   pointerState.startX = pointerState.lastX = e.clientX;
@@ -969,7 +934,7 @@ els.gameCanvas.addEventListener('pointerdown', (e) => {
 
   clearTimeout(pointerState.longPressTimer);
   pointerState.longPressTimer = setTimeout(() => {
-    if (pointerState.down && !pointerState.moved && activePointers.size === 1 && state) {
+    if (pointerState.down && !pointerState.moved && state) {
       const { tx, ty } = camera.screenToTile(e.clientX, e.clientY);
       showTileTooltip(els.tooltipPopover, state, tx, ty, e.clientX, e.clientY);
     }
@@ -977,18 +942,6 @@ els.gameCanvas.addEventListener('pointerdown', (e) => {
 });
 
 els.gameCanvas.addEventListener('pointermove', (e) => {
-  if (activePointers.has(e.pointerId)) {
-    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  }
-  if (activePointers.size === 2 && appScreen === 'game') {
-    const pts = Array.from(activePointers.values());
-    const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-    if (lastPinchDist > 10 && dist > 10) {
-      camera.setZoom(camera.zoom * (dist / lastPinchDist));
-    }
-    lastPinchDist = dist;
-    return;
-  }
   if (!pointerState.down || appScreen !== 'game') return;
   const dx = e.clientX - pointerState.lastX;
   const dy = e.clientY - pointerState.lastY;
@@ -1003,22 +956,13 @@ els.gameCanvas.addEventListener('pointermove', (e) => {
 });
 
 els.gameCanvas.addEventListener('pointerup', (e) => {
-  activePointers.delete(e.pointerId);
-  if (activePointers.size < 2) lastPinchDist = 0;
   clearTimeout(pointerState.longPressTimer);
   if (!pointerState.down) return;
   pointerState.down = false;
-  if (!pointerState.moved && activePointers.size === 0 && appScreen === 'game' && e.button !== 2) {
+  if (!pointerState.moved && appScreen === 'game' && e.button !== 2) {
     const { tx, ty } = camera.screenToTile(e.clientX, e.clientY);
     handleTileTap(tx, ty);
   }
-});
-
-els.gameCanvas.addEventListener('pointercancel', (e) => {
-  activePointers.delete(e.pointerId);
-  if (activePointers.size < 2) lastPinchDist = 0;
-  clearTimeout(pointerState.longPressTimer);
-  pointerState.down = false;
 });
 
 els.gameCanvas.addEventListener('contextmenu', (e) => {

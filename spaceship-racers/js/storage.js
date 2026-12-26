@@ -1,9 +1,7 @@
 // LocalStorage persistence for SpaceShip Racers best times & cleared circuits.
 
 const BESTS_KEY = 'spaceshipRacers2Bests';
-const SCORES_KEY = 'spaceshipRacers3Scores';
 const CLEARED_KEY = 'spaceshipRacers2Cleared';
-const CUP_KEY = 'spaceshipRacers3CupWon';
 
 function readJSON(key, fallback) {
   try {
@@ -40,28 +38,6 @@ export function markLevelCleared(levelIdx) {
 
 export function isLevelCleared(levelIdx) {
   return readJSON(CLEARED_KEY, []).includes(levelIdx);
-}
-
-export function getBestScore(levelIdx) {
-  const map = readJSON(SCORES_KEY, {});
-  const val = map[levelIdx];
-  return typeof val === 'number' ? val : 0;
-}
-
-export function saveBestScore(levelIdx, score) {
-  const map = readJSON(SCORES_KEY, {});
-  if (score > (map[levelIdx] || 0)) {
-    map[levelIdx] = score;
-    writeJSON(SCORES_KEY, map);
-  }
-}
-
-export function saveCupWon() {
-  try { localStorage.setItem(CUP_KEY, '1'); } catch (e) {}
-}
-
-export function isCupWon() {
-  try { return localStorage.getItem(CUP_KEY) === '1'; } catch (e) { return false; }
 }
 
 export function formatTime(sec) {

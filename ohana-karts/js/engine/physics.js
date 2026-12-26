@@ -40,14 +40,12 @@ export function hitRacer(racer, kind = 'spin', duration = 1.05) {
     racer.shakeT = Math.max(racer.shakeT || 0, 0.16);
     return 'shielded';
   }
-  const recMult = racer.def?.perkId === 'red_menace' ? 0.72 : 1.0;
-  const effDur = duration * recMult;
   racer.coins = Math.max(0, (racer.coins || 0) - 3);
   racer.shakeT = Math.max(racer.shakeT || 0, 0.36);
   racer.draftT = 0;
   if (kind === 'thunder') {
-    racer.shrinkT = Math.max(racer.shrinkT, effDur);
-    racer.spinT = Math.max(racer.spinT, 0.72 * recMult);
+    racer.shrinkT = Math.max(racer.shrinkT, duration);
+    racer.spinT = Math.max(racer.spinT, 0.72);
     racer.speed *= 0.44;
     racer.vx = 0;
     racer.invulnT = 1.15;
@@ -56,7 +54,7 @@ export function hitRacer(racer, kind = 'spin', duration = 1.05) {
     racer.driftTier = 0;
     return 'shrunk';
   }
-  racer.spinT = Math.max(racer.spinT, effDur);
+  racer.spinT = Math.max(racer.spinT, duration);
   racer.speed *= 0.32;
   racer.vx = 0;
   racer.invulnT = 1.25;
@@ -80,33 +78,15 @@ export function stepKartPhysics(racer, input, track, ccScale, dt, callbacks = {}
   if (racer.shakeT > 0) racer.shakeT = Math.max(0, racer.shakeT - dt);
   if (racer.boostShockT > 0) racer.boostShockT = Math.max(0, racer.boostShockT - dt);
   if (racer.driftBufferT > 0) racer.driftBufferT = Math.max(0, racer.driftBufferT - dt);
-  if (racer.burnoutT > 0) racer.burnoutT = Math.max(0, racer.burnoutT - dt);
-  if (racer.trickWindowT > 0) racer.trickWindowT = Math.max(0, racer.trickWindowT - dt);
-  if (racer.stuntSpinT > 0) racer.stuntSpinT = Math.max(0, racer.stuntSpinT - dt);
-  if (racer.rescueT > 0) {
-    racer.rescueT = Math.max(0, racer.rescueT - dt);
-    racer.speed *= Math.pow(0.15, dt);
-    racer.vx = 0;
-    racer.x += (0 - racer.x) * Math.min(1, dt * 6);
-    if (racer.rescueT === 0) {
-      racer.x = 0;
-      racer.y = 0;
-      racer.vy = 0;
-      racer.invulnT = 1.1;
-    }
-    racer.raceTime += dt;
-    return;
-  }
   if (racer.shieldT > 0) {
     racer.shieldT = Math.max(0, racer.shieldT - dt);
     if (racer.shieldT === 0) racer.shield = false;
   }
   if (racer.tauntT > 0) racer.tauntT = Math.max(0, racer.tauntT - dt);
 
-  // Base stats scaled cleanly (snappier arcade pace + coin speed bonus + Lilo perk!)
+  // Base stats scaled cleanly (snappier arcade pace + coin speed bonus!)
   const def = racer.def;
-  const coinRate = def.perkId === 'ohana_spirit' ? 0.0175 : 0.014;
-  const coinBonus = 1 + Math.min(10, racer.coins || 0) * coinRate;
+  const coinBonus = 1 + Math.min(10, racer.coins || 0) * 0.014;
   const statSpeed = (4550 + (def.topSpeed - 80) * 34) * coinBonus;
   const statAccel = 2950 + (def.accel - 80) * 40;
   const statHandle = 2.15 + (def.handling - 80) * 0.026;
@@ -116,12 +96,12 @@ export function stepKartPhysics(racer, input, track, ccScale, dt, callbacks = {}
   else if (racer.boostT > 0) topSpeed *= (racer.boostPower || 1.34);
   if (racer.shrinkT > 0) topSpeed *= 0.68;
 
-  const isOffRoad = Math.abs(racer.x) > 1.05 && racer.y <= 2;
+  const isOffRoad = Math.abs(racer.x) > 1.07 && racer.y <= 2;
   racer.offRoad = isOffRoad && racer.starT <= 0 && racer.boostT <= 0;
   if (racer.offRoad) topSpeed *= 0.58;
 
-  // Throttle & Brake (respects Countdown Burnout Sputter!)
-  const frozen = racer.spinT > 0 || (racer.burnoutT || 0) > 0;
+  // Throttle & Brake
+  const frozen = racer.spinT > 0;
   const accel = frozen ? 0 : (input.gas ? statAccel * ccScale : 0);
   if (racer.starT > 0 && !frozen) {
     racer.speed += statAccel * 1.55 * ccScale * dt;
@@ -153,7 +133,7 @@ export function stepKartPhysics(racer, input, track, ccScale, dt, callbacks = {}
 
   const wantsDriftStart = (input.drift || racer.driftBufferT > 0) && canDrift && Math.abs(steerInput) > 0.12;
 
-  if ((input.drift || racer.driftBufferT > 0) && canDrift && (racer.driftActive || wantsDriftStart)) {
+  if (input.drift && canDrift && (racer.driftActive || wantsDriftStart)) {
     if (!racer.driftActive) {
       racer.driftActive = true;
       racer.driftDir = steerInput > 0 ? 1 : -1;
@@ -164,7 +144,7 @@ export function stepKartPhysics(racer, input, track, ccScale, dt, callbacks = {}
         racer.vy = 250; // cute hop!
         callbacks.onHop?.(racer);
       }
-    } else if (input.drift) {
+    } else {
       // Forgiving Mario-Kart drift arc: counter-steer widens cleanly, steering inward tightens & charges faster
       const turnMod = 0.24 + steerInput * racer.driftDir * 0.78;
       targetVx = racer.driftDir * turnMod * statHandle * 1.12 * Math.min(1.15, speedRatio + 0.16);
@@ -175,33 +155,15 @@ export function stepKartPhysics(racer, input, track, ccScale, dt, callbacks = {}
         racer.driftTier = newTier;
         callbacks.onDriftSpark?.(racer, newTier);
       }
-    } else {
-      // Released drift early
-      const tier = racer.driftTier || getDriftTier(racer.driftTime);
-      if (tier >= 1) {
-        const durMult = def.perkId === 'plasma_drift' ? 1.18 : 1.0;
-        const dur = (tier === 3 ? 1.75 : tier === 2 ? 1.15 : 0.68) * durMult;
-        const pwr = tier === 3 ? 1.46 : tier === 2 ? 1.35 : 1.24;
-        triggerBoost(racer, dur, pwr);
-        callbacks.onTurbo?.(racer, tier);
-      }
-      racer.driftActive = false;
-      racer.driftDir = 0;
-      racer.driftTime = 0;
-      racer.driftTier = 0;
     }
   } else {
     if (racer.driftActive) {
-      // Sliding off-road FIZZLES drift instead of rewarding a free Mini-Turbo!
-      if (!racer.offRoad && !frozen) {
-        const tier = racer.driftTier || getDriftTier(racer.driftTime);
-        if (tier >= 1) {
-          const durMult = def.perkId === 'plasma_drift' ? 1.18 : 1.0;
-          const dur = (tier === 3 ? 1.75 : tier === 2 ? 1.15 : 0.68) * durMult;
-          const pwr = tier === 3 ? 1.46 : tier === 2 ? 1.35 : 1.24;
-          triggerBoost(racer, dur, pwr);
-          callbacks.onTurbo?.(racer, tier);
-        }
+      const tier = racer.driftTier || getDriftTier(racer.driftTime);
+      if (tier >= 1) {
+        const dur = tier === 3 ? 1.75 : tier === 2 ? 1.15 : 0.68;
+        const pwr = tier === 3 ? 1.46 : tier === 2 ? 1.35 : 1.24;
+        triggerBoost(racer, dur, pwr);
+        callbacks.onTurbo?.(racer, tier);
       }
       racer.driftActive = false;
       racer.driftDir = 0;
@@ -234,29 +196,9 @@ export function stepKartPhysics(racer, input, track, ccScale, dt, callbacks = {}
     racer.x -= pull;
   }
 
-  // Rainbow Road abyss fall & hover-beam rescue!
-  if (track.rainbowRoad && Math.abs(racer.x) > 1.38 && racer.y <= 4 && (racer.rescueT || 0) <= 0) {
-    racer.rescueT = 0.85;
-    racer.coins = Math.max(0, (racer.coins || 0) - 2);
-    racer.driftActive = false;
-    racer.driftTime = 0;
-    racer.driftTier = 0;
-    racer.spinT = 0;
-    callbacks.onRescue?.(racer);
-    racer.raceTime += dt;
-    return;
-  }
-
   // Soft outer guardrails
   if (racer.x < -1.82) { racer.x = -1.82; racer.vx = Math.max(0, racer.vx); racer.speed *= 0.94; }
   if (racer.x > 1.82) { racer.x = 1.82; racer.vx = Math.min(0, racer.vx); racer.speed *= 0.94; }
-
-  // Active Ramp Stunt Flip input during trick window!
-  if ((racer.trickWindowT || 0) > 0 && input.drift && !racer.trickTriggered) {
-    racer.trickTriggered = true;
-    racer.stuntSpinT = 0.55;
-    callbacks.onTrick?.(racer);
-  }
 
   // Vertical jump / ramp physics + Air Trick bonus!
   const wasAir = racer.y > 1;
@@ -267,11 +209,10 @@ export function stepKartPhysics(racer, input, track, ccScale, dt, callbacks = {}
       racer.y = 0;
       racer.vy = 0;
       if (wasAir && racer.airTrick) {
-        const bigTrick = Boolean(racer.trickTriggered);
         racer.airTrick = false;
-        racer.trickTriggered = false;
-        triggerBoost(racer, bigTrick ? 0.95 : 0.48, bigTrick ? 1.40 : 1.22);
-        callbacks.onTurbo?.(racer, bigTrick ? 2 : 1);
+        triggerBoost(racer, 0.72, 1.28);
+        callbacks.onTrick?.(racer);
+        callbacks.onTurbo?.(racer, 1);
       }
     }
   }
@@ -292,8 +233,6 @@ export function stepKartPhysics(racer, input, track, ccScale, dt, callbacks = {}
     racer.vy = 590;
     racer.y = 6;
     racer.airTrick = true;
-    racer.trickTriggered = false;
-    racer.trickWindowT = 0.28;
     callbacks.onHop?.(racer);
   }
 

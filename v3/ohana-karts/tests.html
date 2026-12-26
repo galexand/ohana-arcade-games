@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Ohana Karts — Automated Tests & Visual Showcase</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #070b1a; color: #f8fafc; padding: 20px; }
+  h1 { color: #fde047; margin-bottom: 6px; }
+  #summary { font-size: 18px; font-weight: 800; margin-bottom: 14px; padding: 12px 16px; border-radius: 10px; }
+  .pass-bg { background: #14532d; border: 2px solid #22c55e; }
+  .fail-bg { background: #7f1d1d; border: 2px solid #ef4444; }
+  .card { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 12px; margin-bottom: 14px; }
+  .card h3 { font-size: 12px; color: #38bdf8; margin: 0 0 8px; letter-spacing: 0.06em; }
+  canvas { display: block; border-radius: 8px; max-width: 100%; height: auto; }
+  .drivers { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .tracks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  table { width: 100%; border-collapse: collapse; background: #0f172a; border-radius: 10px; overflow: hidden; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid #1e293b; text-align: left; font-size: 13px; }
+  .ok { color: #4ade80; font-weight: 800; }
+  .err { color: #f87171; font-weight: 800; }
+</style>
+</head>
+<body>
+  <h1>Ohana Karts — Automated Tests & Visual Showcase</h1>
+  <div id="summary">Running...</div>
+  <div class="card">
+    <h3>6 PLAYABLE DRIVERS</h3>
+    <div class="drivers" id="driverGrid"></div>
+  </div>
+  <div class="card">
+    <h3>6 CLOSED-LOOP TRACK MINIMAPS (2 CUPS)</h3>
+    <div class="tracks" id="trackGrid"></div>
+  </div>
+  <div class="card">
+    <h3>LIVE PSEUDO-3D RACE FRAME (BEACH) &amp; 2P SPLIT-SCREEN (RAINBOW)</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <canvas id="racePreview1" width="480" height="270"></canvas>
+      <canvas id="racePreview2" width="480" height="270"></canvas>
+    </div>
+  </div>
+  <div class="card">
+    <h3>PODIUM CEREMONY (GRAND COUNCILWOMAN GOLDEN MEDAL)</h3>
+    <canvas id="podiumPreview" width="600" height="220"></canvas>
+  </div>
+  <table>
+    <thead><tr><th>Status</th><th>Group</th><th>Test</th><th>Details</th></tr></thead>
+    <tbody id="results"></tbody>
+  </table>
+
+<script type="module">
+import { TEXT } from './js/i18n.js';
+import { RACERS } from './js/data/racers.js';
+import { ITEMS, rollItemForPlace } from './js/data/items.js';
+import { CUPS, TRACK_LIST, TOTAL_LAPS, buildTrack, getSegmentAt } from './js/data/tracks.js';
+import { stepKartPhysics, getCcMultiplier, getDriftTier, triggerBoost } from './js/engine/physics.js';
+import { useItem, stepHazards, isTargetedByHoming } from './js/engine/items.js';
+import { computeAiInput } from './js/engine/ai.js';
+import { RaceWorld, CUP_POINTS, aggregateCupStandings } from './js/engine/race.js';
+import { drawDriverPortrait, drawPodiumCeremony } from './js/render/sprites.js';
+import { renderRaceViewport, projectWorldPoint } from './js/render/roadRenderer.js';
+import { drawMinimap, drawTrackThumbnail } from './js/render/minimap.js';
+import { MELODIES } from './js/audio.js';
+import { renderHud } from './js/ui/hud.js';
+import { buildTouchControls } from './js/ui/touch.js';
+
+const results = [];
+let passed = 0, failed = 0;
+function assert(group, name, cond, details = '') {
+  if (cond) { passed++; results.push({ ok: true, group, name, details }); }
+  else { failed++; results.push({ ok: false, group, name, details }); }
+}
+
+// 1. Data & EN/RO parity
+assert('Data', '6 playable drivers defined', RACERS.length === 6);
+assert('Data', '7 power-up items defined', ITEMS.length === 7);
+assert('Data', '2 cups with 6 tracks total', CUPS.length === 2 && TRACK_LIST.length === 6);
+const enKeys = Object.keys(TEXT.en), roKeys = Object.keys(TEXT.ro);
+const missingRo = enKeys.filter(k => !roKeys.includes(k));
+const missingEn = roKeys.filter(k => !enKeys.includes(k));
+assert('i18n', '100% EN/RO key parity', missingRo.length === 0 && missingEn.length === 0,
+  `en=${enKeys.length} ro=${roKeys.length}`);
+
+// 2. All 6 tracks build cleanly with item rows, boost pads, ramps & closed minimap
+let allTracksOk = true;
+for (const tid of TRACK_LIST) {
+  const trk = buildTrack(tid);
+  if (trk.segments.length < 300 || trk.minimapPoints.length < 40) allTracksOk = false;
+  if (!trk.segments.some(s => s.hasBoostPad) || !trk.segments.some(s => s.hasItemRow) || !trk.segments.some(s => s.hasRamp)) {
+    allTracksOk = false;
+  }
+}
+assert('Tracks', 'All 6 tracks have segments, boosts, ramps, item rows & minimap', allTracksOk);
+assert('Items', 'rollItemForPlace returns valid item IDs for 1st–6th',
+  [1,2,3,4,5,6].every(p => {
+    const rolled = rollItemForPlace(p);
+    return ITEMS.some(it => it.id === rolled);
+  }));
+
+// 3. Physics
+const wPhys = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'beach', p1Char: 'stitch' });
+wPhys.phase = 'race';
+const p1 = wPhys.getHumanRacers()[0];
+const startZ = p1.z;
+for (let i = 0; i < 60; i++) stepKartPhysics(p1, { gas: true, brake: false, steer: 0, drift: false }, wPhys.track, 1.0, 1/60);
+assert('Physics', 'Kart accelerates forward smoothly', p1.speed > 1800 && p1.z > startZ, `speed=${Math.round(p1.speed)}`);
+
+// Off-road slows kart
+p1.x = 1.45; p1.y = 0; p1.boostT = 0; p1.starT = 0;
+stepKartPhysics(p1, { gas: true, brake: false, steer: 0, drift: false }, wPhys.track, 1.0, 1/60);
+assert('Physics', 'Off-road triggers friction slowdown flag', p1.offRoad === true);
+
+// 3-tier Drift sparks -> mini-turbo release (steering smoothly to hold the apex!)
+p1.x = -0.35; p1.y = 0; p1.vy = 0; p1.speed = 4000; p1.boostT = 0;
+stepKartPhysics(p1, { gas: true, brake: false, steer: 1, drift: true }, wPhys.track, 1.0, 1/60);
+for (let i = 0; i < 165; i++) {
+  const sHold = p1.x > 0.35 ? -0.8 : 0.6;
+  stepKartPhysics(p1, { gas: true, brake: false, steer: sHold, drift: true }, wPhys.track, 1.0, 1/60);
+}
+assert('Physics', 'Sustained drift charges Tier 3 rainbow spark', p1.driftTier === 3 && getDriftTier(p1.driftTime) === 3, `tier=${p1.driftTier} t=${p1.driftTime.toFixed(2)}`);
+stepKartPhysics(p1, { gas: true, brake: false, steer: 0, drift: false }, wPhys.track, 1.0, 1/60);
+assert('Physics', 'Releasing Tier 3 drift triggers Mini-Turbo boost', p1.boostT > 1.2 && p1.boostPower >= 1.4, `boostT=${p1.boostT.toFixed(2)}`);
+
+// Ramp launch
+const rampSeg = wPhys.track.segments.find(s => s.hasRamp);
+p1.z = rampSeg.z + 20; p1.x = 0; p1.y = 0; p1.vy = 0; p1.speed = 3800;
+stepKartPhysics(p1, { gas: true, brake: false, steer: 0, drift: false }, wPhys.track, 1.0, 1/60);
+assert('Physics', 'Ramp launches kart airborne with airTrick flag', p1.vy > 400 && p1.airTrick === true, `vy=${Math.round(p1.vy)}`);
+
+// Boost pad
+const padSeg = wPhys.track.segments.find(s => s.hasBoostPad);
+p1.z = padSeg.z + 20; p1.x = padSeg.boostLane; p1.y = 0; p1.vy = 0; p1.boostT = 0; p1.lastPadSeg = -1;
+stepKartPhysics(p1, { gas: true, brake: false, steer: 0, drift: false }, wPhys.track, 1.0, 1/60);
+assert('Physics', 'Boost pad triggers turbo speed burst', p1.boostT > 0.8);
+
+// 4. All 7 items
+const wItem = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'beach', p1Char: 'stitch' });
+wItem.phase = 'race';
+const shooter = wItem.getHumanRacers()[0];
+const rival = wItem.racers.find(r => !r.isHuman);
+shooter.place = 4; rival.place = 1; rival.x = 0; rival.z = (shooter.z + 400) % wItem.track.totalLength;
+shooter.boostT = 0; shooter.item = 'turbo'; useItem(wItem, shooter);
+assert('Items', 'Hibiscus Turbo grants boost', shooter.boostT > 1.2);
+
+shooter.item = 'sandwich'; useItem(wItem, shooter);
+assert('Items', 'Reuben Sandwich drops hazard behind kart', wItem.hazards.some(h => h.type === 'sandwich'));
+
+shooter.item = 'coconut'; useItem(wItem, shooter);
+assert('Items', 'Plasma Coconut fires projectile forward', wItem.hazards.some(h => h.type === 'coconut'));
+
+shooter.item = 'homing'; useItem(wItem, shooter);
+assert('Items', 'Experiment Orb locks onto rival ahead', wItem.hazards.some(h => h.type === 'homing' && h.targetId));
+
+shooter.item = 'shield'; useItem(wItem, shooter);
+assert('Items', 'Bubble Shield activates protection', shooter.shield === true);
+// Shield absorbs hazard hit
+wItem.hazards = [{ id: 't1', type: 'sandwich', ownerId: rival.id, z: shooter.z, x: shooter.x, vx: 0, vz: 0, life: 5 }];
+stepHazards(wItem, 1/60);
+assert('Items', 'Bubble Shield blocks hazard & prevents spin-out', shooter.shield === false && shooter.spinT === 0);
+
+shooter.place = 5; rival.place = 1; rival.shield = false; rival.starT = 0; rival.invulnT = 0;
+shooter.item = 'thunder'; useItem(wItem, shooter);
+assert('Items', 'Gantu Thunder flashes screen & shrinks rivals ahead', wItem.lightningFlash > 0 && rival.shrinkT > 2);
+
+shooter.item = 'star'; useItem(wItem, shooter);
+assert('Items', 'Star Rush grants invincibility & glow timer', shooter.starT > 6 && shooter.invulnT > 6);
+
+// 5. AI, Standings & Cup points
+const aiInput = computeAiInput(wItem, rival, 1/60);
+assert('AI', 'AI returns valid steering/gas control frame', typeof aiInput.steer === 'number' && aiInput.gas === true);
+const cupAgg = aggregateCupStandings({}, wItem.racers.map((r, i) => ({ id: r.id, place: i + 1 })));
+assert('Grand Prix', 'Cup points assign 10 pts for 1st and 1 pt for 6th',
+  cupAgg[wItem.racers[0].id] === CUP_POINTS[0] && cupAgg[wItem.racers[5].id] === CUP_POINTS[5]);
+
+// 6. Countdown & Rocket Start (v3 skill-timed rev gauge: sweet-spot vs burnout sputter)
+const wCount = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'beach', p1Char: 'stitch' });
+let rocketHit = false;
+for (let i = 0; i < 210; i++) {
+  const holdDrift = wCount.countdownTimer < 1.85 && wCount.countdownTimer > 0.1;
+  wCount.step([{ gas: true, brake: false, steer: 0, drift: holdDrift, useItem: false }], 1/60, {
+    onRocketStart() { rocketHit = true; },
+  });
+}
+assert('Race', 'Countdown transitions to race with Start Rocket Boost', wCount.phase === 'race' && rocketHit);
+
+const wBurn = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'beach', p1Char: 'stitch' });
+let burnRocket = false;
+for (let i = 0; i < 210; i++) {
+  wBurn.step([{ gas: true, brake: false, steer: 0, drift: true, useItem: false }], 1/60, {
+    onRocketStart() { burnRocket = true; },
+  });
+}
+assert('v3 Gauge', 'Early full countdown hold causes Burnout Sputter (no Rocket)',
+  wBurn.phase === 'race' && !burnRocket && wBurn.getHumanRacers()[0].burnoutT > 0.3,
+  `burnoutT=${wBurn.getHumanRacers()[0].burnoutT.toFixed(2)}`);
+
+// 7. Full lap completion
+const wLap = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'beach', p1Char: 'stitch' });
+wLap.phase = 'race';
+const lapR = wLap.getHumanRacers()[0];
+lapR.lap = TOTAL_LAPS; lapR.z = wLap.track.totalLength - 40; lapR.speed = 4800;
+wLap.step([{ gas: true, brake: false, steer: 0, drift: false, useItem: false }], 1/30);
+assert('Race', 'Crossing finish on final lap ends race with finalResults',
+  wLap.phase === 'finished' && Array.isArray(wLap.finalResults) && wLap.finalResults.length === 6);
+
+// 8. Coins, Moving Obstacles, Slipstream, Block & Incoming Warning
+const wNew = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'beach', p1Char: 'stitch' });
+wNew.phase = 'race';
+const np1 = wNew.getHumanRacers()[0];
+const npAi = wNew.racers.find(r => !r.isHuman);
+// Coin pickup & cap at 10
+np1.coins = 9; np1.y = 0;
+const testCoin = wNew.coins[0];
+np1.z = testCoin.z; np1.x = testCoin.x; testCoin.cooldown = 0;
+wNew.step([{ gas: true, brake: false, steer: 0, drift: false, useItem: false }], 1/60);
+assert('Gameplay', 'Coin pickup increments coins up to 10', np1.coins === 10 && testCoin.cooldown > 0, `coins=${np1.coins}`);
+// Hit drops coins
+np1.invulnT = 0; np1.shield = false; np1.starT = 0;
+wNew.hazards = [{ id: 'ch', type: 'sandwich', ownerId: npAi.id, z: np1.z, x: np1.x, vx: 0, vz: 0, life: 5 }];
+stepHazards(wNew, 1/60);
+assert('Gameplay', 'Taking a hit drops up to 3 coins & triggers shake', np1.coins === 7 && np1.shakeT > 0.2, `coins=${np1.coins}`);
+// Airborne jump clears moving obstacle
+const testObs = wNew.obstacles[0];
+np1.z = testObs.z; np1.x = testObs.x; np1.y = 48; np1.invulnT = 0; np1.spinT = 0;
+wNew.step([{ gas: true, brake: false, steer: 0, drift: false, useItem: false }], 1/60);
+assert('Gameplay', 'Jumping airborne clears moving track obstacles', np1.spinT === 0);
+// Slipstream drafting triggers boost
+np1.y = 0; np1.z = 5000; np1.x = 0; np1.speed = 4200; np1.boostT = 0; np1.draftT = 0.96;
+npAi.z = 5600; npAi.x = 0; npAi.speed = 4200;
+let slipHit = false;
+wNew.step([{ gas: true, brake: false, steer: 0, drift: false, useItem: false }], 1/15, {
+  onSlipstream(r) { if (r.id === np1.id) slipHit = true; },
+});
+assert('Gameplay', 'Slipstream drafting behind rival triggers boost', slipHit && np1.boostT > 0.5);
+// Sandwich blocks incoming Homing Orb & incoming warning works
+wNew.hazards = [{ id: 'hm1', type: 'homing', ownerId: npAi.id, targetId: np1.id, z: np1.z - 800, x: np1.x, vx: 0, vz: 0, life: 5 }];
+assert('Gameplay', 'isTargetedByHoming flags incoming warning', isTargetedByHoming(wNew, np1.id) === true);
+wNew.hazards.push({ id: 'sw1', type: 'sandwich', ownerId: np1.id, z: np1.z - 750, x: np1.x, vx: 0, vz: 0, life: 5 });
+let blocked = false;
+stepHazards(wNew, 1/60, { onBlock() { blocked = true; } });
+assert('Gameplay', 'Sandwich blocks incoming Homing Orb', blocked && wNew.hazards.length === 0);
+
+// 9. 2P Split-Screen world & dual viewport rendering
+const w2p = new RaceWorld({ mode: '2p', cc: 100, trackId: 'rainbow', p1Char: 'stitch', p2Char: 'lilo' });
+w2p.phase = 'race';
+const humans2p = w2p.getHumanRacers();
+assert('2P Mode', '2P Split-Screen creates 2 distinct human racers',
+  humans2p.length === 2 && humans2p[0].id === 'stitch' && humans2p[1].id === 'lilo');
+
+// 10. v3 Tests
+// 10a. projectWorldPoint WYSIWYG alignment with focusY (0.90 * h)
+const testVp = { x: 0, y: 0, w: 800, h: 600 };
+const proj = projectWorldPoint(testVp, 0, 0, 800, 820, 0.85, 0, 0, 0);
+const focusY = testVp.y + testVp.h * 0.90;
+assert('v3 Camera', 'projectWorldPoint aligns road plane near focusY (< 25px)',
+  Math.abs(proj.y - focusY) < 25, `projY=${proj.y.toFixed(1)} focusY=${focusY.toFixed(1)}`);
+
+// 10b. Rainbow Road abyss rescue at |x| > 1.4
+const wRb = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'rainbow', p1Char: 'stitch' });
+wRb.phase = 'race';
+const rbR = wRb.getHumanRacers()[0];
+rbR.x = 1.48; rbR.y = 0; rbR.coins = 5; rbR.rescueT = 0;
+let rescued = false;
+stepKartPhysics(rbR, { gas: true, brake: false, steer: 0, drift: false }, wRb.track, 1.0, 1/60, {
+  onRescue() { rescued = true; },
+});
+assert('v3 Physics', 'Rainbow Road triggers tractor-beam rescue when |x| > 1.4',
+  rescued && rbR.rescueT > 0.5 && rbR.coins === 3, `rescueT=${rbR.rescueT.toFixed(2)} coins=${rbR.coins}`);
+
+// 10c. Off-road drift fizzle (no free Mini-Turbo) & active ramp stunt spin
+const wDz = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'beach', p1Char: 'lilo' });
+wDz.phase = 'race';
+const dzR = wDz.getHumanRacers()[0];
+dzR.driftActive = true; dzR.driftTier = 3; dzR.driftTime = 2.2; dzR.x = 1.45; dzR.y = 0; dzR.boostT = 0; dzR.starT = 0;
+stepKartPhysics(dzR, { gas: true, brake: false, steer: 0, drift: false }, wDz.track, 1.0, 1/60);
+assert('v3 Physics', 'Sliding off-road fizzles drift without free Mini-Turbo',
+  dzR.boostT === 0 && dzR.driftActive === false, `boostT=${dzR.boostT}`);
+
+const rRamp = wDz.track.segments.find(s => s.hasRamp);
+dzR.z = rRamp.z + 20; dzR.x = 0; dzR.y = 0; dzR.vy = 0; dzR.speed = 3800; dzR.trickTriggered = false; dzR.stuntSpinT = 0;
+stepKartPhysics(dzR, { gas: true, brake: false, steer: 0, drift: false }, wDz.track, 1.0, 1/60);
+let trickFired = false;
+stepKartPhysics(dzR, { gas: true, brake: false, steer: 0, drift: true }, wDz.track, 1.0, 1/60, {
+  onTrick() { trickFired = true; },
+});
+assert('v3 Physics', 'Active ramp stunt press triggers trick flip & spin timer',
+  trickFired && dzR.trickTriggered === true && dzR.stuntSpinT > 0.4);
+
+// 10d. All 6 driver perks
+const perkOk = RACERS.every(r => typeof r.perkId === 'string' && TEXT.en[`perk_${r.perkId}`] && TEXT.ro[`perk_${r.perkId}`]);
+assert('v3 Perks', 'All 6 racers have unique perkId with EN/RO text',
+  perkOk && new Set(RACERS.map(r => r.perkId)).size === 6);
+
+// Stitch plasma_drift starts with 2 coins & +18% drift turbo
+const wSt = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'beach', p1Char: 'stitch' });
+const stR = wSt.getHumanRacers()[0];
+const wLi = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'beach', p1Char: 'lilo' });
+const liR = wLi.getHumanRacers()[0];
+stR.driftActive = true; stR.driftTier = 2; stR.x = 0; stR.y = 0; stR.boostT = 0; stR.speed = 3500;
+liR.driftActive = true; liR.driftTier = 2; liR.x = 0; liR.y = 0; liR.boostT = 0; liR.speed = 3500;
+stepKartPhysics(stR, { gas: true, brake: false, steer: 0, drift: false }, wSt.track, 1.0, 1/60);
+stepKartPhysics(liR, { gas: true, brake: false, steer: 0, drift: false }, wLi.track, 1.0, 1/60);
+assert('v3 Perks', 'Stitch starts with 2 coins & gets +18% turbo duration',
+  new RaceWorld({ p1Char: 'stitch' }).getHumanRacers()[0].coins === 2 && stR.boostT > liR.boostT * 1.12,
+  `stitchBoost=${stR.boostT.toFixed(2)} liloBoost=${liR.boostT.toFixed(2)}`);
+
+// Lilo ohana_spirit faster 0.70s slipstream
+wLi.phase = 'race';
+const liAi = wLi.racers.find(r => !r.isHuman);
+liR.y = 0; liR.z = 5000; liR.x = 0; liR.speed = 4200; liR.boostT = 0; liR.draftT = 0.68;
+liAi.z = 5600; liAi.x = 0; liAi.speed = 4200;
+let liloSlip = false;
+wLi.step([{ gas: true, brake: false, steer: 0, drift: false, useItem: false }], 1/20, {
+  onSlipstream(r) { if (r.id === 'lilo') liloSlip = true; },
+});
+assert('v3 Perks', 'Lilo ohana_spirit triggers slipstream at 0.70s', liloSlip);
+
+// Angel siren_charm +2.5s shield & coin steal on boosted bump
+const wAn = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'beach', p1Char: 'angel' });
+wAn.phase = 'race';
+const anR = wAn.getHumanRacers()[0];
+const anAi = wAn.racers.find(r => !r.isHuman);
+anR.item = 'shield'; useItem(wAn, anR);
+const baseShieldT = anR.shieldT;
+anR.z = 4000; anR.x = 0; anR.y = 0; anR.coins = 2; anR.sirenStealCd = 0;
+anAi.z = 4020; anAi.x = 0.1; anAi.y = 0; anAi.coins = 4; anAi.shield = false; anAi.starT = 0;
+wAn.step([{ gas: true, brake: false, steer: 0, drift: false, useItem: false }], 1/60);
+assert('v3 Perks', 'Angel siren_charm gives extended shield & steals coin on bump',
+  baseShieldT === 10.5 && anR.coins === 3 && anAi.coins === 3,
+  `shieldT=${baseShieldT.toFixed(1)} angelCoins=${anR.coins} aiCoins=${anAi.coins}`);
+
+// Reuben double_deli twin sandwiches + mini-boost
+const wRe = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'beach', p1Char: 'reuben' });
+wRe.phase = 'race';
+const reR = wRe.getHumanRacers()[0];
+reR.item = 'sandwich'; reR.boostT = 0;
+useItem(wRe, reR);
+assert('v3 Perks', 'Reuben double_deli drops 2 sandwiches & gives mini-boost',
+  wRe.hazards.filter(h => h.type === 'sandwich').length === 2 && reR.boostT >= 0.4);
+
+// Jumba mad_science faster coconut & 4 bounces
+const wJu = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'beach', p1Char: 'jumba' });
+wJu.phase = 'race';
+const juR = wJu.getHumanRacers()[0];
+juR.item = 'coconut';
+useItem(wJu, juR);
+const juNut = wJu.hazards.find(h => h.type === 'coconut');
+assert('v3 Perks', 'Jumba mad_science fires faster coconut with 4 bounces',
+  juNut && juNut.bouncesLeft === 4 && juNut.vz > 7000, `bouncesLeft=${juNut?.bouncesLeft} vz=${Math.round(juNut?.vz || 0)}`);
+
+// Leroy red_menace 28% faster recovery
+const wLe = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'beach', p1Char: 'leroy' });
+const leR = wLe.getHumanRacers()[0];
+leR.shield = false; leR.starT = 0; leR.invulnT = 0; leR.spinT = 0;
+wLe.racers[0].shield = false; wLe.racers[0].starT = 0; wLe.racers[0].invulnT = 0; wLe.racers[0].spinT = 0;
+const { hitRacer } = await import('./js/engine/physics.js');
+hitRacer(leR, 'spin', 1.0);
+hitRacer(wLe.racers[0], 'spin', 1.0);
+assert('v3 Perks', 'Leroy red_menace recovers 28% faster from hits',
+  leR.spinT < wLe.racers[0].spinT * 0.78, `leroy=${leR.spinT.toFixed(2)} other=${wLe.racers[0].spinT.toFixed(2)}`);
+
+// 10e. Directional items (backward coconut, forward sandwich, 1st-place homing)
+const wDir = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'beach', p1Char: 'stitch' });
+wDir.phase = 'race';
+const dR = wDir.getHumanRacers()[0];
+dR.z = 5000;
+dR.item = 'coconut'; useItem(wDir, dR, {}, { backward: true });
+const backNut = wDir.hazards.find(h => h.type === 'coconut');
+dR.item = 'sandwich'; useItem(wDir, dR, {}, { forward: true });
+const fwdSw = wDir.hazards.find(h => h.type === 'sandwich');
+dR.place = 1; dR.item = 'homing'; useItem(wDir, dR);
+const orb1st = wDir.hazards.find(h => h.type === 'homing');
+assert('v3 Items', 'Backward coconut, forward sandwich & 1st-place homing work',
+  backNut && backNut.vz < 0 && fwdSw && Math.abs(fwdSw.z - 6400) < 10 && orb1st && orb1st.targetId === null,
+  `backVz=${Math.round(backNut?.vz || 0)} fwdSwZ=${Math.round(fwdSw?.z || 0)} orbTarget=${orb1st?.targetId}`);
+
+// 10f. AI v3 commits drift to charge driftTier >= 1
+const wAi = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'beach', p1Char: 'stitch' });
+wAi.phase = 'race';
+const aiR = wAi.racers.find(r => !r.isHuman);
+const curveSeg = wAi.track.segments.find(s => Math.abs(s.curve) > 2.4);
+aiR.z = curveSeg.z; aiR.x = 0; aiR.y = 0; aiR.speed = 3800; aiR.aiDriftCommitT = 0;
+let aiSawTier = 0;
+for (let i = 0; i < 65; i++) {
+  const inp = computeAiInput(wAi, aiR, 1/60);
+  stepKartPhysics(aiR, inp, wAi.track, 1.0, 1/60);
+  if (aiR.driftTier > aiSawTier) aiSawTier = aiR.driftTier;
+}
+assert('v3 AI', 'AI holds corner drift long enough to charge Mini-Turbo tier',
+  aiSawTier >= 1, `maxTier=${aiSawTier}`);
+
+// 10g. 32-step 4-voice MELODIES (4 themes incl. rainbow) & single-fire finalLapTriggered
+const themesOk = ['aloha', 'galactic', 'rainbow', 'star'].every(k => {
+  const m = MELODIES[k];
+  return m && m.lead.length === 32 && m.harmony.length === 32 && m.bass.length === 32 && m.drums.length === 32;
+});
+assert('v3 Audio', '4 music themes each have 32 steps x 4 voices', themesOk);
+
+const wFl = new RaceWorld({ mode: 'quick', cc: 100, trackId: 'beach', p1Char: 'stitch' });
+wFl.phase = 'race';
+const flR = wFl.getHumanRacers()[0];
+let finalCalls = 0;
+flR.lap = TOTAL_LAPS - 1; flR.z = wFl.track.totalLength - 40; flR.speed = 4800;
+wFl.step([{ gas: true, brake: false, steer: 0, drift: false, useItem: false }], 1/30, {
+  onLap(r, isFinal) { if (isFinal) finalCalls++; },
+});
+flR.lap = TOTAL_LAPS - 1; flR.z = wFl.track.totalLength - 40; flR.speed = 4800;
+wFl.step([{ gas: true, brake: false, steer: 0, drift: false, useItem: false }], 1/30, {
+  onLap(r, isFinal) { if (isFinal) finalCalls++; },
+});
+assert('v3 Audio', 'finalLapTriggered fires only once per race',
+  wFl.finalLapTriggered === true && finalCalls === 1, `finalCalls=${finalCalls}`);
+
+// 10h. Zero-thrash renderHud DOM stability & 2P touch layout
+const hudProbe = document.createElement('div');
+document.body.appendChild(hudProbe);
+renderHud(hudProbe, wCount, () => {});
+const slotRef1 = hudProbe.querySelector('[data-use-item="0"]');
+renderHud(hudProbe, wCount, () => {});
+const slotRef2 = hudProbe.querySelector('[data-use-item="0"]');
+hudProbe.remove();
+const touchProbe = document.createElement('div');
+const st1 = { steer: 0, brake: false, drift: false, useItem: false };
+const st2 = { steer: 0, brake: false, drift: false, useItem: false };
+buildTouchControls(touchProbe, st1, '2p', st2);
+assert('v3 UI', 'renderHud preserves DOM nodes & 2P touch mounts P1+P2 pads',
+  slotRef1 && slotRef1 === slotRef2 &&
+  touchProbe.querySelectorAll('[data-tp="p1"]').length === 2 &&
+  touchProbe.querySelectorAll('[data-tp="p2"]').length === 2);
+
+// Visual Showcase Renders
+const dGrid = document.getElementById('driverGrid');
+RACERS.forEach(r => {
+  const wrap = document.createElement('div');
+  wrap.style.textAlign = 'center';
+  const cv = document.createElement('canvas'); cv.width = 96; cv.height = 96;
+  drawDriverPortrait(cv, r.id);
+  const lbl = document.createElement('div'); lbl.textContent = r.id.toUpperCase(); lbl.style.cssText = 'font-size:11px;font-weight:800;margin-top:4px;';
+  wrap.append(cv, lbl); dGrid.appendChild(wrap);
+});
+
+const tGrid = document.getElementById('trackGrid');
+TRACK_LIST.forEach(tid => {
+  const wrap = document.createElement('div'); wrap.style.textAlign = 'center';
+  const cv = document.createElement('canvas'); cv.width = 180; cv.height = 100;
+  drawTrackThumbnail(cv, buildTrack(tid));
+  const lbl = document.createElement('div'); lbl.textContent = tid.toUpperCase(); lbl.style.cssText = 'font-size:11px;font-weight:800;margin-top:4px;';
+  wrap.append(cv, lbl); tGrid.appendChild(wrap);
+});
+
+// Live 1P Beach race frame (with rival karts, coins, crab obstacle, turn chevron & drift skids!)
+const rp1 = document.getElementById('racePreview1').getContext('2d');
+const fRacer = wCount.racers[5];
+const firstObs = wCount.obstacles[0];
+fRacer.z = ((firstObs.z - 1500) + wCount.track.totalLength) % wCount.track.totalLength;
+fRacer.x = 0;
+firstObs.x = -0.15;
+wCount.racers[0].z = fRacer.z + 900; wCount.racers[0].x = -0.35;
+wCount.racers[1].z = fRacer.z + 2400; wCount.racers[1].x = 0.42;
+fRacer.driftActive = true; fRacer.driftDir = 1; fRacer.driftTier = 3; fRacer.steerVis = 0.7; fRacer.draftT = 0.5;
+renderRaceViewport(rp1, wCount, fRacer, { x: 0, y: 0, w: 480, h: 270 }, 1500);
+drawMinimap(rp1, wCount.track, wCount.racers, 10, 178, 82);
+
+// Live 2P Rainbow split-screen frame
+const rp2 = document.getElementById('racePreview2').getContext('2d');
+w2p.racers[4].z = 1200; w2p.racers[5].z = 2600; w2p.racers[5].x = 0.25;
+w2p.racers[4].starT = 4;
+renderRaceViewport(rp2, w2p, humans2p[0], { x: 0, y: 0, w: 480, h: 135 }, 1800);
+renderRaceViewport(rp2, w2p, humans2p[1], { x: 0, y: 135, w: 480, h: 135 }, 1800);
+rp2.fillStyle = '#fde047'; rp2.fillRect(0, 134, 480, 3);
+assert('Render', '1P Beach & 2P Rainbow Split-Screen render cleanly', true);
+
+// Podium ceremony preview
+drawPodiumCeremony(document.getElementById('podiumPreview'),
+  [{ id: 'stitch' }, { id: 'lilo' }, { id: 'angel' }], true, 2400);
+
+// Summary report
+window.__OHANA_KARTS2_TESTS__ = { passed, failed, total: passed + failed, results };
+const sumEl = document.getElementById('summary');
+sumEl.className = failed === 0 ? 'pass-bg' : 'fail-bg';
+sumEl.textContent = failed === 0
+  ? `✅ ALL ${passed} TESTS PASSED (0 failed)`
+  : `❌ ${failed} FAILED, ${passed} passed`;
+
+document.getElementById('results').innerHTML = results.map(r => `
+  <tr>
+    <td class="${r.ok ? 'ok' : 'err'}">${r.ok ? 'PASS' : 'FAIL'}</td>
+    <td>${r.group}</td>
+    <td>${r.name}</td>
+    <td>${r.details}</td>
+  </tr>
+`).join('');
+</script>
+</body>
+</html>

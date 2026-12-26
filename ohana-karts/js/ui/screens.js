@@ -50,27 +50,14 @@ export function renderSelectOverlay(container, cfg, callbacks) {
   const isGp = cfg.mode === 'gp';
   const is2p = cfg.mode === '2p';
 
-  const driverStrip = (selectedId, disabledId, attr) => RACERS.map(r => {
-    const isTaken = is2p && r.id === disabledId;
-    return `
-      <button type="button" class="driver-chip ${r.id === selectedId ? 'active' : ''} ${isTaken ? 'taken' : ''}" ${attr}="${r.id}" ${isTaken ? 'disabled' : ''}>
-        <canvas width="76" height="76" data-portrait="${r.id}"></canvas>
-        <strong>${tr(`racer_${r.id}`)}</strong>
-      </button>
-    `;
-  }).join('');
+  const driverStrip = (selectedId, attr) => RACERS.map(r => `
+    <button type="button" class="driver-chip ${r.id === selectedId ? 'active' : ''}" ${attr}="${r.id}">
+      <canvas width="76" height="76" data-portrait="${r.id}"></canvas>
+      <strong>${tr(`racer_${r.id}`)}</strong>
+    </button>
+  `).join('');
 
   const p1Def = getRacer(cfg.p1Char);
-  const p2Def = getRacer(cfg.p2Char);
-  const statBlock = (def) => `
-    <div class="stat-bars">
-      <div class="stat-item"><span>${tr('statSpeed')}</span><div><i style="width:${def.topSpeed}%"></i></div></div>
-      <div class="stat-item"><span>${tr('statAccel')}</span><div><i style="width:${def.accel}%"></i></div></div>
-      <div class="stat-item"><span>${tr('statHandle')}</span><div><i style="width:${def.handling}%"></i></div></div>
-      <div class="stat-item"><span>${tr('statWeight')}</span><div><i style="width:${def.weight}%"></i></div></div>
-    </div>
-    <div class="perk-pill">✨ <strong>${tr('perkLabel')}:</strong> ${tr(`perk_${def.perkId}`)}</div>
-  `;
 
   container.innerHTML = `
     <div class="screen-card select-card">
@@ -126,16 +113,19 @@ export function renderSelectOverlay(container, cfg, callbacks) {
       `}
 
       <div class="sel-section">
-        <div class="sel-label">${is2p ? `${tr('selectP1Label')} — ${tr('racer_' + cfg.p1Char)}` : tr('racer_' + cfg.p1Char)}</div>
-        <div class="driver-row">${driverStrip(cfg.p1Char, is2p ? cfg.p2Char : null, 'data-p1')}</div>
-        ${statBlock(p1Def)}
+        <div class="sel-label">${is2p ? tr('selectP1Label') : tr('racer_' + cfg.p1Char)}</div>
+        <div class="driver-row">${driverStrip(cfg.p1Char, 'data-p1')}</div>
+        <div class="stat-bars">
+          <div class="stat-item"><span>${tr('statSpeed')}</span><div><i style="width:${p1Def.topSpeed}%"></i></div></div>
+          <div class="stat-item"><span>${tr('statAccel')}</span><div><i style="width:${p1Def.accel}%"></i></div></div>
+          <div class="stat-item"><span>${tr('statHandle')}</span><div><i style="width:${p1Def.handling}%"></i></div></div>
+        </div>
       </div>
 
       ${is2p ? `
         <div class="sel-section">
-          <div class="sel-label">${tr('selectP2Label')} — ${tr('racer_' + cfg.p2Char)}</div>
-          <div class="driver-row">${driverStrip(cfg.p2Char, cfg.p1Char, 'data-p2')}</div>
-          ${statBlock(p2Def)}
+          <div class="sel-label">${tr('selectP2Label')}</div>
+          <div class="driver-row">${driverStrip(cfg.p2Char, 'data-p2')}</div>
         </div>
       ` : ''}
 
@@ -200,7 +190,7 @@ export function renderResultsModal(container, info, callbacks) {
           <div class="res-row ${r.isHuman ? 'human' : ''}">
             <span class="res-place">${formatPlace(i + 1)}</span>
             <span class="res-name">${tr(`racer_${r.id}`)}${r.isHuman ? ` (${r.playerIndex === 0 ? tr('p1Tag') : tr('p2Tag')})` : ''}</span>
-            <span class="res-val">${isCupFinal ? `${r.totalPoints} ${tr('pointsLabel')}` : `${formatTime(r.finishTime)}${r.bestLap ? ` · ${tr('bestLapLabel')} ${formatTime(r.bestLap)}` : ''}`}</span>
+            <span class="res-val">${isCupFinal ? `${r.totalPoints} ${tr('pointsLabel')}` : formatTime(r.finishTime)}</span>
           </div>
         `).join('')}
       </div>
@@ -213,16 +203,9 @@ export function renderResultsModal(container, info, callbacks) {
   `;
 
   const cv = container.querySelector('#podiumCanvas');
-  let podiumRaf = 0;
-  const animatePodium = (ts) => {
-    if (!cv || !document.body.contains(cv)) return;
-    drawPodiumCeremony(cv, results, medal === 'gold', ts);
-    podiumRaf = requestAnimationFrame(animatePodium);
-  };
-  podiumRaf = requestAnimationFrame(animatePodium);
-  const stopPod = () => cancelAnimationFrame(podiumRaf);
+  drawPodiumCeremony(cv, results, medal === 'gold', performance.now());
 
-  container.querySelector('#resNextBtn')?.addEventListener('click', () => { stopPod(); callbacks.onNext(); });
-  container.querySelector('#resRestartBtn')?.addEventListener('click', () => { stopPod(); callbacks.onRestart(); });
-  container.querySelector('#resMenuBtn')?.addEventListener('click', () => { stopPod(); callbacks.onMenu(); });
+  container.querySelector('#resNextBtn')?.addEventListener('click', callbacks.onNext);
+  container.querySelector('#resRestartBtn')?.addEventListener('click', callbacks.onRestart);
+  container.querySelector('#resMenuBtn')?.addEventListener('click', callbacks.onMenu);
 }

@@ -82,13 +82,10 @@ export function isTargetedByHoming(world, racerId) {
   return false;
 }
 
-export function useItem(world, racer, callbacks = {}, aimOpts = {}) {
+export function useItem(world, racer, callbacks = {}) {
   if (!racer || !racer.item || racer.finished || racer.spinT > 0) return false;
   const itemId = racer.item;
   const def = getItem(itemId);
-  const backward = Boolean(aimOpts.backward);
-  const forward = Boolean(aimOpts.forward);
-  const projMult = racer.def?.perkId === 'mad_science' ? 1.22 : 1.0;
   racer.item = null;
 
   switch (itemId) {
@@ -99,34 +96,23 @@ export function useItem(world, racer, callbacks = {}, aimOpts = {}) {
       return true;
 
     case 'sandwich': {
-      // Reuben perk drops a Twin Sandwich Pair + snack mini-boost! Forward toss when holding brake/forward aim.
-      const offsetZ = forward ? 1400 : -260;
-      const dropZ = (racer.z + offsetZ + world.track.totalLength) % world.track.totalLength;
-      const xs = racer.def?.perkId === 'double_deli'
-        ? [Math.max(-0.92, racer.x - 0.22), Math.min(0.92, racer.x + 0.22)]
-        : [racer.x];
-      for (const sx of xs) {
-        world.hazards.push({
-          id: `haz_${++world.hazardSeq}`,
-          type: 'sandwich',
-          ownerId: racer.id,
-          z: dropZ,
-          x: sx,
-          vx: 0,
-          vz: 0,
-          life: 32,
-        });
-      }
-      if (racer.def?.perkId === 'double_deli') triggerBoost(racer, 0.45, 1.18);
+      const dropZ = (racer.z - 260 + world.track.totalLength) % world.track.totalLength;
+      world.hazards.push({
+        id: `haz_${++world.hazardSeq}`,
+        type: 'sandwich',
+        ownerId: racer.id,
+        z: dropZ,
+        x: racer.x,
+        vx: 0,
+        vz: 0,
+        life: 32,
+      });
       callbacks.onThrow?.(racer);
       return true;
     }
 
     case 'coconut': {
-      const shootZ = (racer.z + (backward ? -260 : 240) + world.track.totalLength) % world.track.totalLength;
-      const baseVz = backward
-        ? -6800 * projMult
-        : Math.max(7000, racer.speed + 2800) * projMult;
+      const shootZ = (racer.z + 240) % world.track.totalLength;
       world.hazards.push({
         id: `haz_${++world.hazardSeq}`,
         type: 'coconut',
@@ -134,8 +120,7 @@ export function useItem(world, racer, callbacks = {}, aimOpts = {}) {
         z: shootZ,
         x: racer.x,
         vx: 0,
-        vz: baseVz,
-        bouncesLeft: racer.def?.perkId === 'mad_science' ? 4 : 3,
+        vz: Math.max(7000, racer.speed + 2800),
         life: 6.0,
       });
       callbacks.onThrow?.(racer);
@@ -144,10 +129,8 @@ export function useItem(world, racer, callbacks = {}, aimOpts = {}) {
 
     case 'homing': {
       const shootZ = (racer.z + 240) % world.track.totalLength;
-      // 1st place shoots forward along racing line without locking onto rivals behind!
-      const target = racer.place > 1
-        ? (world.racers.find(o => o.place === racer.place - 1 && o.id !== racer.id) || null)
-        : null;
+      const target = world.racers.find(o => o.place === Math.max(1, racer.place - 1) && o.id !== racer.id)
+        || world.racers.find(o => o.id !== racer.id);
       world.hazards.push({
         id: `haz_${++world.hazardSeq}`,
         type: 'homing',
@@ -156,7 +139,7 @@ export function useItem(world, racer, callbacks = {}, aimOpts = {}) {
         z: shootZ,
         x: racer.x,
         vx: 0,
-        vz: Math.max(8200, racer.speed + 3500) * projMult,
+        vz: Math.max(8200, racer.speed + 3500),
         life: 7.5,
       });
       callbacks.onThrow?.(racer);
@@ -165,7 +148,7 @@ export function useItem(world, racer, callbacks = {}, aimOpts = {}) {
 
     case 'shield':
       racer.shield = true;
-      racer.shieldT = def.duration + (racer.def?.perkId === 'siren_charm' ? 2.5 : 0);
+      racer.shieldT = def.duration;
       triggerBoost(racer, 0.5, 1.18);
       callbacks.onShield?.(racer);
       return true;
@@ -211,33 +194,19 @@ export function stepHazards(world, dt, callbacks = {}) {
       continue;
     }
     if (h.type === 'coconut' || h.type === 'homing') {
-      if (h.type === 'homing') {
-        const target = h.targetId ? world.racers.find(r => r.id === h.targetId && !r.finished) : null;
+      if (h.type === 'homing' && h.targetId) {
+        const target = world.racers.find(r => r.id === h.targetId && !r.finished);
         if (target) {
-          const dzAhead = wrappedDist(track, h.z, target.z);
-          // Follow road centerline until within 2200 Z before snapping cleanly onto target!
-          const aimX = (dzAhead > 0 && dzAhead < 2200) ? target.x : 0;
-          const dx = aimX - h.x;
+          const dx = target.x - h.x;
           h.x += Math.max(-2.8, Math.min(2.8, dx * 4.6)) * dt;
-        } else {
-          // 1st-place clear-out orb tracks straight down road center
-          h.x += (0 - h.x) * Math.min(1, dt * 3.5);
         }
       } else {
         const seg = getSegmentAt(track, h.z);
-        h.x += h.vx * dt - seg.curve * 0.14 * dt;
-        h.vx *= Math.pow(0.45, dt); // damp sideways zig-zag!
-        if (Math.abs(h.x) > 1.12) {
-          h.x = Math.sign(h.x) * 1.12;
-          h.vx = -Math.sign(h.x) * 0.85;
-          h.bouncesLeft = (h.bouncesLeft ?? 3) - 1;
-          if (h.bouncesLeft < 0) {
-            toRemove.add(i);
-            continue;
-          }
-        }
+        h.x += h.vx * dt - seg.curve * 0.25 * dt;
+        if (h.x > 1.15) { h.x = 1.15; h.vx = -Math.abs(h.vx || 1.3); }
+        if (h.x < -1.15) { h.x = -1.15; h.vx = Math.abs(h.vx || 1.3); }
       }
-      h.z = ((h.z + h.vz * dt) % track.totalLength + track.totalLength) % track.totalLength;
+      h.z = (h.z + h.vz * dt) % track.totalLength;
     }
   }
 

@@ -8,14 +8,11 @@ import {
   getMaxRecruitable,
   recruitUnits,
   transferStack,
-  upgradeStackInCastle,
   hireTavernHero,
 } from './castle.js';
 import { findPath } from './pathfinding.js';
 import {
   updateFog,
-  isTileExplored,
-  isTileVisible,
   executeHeroPath,
   resolveChestChoice,
   computeArmyPower,
@@ -41,7 +38,6 @@ const BUILD_PRIORITY = [
   'dwelling6',
   'marketplace',
   'mageGuild2',
-  'dwelling1up',
   'dwelling2up',
   'dwelling3up',
   'dwelling4up',
@@ -108,18 +104,6 @@ export function runAiPlayerTurn(state, playerId, { allowHumanInterrupt = true } 
       }
     }
 
-    // Upgrade existing troops when upgraded dwellings are available
-    if (visitor) {
-      for (let i = 0; i < visitor.army.length; i++) {
-        const up = upgradeStackInCastle(state, castle, visitor.army, i);
-        if (up.ok) actions.push({ type: 'upgrade', castleId: castle.id, unitId: visitor.army[i].unitId });
-      }
-    }
-    for (let i = 0; i < castle.garrison.length; i++) {
-      const up = upgradeStackInCastle(state, castle, castle.garrison, i);
-      if (up.ok) actions.push({ type: 'upgrade', castleId: castle.id, unitId: castle.garrison[i].unitId });
-    }
-
     // Consolidate garrison troops into visiting hero
     if (visitor && castle.garrison.length > 0) {
       for (let i = castle.garrison.length - 1; i >= 0; i--) {
@@ -140,55 +124,28 @@ export function runAiPlayerTurn(state, playerId, { allowHumanInterrupt = true } 
   const heroes = getPlayerHeroes(state, playerId);
   for (const hero of heroes) {
     if (!hero.alive) continue;
-    const aggMult = state.difficulty === 'hard' ? 0.96 : (state.difficulty === 'easy' ? 1.25 : 1.08);
     let budget = 6;
     while (budget-- > 0 && hero.alive && hero.movePoints >= 100) {
       const heroPower = computeArmyPower(hero.army) * (1 + hero.attack * 0.08 + hero.defense * 0.05);
       const candidates = [];
 
-      // Honest fog-aware object scoring (no map-hacking through Fog of War!)
       for (const obj of state.map.objects) {
-        if (!isTileExplored(state, playerId, obj.x, obj.y)) continue;
         const val = scoreObject(state, player, hero, obj, heroPower);
         if (val <= 0) continue;
         const dist = Math.hypot(obj.x - hero.x, obj.y - hero.y);
         candidates.push({ x: obj.x, y: obj.y, val, dist });
       }
 
-      // Roaming enemy heroes must be currently visible
+      // Enemy heroes
       for (const other of state.heroes) {
         if (!other.alive || other.owner === playerId) continue;
-        if (!isTileVisible(state, playerId, other.x, other.y)) continue;
         const otherPow = computeArmyPower(other.army) * (1 + other.attack * 0.08 + other.defense * 0.05);
-        if (heroPower >= otherPow * aggMult) {
+        if (heroPower >= otherPow * 1.1) {
           candidates.push({
             x: other.x, y: other.y,
             val: 440,
             dist: Math.hypot(other.x - hero.x, other.y - hero.y),
           });
-        }
-      }
-
-      // Add frontier fog-exploration tiles so AI scouts honestly
-      if (candidates.length < 3) {
-        const w = state.map.width;
-        const h = state.map.height;
-        const step = 2;
-        for (let ty = 1; ty < h - 1; ty += step) {
-          for (let tx = 1; tx < w - 1; tx += step) {
-            if (!isTileExplored(state, playerId, tx, ty)) continue;
-            const hasFogNeighbor =
-              !isTileExplored(state, playerId, tx + 1, ty) ||
-              !isTileExplored(state, playerId, tx - 1, ty) ||
-              !isTileExplored(state, playerId, tx, ty + 1) ||
-              !isTileExplored(state, playerId, tx, ty - 1);
-            if (!hasFogNeighbor) continue;
-            candidates.push({
-              x: tx, y: ty,
-              val: 95,
-              dist: Math.hypot(tx - hero.x, ty - hero.y),
-            });
-          }
         }
       }
 

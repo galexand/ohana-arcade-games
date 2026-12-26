@@ -52,13 +52,6 @@ export function resolveEntityPhysics(ent, world, dt, opts = {}) {
       if (isPlayer && t === TILES.SECRET) {
         world.revealSecret(cRight, r);
       } else if (isSolidTile(t)) {
-        // Allow seamless walking from a connecting SLOPE_UP right onto a SOLID plateau!
-        const leftNeighbor = getTileAt(level, cRight - 1, r);
-        const footNearTop = (ent.y + ent.h) <= (r * ts + 24);
-        if (leftNeighbor === TILES.SLOPE_UP || (r === rBot && footNearTop && getTileAt(level, Math.floor((ent.x + 2) / ts), r) === TILES.SLOPE_UP)) {
-          ent.y = Math.min(ent.y, r * ts - ent.h);
-          continue;
-        }
         ent.x = cRight * ts - ent.w;
         ent.vx = opts.bounceOnWall ? -ent.vx : 0;
         break;
@@ -71,13 +64,6 @@ export function resolveEntityPhysics(ent, world, dt, opts = {}) {
       if (isPlayer && t === TILES.SECRET) {
         world.revealSecret(cLeft, r);
       } else if (isSolidTile(t)) {
-        // Allow seamless walking from a connecting SLOPE_DOWN left onto a SOLID plateau!
-        const rightNeighbor = getTileAt(level, cLeft + 1, r);
-        const footNearTop = (ent.y + ent.h) <= (r * ts + 24);
-        if (rightNeighbor === TILES.SLOPE_DOWN || (r === rBot && footNearTop && getTileAt(level, Math.floor((ent.x + ent.w - 2) / ts), r) === TILES.SLOPE_DOWN)) {
-          ent.y = Math.min(ent.y, r * ts - ent.h);
-          continue;
-        }
         ent.x = (cLeft + 1) * ts;
         ent.vx = opts.bounceOnWall ? -ent.vx : 0;
         break;
@@ -130,37 +116,30 @@ export function resolveEntityPhysics(ent, world, dt, opts = {}) {
       }
     }
 
-    // Slope riding (sample leading foot edge for smooth ascent/descent!)
-    const footSamples = [
-      ent.x + ent.w - 3,
-      ent.x + ent.w * 0.5,
-      ent.x + 3,
-    ];
-    for (const sampleX of footSamples) {
-      const sc = Math.floor(sampleX / ts);
-      const sr = Math.floor((ent.y + ent.h) / ts);
-      const st = getTileAt(level, sc, sr);
-      if (isSlopeTile(st)) {
-        const localX = sampleX - sc * ts;
-        const sy = getSlopeSurfaceY(st, localX, sr * ts, ts);
-        if (ent.y + ent.h >= sy - 10) {
-          ent.y = sy - ent.h;
-          ent.vy = 0;
-          ent.isGrounded = true;
-          break;
-        }
+    // Slope riding (check foot center X)
+    const cx = ent.x + ent.w * 0.5;
+    const sc = Math.floor(cx / ts);
+    const sr = Math.floor((ent.y + ent.h) / ts);
+    const st = getTileAt(level, sc, sr);
+    if (isSlopeTile(st)) {
+      const localX = cx - sc * ts;
+      const sy = getSlopeSurfaceY(st, localX, sr * ts, ts);
+      if (ent.y + ent.h >= sy - 6) {
+        ent.y = sy - ent.h;
+        ent.vy = 0;
+        ent.isGrounded = true;
       }
-      const srBelow = Math.floor((ent.y + ent.h + 10) / ts);
-      const stBelow = getTileAt(level, sc, srBelow);
-      if (!ent.isGrounded && ent.vy < 260 && isSlopeTile(stBelow)) {
-        const localX = sampleX - sc * ts;
-        const sy = getSlopeSurfaceY(stBelow, localX, srBelow * ts, ts);
-        if (prevBottom <= sy + 14 && ent.y + ent.h >= sy - 12) {
-          ent.y = sy - ent.h;
-          ent.vy = 0;
-          ent.isGrounded = true;
-          break;
-        }
+    }
+    // Check tile directly below too when walking down slope
+    const srBelow = Math.floor((ent.y + ent.h + 8) / ts);
+    const stBelow = getTileAt(level, sc, srBelow);
+    if (!ent.isGrounded && ent.vy < 200 && isSlopeTile(stBelow)) {
+      const localX = cx - sc * ts;
+      const sy = getSlopeSurfaceY(stBelow, localX, srBelow * ts, ts);
+      if (prevBottom <= sy + 10 && ent.y + ent.h >= sy - 10) {
+        ent.y = sy - ent.h;
+        ent.vy = 0;
+        ent.isGrounded = true;
       }
     }
 
@@ -215,14 +194,13 @@ export function resolveEntityPhysics(ent, world, dt, opts = {}) {
     for (const checkRow of [cy, cyFoot]) {
       const t = getTileAt(level, cx, checkRow);
       if (t === TILES.SPRING_UP) {
-        ent.vy = ent.shield === 'water' ? -980 : -880;
+        ent.vy = -880;
         ent.isGrounded = false;
         ent.isStomping = false;
         world.onSpring(ent);
       } else if (t === TILES.SPRING_DIAG) {
         ent.vy = -780;
-        ent.vx = 560; // Always launch forward across the hazard gap!
-        ent.facing = 1;
+        ent.vx = (ent.facing >= 0 ? 1 : -1) * 560;
         ent.isGrounded = false;
         ent.isStomping = false;
         world.onSpring(ent);
@@ -230,7 +208,7 @@ export function resolveEntityPhysics(ent, world, dt, opts = {}) {
         ent.vx = (ent.facing >= 0 ? 1 : -1) * Math.max(Math.abs(ent.vx), 600);
         ent.turboTimer = Math.max(ent.turboTimer || 0, 0.9);
       } else if (t === TILES.HAZARD) {
-        if (ent.shield !== 'fire') world.damagePlayer(ent, 1);
+        world.damagePlayer(ent, 1);
       } else if (t === TILES.CHECKPOINT) {
         world.activateCheckpoint(cx, checkRow);
       } else if (t === TILES.EXIT) {

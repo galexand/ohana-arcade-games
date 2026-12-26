@@ -5,7 +5,7 @@ export const SEGMENT_LENGTH = 200;
 
 export const LEVEL_DEFS = [
   {
-    idx: 0, id: 'beach', segCount: 280, music: 'beach',
+    idx: 0, id: 'beach', segCount: 280, music: 'synth',
     skyTop: '#0ea5e9', skyMid: '#f472b6', skyHorizon: '#fde047',
     theme: 'beach',
     roadLight: '#334155', roadDark: '#1e293b', railA: '#38bdf8', railB: '#facc15',

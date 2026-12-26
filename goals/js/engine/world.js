@@ -1,18 +1,16 @@
-import { getCupConfig, getEndlessConfig, getHero, getLevelConfig, LEVEL_COUNT } from '../data/levels.js';
+import { getEndlessConfig, getLevelConfig, LEVEL_COUNT } from '../data/levels.js';
 import {
   BALL_R,
   GOAL_H,
   GOAL_HALF_W,
   GOAL_Z,
-  KEEPER_Z,
-  WALL_Z,
   computeLaunchVelocity,
   stepBallPhysics,
 } from './ballistics.js';
 
-function makeBall(kickX = 0) {
+function makeBall() {
   return {
-    x: kickX,
+    x: 0,
     y: BALL_R,
     z: 0,
     vx: 0,
@@ -24,158 +22,54 @@ function makeBall(kickX = 0) {
     scored: false,
     rebounded: false,
     hitPost: false,
-    bouncedTurf: false,
     flightAge: 0,
     wallJumpH: 0,
-    superKind: null,
-    rainbowDip: false,
-    knuckle: false,
-    pierceFingertip: false,
     trail: [],
   };
 }
 
-function makeTargetRing(cfg, hero) {
+function makeTargetRing(cfg) {
   if (!cfg.hasTargetRing) return null;
   const side = Math.random() < 0.5 ? -1 : 1;
   return {
     x: side * (GOAL_HALF_W - 0.85),
     y: GOAL_H - 0.62,
-    r: 0.58 * (hero?.ringMult || 1),
+    r: 0.58,
     hit: false,
   };
 }
 
-export function createKeeperMind() {
-  return {
-    // 3x2 grid: 0..2 low (L,C,R), 3..5 high (L,C,R)
-    zones: [0, 0, 0, 0, 0, 0],
-    total: 0,
-    biasX: 0,
-    favZone: -1,
-  };
-}
-
-export function recordKeeperMemory(mind, x, y) {
-  if (!mind) return;
-  const col = x < -0.95 ? 0 : (x > 0.95 ? 2 : 1);
-  const row = y >= 1.25 ? 1 : 0;
-  const idx = row * 3 + col;
-  // Decay slightly so recent patterns stand out
-  for (let i = 0; i < 6; i++) mind.zones[i] *= 0.82;
-  mind.zones[idx] += 1;
-  mind.total += 1;
-  let best = 0;
-  for (let i = 1; i < 6; i++) if (mind.zones[i] > mind.zones[best]) best = i;
-  mind.favZone = mind.zones[best] >= 1.8 ? best : -1;
-  const leftWeight = mind.zones[0] + mind.zones[3];
-  const rightWeight = mind.zones[2] + mind.zones[5];
-  const diff = rightWeight - leftWeight;
-  mind.biasX = Math.max(-0.68, Math.min(0.68, diff * 0.24));
-}
-
-/**
- * Official FIFA 5-kick regulation + Sudden Death shootout verdict:
- * returns 'pending' | 'winA' | 'winB' | 'suddenDeath'.
- */
-export function shootoutVerdict(goalsA, takenA, goalsB, takenB, regRounds = 5) {
-  if (takenA <= regRounds && takenB <= regRounds) {
-    const remA = regRounds - takenA;
-    const remB = regRounds - takenB;
-    if (goalsA > goalsB + remB) return 'winA';
-    if (goalsB > goalsA + remA) return 'winB';
-    if (takenA === regRounds && takenB === regRounds) {
-      return 'suddenDeath';
-    }
-    return 'pending';
-  }
-  // Sudden death: resolve only after equal kicks taken!
-  if (takenA === takenB && takenA > regRounds) {
-    if (goalsA > goalsB) return 'winA';
-    if (goalsB > goalsA) return 'winB';
-    return 'suddenDeath';
-  }
-  return 'pending';
-}
-
 export function createSession(options = {}) {
-  const validModes = ['campaign', 'endless', 'cup', '2p'];
-  const mode = validModes.includes(options.mode) ? options.mode : 'campaign';
-  const hero = getHero(options.heroId || 'stitch');
-  const p2Hero = getHero(options.p2HeroId || 'lilo');
+  const mode = options.mode === 'endless' ? 'endless' : 'campaign';
   const levelNum = Math.max(1, Math.min(LEVEL_COUNT, options.levelNum || 1));
-  const cupRound = Math.max(0, Math.min(2, options.cupRound || 0));
-
-  const cfg = mode === 'cup'
-    ? getCupConfig(cupRound)
-    : mode === 'endless'
-      ? getEndlessConfig(0)
-      : mode === '2p'
-        ? { ...getLevelConfig(4), wallCount: 0, wallHalfW: 0, windX: 0, hasTargetRing: false, theme: 1, kickX: 0 }
-        : getLevelConfig(levelNum);
-
-  const kickX = cfg.kickX || 0;
+  const cfg = mode === 'endless' ? getEndlessConfig(0) : getLevelConfig(levelNum);
 
   return {
     mode,
-    heroId: hero.id,
-    hero,
-    p2HeroId: p2Hero.id,
-    p2Hero,
     levelNum,
-    cupRound,
     cfg,
-    phase: options.phase || 'title',
-    // 'shoot' (player shoots) vs 'keep' (human goalkeeper defends vs AI or other human!)
-    turnRole: 'shoot',
-    shooterPlayer: 0, // 0 = P1, 1 = P2 (in 2P duel)
-    hideAimArc: mode === '2p',
+    phase: options.phase || 'title', // 'title' | 'aim' | 'flight' | 'settle' | 'complete' | 'failed' | 'champion' | 'endlessOver'
     time: 0,
     shotsLeft: mode === 'endless' ? 3 : cfg.shots,
     goalsScored: 0,
     lives: 3,
     score: options.carryScore || 0,
     streak: 0,
-    superCharge: options.superCharge || 0,
-    superArmed: false,
-    lastShotKmh: 0,
-    fastestKmh: 0,
-    kickX,
     aimX: 0,
     power: 0.58,
     curveAmt: 0,
     curveSign: 1,
-    ball: makeBall(kickX),
-    keeperHomeX: 0,
+    ball: makeBall(),
     keeperX: 0,
     keeperY: 0.95,
     keeperDiveTarget: 0,
-    keeperDiveTargetY: 0.95,
-    keeperDiveDir: 0,
     keeperDiving: false,
     keeperReactTimer: 0,
-    keeperMind: createKeeperMind(),
-    humanKeeperQueued: false,
-    aiRunupT: 0,
-    aiPlannedShot: null,
-    strikerKickT: 0,
-    wallWillJump: Boolean(cfg.wallCount > 0 && (cfg.wallJumpChance || 0) > 0),
-    wallJumpDelay: 0,
     wallJumpT: 0,
     netRipple: 0,
     netImpactX: 0,
     netImpactY: 1.2,
-    targetRing: makeTargetRing(cfg, hero),
-    // Shootout scoreboard for Cup & 2P Duel
-    shootout: {
-      goalsA: 0,
-      takenA: 0,
-      goalsB: 0,
-      takenB: 0,
-      historyA: [], // true / false per kick
-      historyB: [],
-      suddenDeath: false,
-    },
+    targetRing: makeTargetRing(cfg),
     lastShotOutcome: null,
     settleTimer: 0,
     shakeT: 0,
@@ -212,158 +106,53 @@ export function spawnCallout(state, key, color = '#4ade80', vars = null) {
   state.callouts.push({ key, vars, color, life: 1.35, maxLife: 1.35 });
 }
 
-export function toggleSuperShot(state) {
-  if (state.phase !== 'aim' || state.turnRole !== 'shoot') return false;
-  if (state.superCharge < 100) return false;
-  state.superArmed = !state.superArmed;
-  return state.superArmed;
-}
-
-export function commandKeeperDive(state, normX, normY = 0.45) {
-  if (state.mode !== '2p' && state.turnRole !== 'keep') return false;
-  if (!['aim', 'aiRunup', 'flight'].includes(state.phase)) return false;
-  const clampedX = Math.max(-1, Math.min(1, normX));
-  const clampedY = Math.max(0, Math.min(1, normY));
-  state.keeperDiveTarget = clampedX * 3.05;
-  state.keeperDiveTargetY = 0.45 + clampedY * 1.65;
-  const dir = state.keeperDiveTarget - state.keeperX;
-  state.keeperDiveDir = Math.abs(dir) > 0.08 ? Math.sign(dir) : Math.sign(clampedX || 1);
-  state.humanKeeperQueued = true;
-  if (state.phase === 'flight') {
-    state.keeperDiving = true;
-    state.keeperReactTimer = 0;
-  }
-  return true;
-}
-
-export function planAiShot(state, rng = Math.random) {
-  const skill = state.cfg.aiSkill ?? 0.72;
-  const side = rng() < 0.5 ? -1 : 1;
-  const aimX = side * (0.45 + rng() * (0.42 * skill));
-  const power = 0.44 + rng() * 0.44;
-  const curveAmt = rng() < 0.45 ? 0.35 + rng() * 0.55 : 0;
-  const curveSign = -side;
-  return { aimX, power, curveAmt, curveSign, feintDir: rng() < 0.3 ? -side : side };
-}
-
 export function takeShot(state, aimX, power, curveAmt = 0, curveSign = 1, rng = Math.random) {
-  if (state.phase !== 'aim' && state.phase !== 'aiRunup') return false;
+  if (state.phase !== 'aim') return false;
   if (state.mode === 'campaign' && state.shotsLeft <= 0) return false;
 
-  const isAiKick = state.turnRole === 'keep';
-  const activeHero = state.mode === '2p' && state.shooterPlayer === 1 ? state.p2Hero : state.hero;
-  const useSuper = !isAiKick && state.superArmed && state.superCharge >= 100;
-  const superKind = useSuper ? activeHero.superKind : null;
-  if (useSuper) {
-    state.superCharge = 0;
-    state.superArmed = false;
-  }
-
-  const lv = computeLaunchVelocity(aimX, power, curveAmt, curveSign, {
-    kickX: state.kickX || 0,
-    speedMult: isAiKick ? 1.0 : activeHero.speedMult,
-    spinMult: isAiKick ? 1.0 : activeHero.spinMult,
-    superKind,
-  });
-
+  const lv = computeLaunchVelocity(aimX, power, curveAmt, curveSign);
   const b = state.ball;
-  b.x = state.kickX || 0;
-  b.y = BALL_R;
-  b.z = 0;
+  b.x = 0; b.y = BALL_R; b.z = 0;
   b.vx = lv.vx; b.vy = lv.vy; b.vz = lv.vz; b.omega = lv.omega;
   b.rot = 0; b.active = true; b.scored = false; b.rebounded = false;
-  b.hitPost = false; b.bouncedTurf = false; b.flightAge = 0; b.wallJumpH = 0;
-  b.superKind = superKind;
-  b.rainbowDip = superKind === 'rainbow_dip';
-  b.knuckle = superKind === 'knuckle_mirage';
-  b.pierceFingertip = superKind === 'meteor_cannon';
-  b.trail = [];
-
-  state.lastShotKmh = lv.kmh;
-  if (!isAiKick && lv.kmh > state.fastestKmh) state.fastestKmh = lv.kmh;
-  state.strikerKickT = 0.38;
+  b.hitPost = false; b.flightAge = 0; b.wallJumpH = 0; b.trail = [];
 
   if (state.mode === 'campaign') state.shotsLeft -= 1;
 
-  const humanIsKeeper = state.mode === '2p' || state.turnRole === 'keep';
-  if (humanIsKeeper) {
-    if (state.humanKeeperQueued) {
-      state.keeperReactTimer = 0.02;
-      state.keeperDiving = true;
-    } else {
-      state.keeperDiving = false;
-      state.keeperDiveTarget = state.keeperX;
-      state.keeperDiveTargetY = 0.95;
-    }
-  } else {
-    // 2D Adaptive AI Keeper dive prediction (closes unblockable center top-shelf exploit!)
-    const t = lv.flightT;
-    const predX = b.x + b.vx * t + 0.5 * (b.omega * b.vz * 0.42 + state.cfg.windX * 0.45) * t * t;
-    const predY = Math.max(0.35, BALL_R + b.vy * t - 0.5 * 9.81 * t * t);
-    const errX = (rng() * 2 - 1) * state.cfg.keeperError;
-    const errY = (rng() * 2 - 1) * (state.cfg.keeperError * 0.45);
-    state.keeperDiveTarget = Math.max(-state.cfg.keeperReach, Math.min(state.cfg.keeperReach, predX + errX));
-    state.keeperDiveTargetY = Math.max(0.55, Math.min(2.18, predY + errY));
-
-    // Wrong-foot penalty if keeper was leaning/patrolling opposite the shot!
-    const deltaX = state.keeperDiveTarget - state.keeperX;
-    state.keeperDiveDir = Math.abs(deltaX) > 0.08 ? Math.sign(deltaX) : Math.sign(state.keeperDiveTarget || 1);
-    const wrongFoot = state.keeperHomeX !== 0 && Math.sign(deltaX) !== 0 && Math.sign(deltaX) !== Math.sign(state.keeperHomeX);
-    state.keeperReactTimer = 0.13 + (activeHero.keeperDelay || 0) + (wrongFoot ? 0.08 : -0.02 * Math.abs(state.keeperHomeX));
-    state.keeperDiving = false;
-  }
-
-  // Synced wall jump timing: peaks right at WALL_Z (~0.31s) instead of expiring at 0.25s!
-  if (state.wallWillJump && state.cfg.wallCount > 0) {
-    state.wallJumpDelay = 0.05;
-    state.wallJumpT = 0.56;
-  } else {
-    state.wallJumpDelay = 0;
-    state.wallJumpT = 0;
-  }
-
+  // Predict rough landing X at GOAL_Z for keeper dive AI with level-scaled error
+  const t = lv.flightT;
+  const predX = b.vx * t + 0.5 * (b.omega * b.vz * 0.42 + state.cfg.windX * 0.45) * t * t;
+  const err = (rng() * 2 - 1) * state.cfg.keeperError;
+  state.keeperDiveTarget = Math.max(-state.cfg.keeperReach, Math.min(state.cfg.keeperReach, predX + err));
+  state.keeperReactTimer = 0.14;
+  state.keeperDiving = false;
+  state.wallJumpT = 0.25;
   state.lastShotOutcome = null;
   state.phase = 'flight';
-  spawnBurst(state, b.x, 0.12, 0.1, useSuper ? '#38bdf8' : '#fef08a', useSuper ? 16 : 7);
-  state.events.push({ type: useSuper ? 'superKick' : 'kick', kmh: lv.kmh });
+  state.events.push({ type: 'kick' });
   return true;
 }
 
-function addSuperCharge(state, amt) {
-  if (state.mode === '2p') return;
-  state.superCharge = Math.min(100, (state.superCharge || 0) + amt);
-}
-
 function handleGoalScored(state, viaPost) {
-  const isAiKick = state.turnRole === 'keep';
-  if (!isAiKick) {
-    state.goalsScored += 1;
-    state.streak += 1;
-    recordKeeperMemory(state.keeperMind, state.ball.x, state.ball.y);
-  } else {
-    state.streak = 0;
-  }
-
+  state.goalsScored += 1;
+  state.streak += 1;
   state.netRipple = 1.0;
   state.netImpactX = state.ball.x;
   state.netImpactY = state.ball.y;
   state.shakeT = 0.26;
 
+  let pts = 100 + Math.min(3, state.streak - 1) * 40;
   let hitRing = false;
-  if (!isAiKick) {
-    let pts = 100 + Math.min(3, state.streak - 1) * 40;
-    if (state.targetRing && !state.targetRing.hit) {
-      const d = Math.hypot(state.ball.x - state.targetRing.x, state.ball.y - state.targetRing.y);
-      if (d <= state.targetRing.r + 0.28) {
-        hitRing = true;
-        state.targetRing.hit = true;
-        pts += 150;
-      }
+  if (state.targetRing && !state.targetRing.hit) {
+    const d = Math.hypot(state.ball.x - state.targetRing.x, state.ball.y - state.targetRing.y);
+    if (d <= state.targetRing.r + 0.28) {
+      hitRing = true;
+      state.targetRing.hit = true;
+      pts += 150;
     }
-    if (viaPost) pts += 100;
-    state.score += pts;
-    addSuperCharge(state, hitRing ? 55 : 35);
   }
+  if (viaPost) pts += 100;
+  state.score += pts;
 
   spawnBurst(state, state.ball.x, state.ball.y, GOAL_Z, hitRing ? '#facc15' : '#4ade80', 22);
   if (hitRing) {
@@ -373,110 +162,19 @@ function handleGoalScored(state, viaPost) {
     spawnCallout(state, 'postInCallout', '#38bdf8');
     state.events.push({ type: 'goal' });
   } else {
-    spawnCallout(state, 'goalCallout', isAiKick ? '#fb7185' : '#4ade80');
-    state.events.push({ type: isAiKick ? 'aww' : 'goal' });
+    spawnCallout(state, 'goalCallout', '#4ade80');
+    state.events.push({ type: 'goal' });
   }
-  if (!isAiKick && state.streak >= 2) {
+  if (state.streak >= 2) {
     spawnCallout(state, 'streakCallout', '#fde047', { n: state.streak });
   }
 }
 
-function resolveShootoutTurn(state) {
-  const sh = state.shootout;
-  const scored = state.lastShotOutcome === 'goal' || state.lastShotOutcome === 'postIn';
-
-  if (state.mode === 'cup') {
-    if (state.turnRole === 'shoot') {
-      sh.takenA += 1;
-      if (scored) sh.goalsA += 1;
-      sh.historyA.push(scored);
-    } else {
-      sh.takenB += 1;
-      if (scored) sh.goalsB += 1;
-      else {
-        state.score += 140;
-        addSuperCharge(state, 50);
-      }
-      sh.historyB.push(scored);
-    }
-  } else if (state.mode === '2p') {
-    if (state.shooterPlayer === 0) {
-      sh.takenA += 1;
-      if (scored) sh.goalsA += 1;
-      sh.historyA.push(scored);
-    } else {
-      sh.takenB += 1;
-      if (scored) sh.goalsB += 1;
-      sh.historyB.push(scored);
-    }
-  }
-
-  const v = shootoutVerdict(sh.goalsA, sh.takenA, sh.goalsB, sh.takenB, 5);
-  if (v === 'suddenDeath' && !sh.suddenDeath) {
-    sh.suddenDeath = true;
-    spawnCallout(state, 'suddenDeathCallout', '#facc15');
-  }
-
-  if (v === 'winA' || v === 'winB') {
-    if (state.mode === '2p') {
-      state.phase = 'duelOver';
-      state.duelWinner = v === 'winA' ? 1 : 2;
-      state.events.push({ type: 'duelOver', winner: state.duelWinner, goalsA: sh.goalsA, goalsB: sh.goalsB });
-      return;
-    }
-    if (v === 'winA') {
-      state.score += 300 + state.cupRound * 150;
-      if (state.cupRound >= 2) {
-        state.phase = 'cupChampion';
-        state.events.push({ type: 'cupChampion', score: state.score, goalsA: sh.goalsA, goalsB: sh.goalsB });
-      } else {
-        state.phase = 'cupAdvance';
-        state.events.push({ type: 'cupAdvance', cupRound: state.cupRound, score: state.score, goalsA: sh.goalsA, goalsB: sh.goalsB });
-      }
-    } else {
-      state.phase = 'cupEliminated';
-      state.events.push({ type: 'failed', cupEliminated: true, score: state.score, goalsA: sh.goalsA, goalsB: sh.goalsB });
-    }
-    return;
-  }
-
-  // Next alternating kick
-  if (state.mode === 'cup') {
-    state.turnRole = state.turnRole === 'shoot' ? 'keep' : 'shoot';
-  } else if (state.mode === '2p') {
-    state.shooterPlayer = state.shooterPlayer === 0 ? 1 : 0;
-  }
-  resetBallToSpot(state);
-}
-
 function resolveAfterShot(state) {
-  if (state.mode === 'cup' || state.mode === '2p') {
-    resolveShootoutTurn(state);
-    return;
-  }
-
   if (state.mode === 'endless') {
-    const scored = state.lastShotOutcome === 'goal' || state.lastShotOutcome === 'postIn';
-    if (state.turnRole === 'keep') {
-      // Bonus Goalkeeper Save round every 5 goals: saving earns +1 Life (up to 4)!
-      if (!scored) {
-        state.lives = Math.min(4, state.lives + 1);
-        state.score += 200;
-        addSuperCharge(state, 50);
-        spawnCallout(state, 'bonusSaveCallout', '#38bdf8');
-      }
-      state.turnRole = 'shoot';
-      resetBallToSpot(state);
-      return;
-    }
-
-    if (scored) {
+    if (state.lastShotOutcome === 'goal' || state.lastShotOutcome === 'postIn') {
       state.cfg = getEndlessConfig(state.goalsScored);
-      state.kickX = state.cfg.kickX || 0;
-      state.targetRing = makeTargetRing(state.cfg, state.hero);
-      if (state.goalsScored > 0 && state.goalsScored % 5 === 0) {
-        state.turnRole = 'keep';
-      }
+      state.targetRing = makeTargetRing(state.cfg);
     } else {
       state.lives -= 1;
       state.streak = 0;
@@ -514,27 +212,12 @@ function resolveAfterShot(state) {
 }
 
 function resetBallToSpot(state) {
-  state.kickX = state.cfg.kickX || 0;
-  state.ball = makeBall(state.kickX);
+  state.ball = makeBall();
   state.keeperDiving = false;
-  state.humanKeeperQueued = false;
-  state.keeperHomeX = state.turnRole === 'shoot' && state.mode !== '2p' ? (state.keeperMind?.biasX || 0) : 0;
-  state.keeperX = state.keeperHomeX;
-  state.keeperY = 0.95;
-  state.keeperDiveTarget = state.keeperHomeX;
-  state.keeperDiveTargetY = 0.95;
-  state.keeperDiveDir = 0;
+  state.keeperX = 0;
+  state.phase = 'aim';
   state.curveAmt = 0;
   state.lastShotOutcome = null;
-  state.wallWillJump = Boolean(state.cfg.wallCount > 0 && Math.random() < (state.cfg.wallJumpChance || 0));
-
-  if (state.turnRole === 'keep' && state.mode !== '2p') {
-    state.phase = 'aiRunup';
-    state.aiRunupT = 0.85;
-    state.aiPlannedShot = planAiShot(state);
-  } else {
-    state.phase = 'aim';
-  }
 }
 
 export function stepWorld(state, dt = 1 / 60) {
@@ -542,7 +225,6 @@ export function stepWorld(state, dt = 1 / 60) {
   state.time += cdt;
   state.shakeT = Math.max(0, state.shakeT - cdt);
   state.netRipple = Math.max(0, state.netRipple - cdt * 1.35);
-  if (state.strikerKickT > 0) state.strikerKickT = Math.max(0, state.strikerKickT - cdt);
 
   for (let i = state.particles.length - 1; i >= 0; i--) {
     const p = state.particles[i];
@@ -559,23 +241,11 @@ export function stepWorld(state, dt = 1 / 60) {
     if (c.life <= 0) state.callouts.splice(i, 1);
   }
 
-  if (state.phase === 'aiRunup') {
-    state.aiRunupT -= cdt;
-    if (state.aiRunupT <= 0) {
-      const p = state.aiPlannedShot || planAiShot(state);
-      takeShot(state, p.aimX, p.power, p.curveAmt, p.curveSign);
-    }
-    return;
-  }
-
   if (state.phase === 'aim' || state.phase === 'title') {
-    if (state.mode !== '2p' && state.turnRole === 'shoot') {
-      if (state.cfg.moveKeeper) {
-        state.keeperX = state.keeperHomeX + Math.sin(state.time * state.cfg.keeperMoveSpeed) * state.cfg.keeperMoveAmp;
-      } else {
-        state.keeperX = state.keeperHomeX;
-      }
-      state.keeperY = 0.95;
+    if (state.cfg.moveKeeper) {
+      state.keeperX = Math.sin(state.time * state.cfg.keeperMoveSpeed) * state.cfg.keeperMoveAmp;
+    } else {
+      state.keeperX = 0;
     }
     return;
   }
@@ -583,14 +253,9 @@ export function stepWorld(state, dt = 1 / 60) {
   if (state.phase === 'flight') {
     const b = state.ball;
     b.flightAge += cdt;
-
-    // Synced wall jump curve peaking around WALL_Z arrival (~0.31s)
-    if (state.wallJumpDelay > 0) {
-      state.wallJumpDelay = Math.max(0, state.wallJumpDelay - cdt);
-      b.wallJumpH = 0;
-    } else if (state.wallJumpT > 0) {
+    if (state.wallJumpT > 0) {
       state.wallJumpT = Math.max(0, state.wallJumpT - cdt);
-      b.wallJumpH = Math.sin((1 - state.wallJumpT / 0.56) * Math.PI) * 0.48;
+      b.wallJumpH = Math.sin((state.wallJumpT / 0.25) * Math.PI) * 0.35;
     } else {
       b.wallJumpH = 0;
     }
@@ -600,72 +265,53 @@ export function stepWorld(state, dt = 1 / 60) {
       if (state.keeperReactTimer <= 0) state.keeperDiving = true;
     }
     if (state.keeperDiving) {
-      const spd = state.mode === '2p' || state.turnRole === 'keep' ? 7.6 : state.cfg.keeperSpeed;
       const dx = state.keeperDiveTarget - state.keeperX;
-      const stepX = spd * cdt;
-      if (Math.abs(dx) <= stepX) state.keeperX = state.keeperDiveTarget;
-      else state.keeperX += Math.sign(dx) * stepX;
-
-      const dy = (state.keeperDiveTargetY ?? 0.95) - state.keeperY;
-      const stepY = spd * 0.65 * cdt;
-      if (Math.abs(dy) <= stepY) state.keeperY = state.keeperDiveTargetY ?? 0.95;
-      else state.keeperY += Math.sign(dy) * stepY;
+      const step = state.cfg.keeperSpeed * cdt;
+      if (Math.abs(dx) <= step) state.keeperX = state.keeperDiveTarget;
+      else state.keeperX += Math.sign(dx) * step;
     }
 
     b.trail.push({ x: b.x, y: b.y, z: b.z });
-    if (b.trail.length > 16) b.trail.shift();
+    if (b.trail.length > 14) b.trail.shift();
 
-    const keeperHero = state.turnRole === 'keep' ? state.hero : (state.mode === '2p' ? (state.shooterPlayer === 0 ? state.p2Hero : state.hero) : null);
     const ev = stepBallPhysics(b, {
       windX: state.cfg.windX,
       wallCount: state.cfg.wallCount,
       wallHalfW: state.cfg.wallHalfW,
-      wallCenterX: state.cfg.wallCenterX || 0,
       wallHeight: state.cfg.wallHeight,
       keeperX: state.keeperX,
       keeperY: state.keeperY,
-      keeperReachBonus: keeperHero?.reachBonus || 0,
     }, cdt);
-
-    if (b.bouncedTurf) {
-      b.bouncedTurf = false;
-      spawnBurst(state, b.x, 0.1, b.z, '#4ade80', 5);
-      state.events.push({ type: 'bounce' });
-    }
 
     if (ev && !state.lastShotOutcome) {
       state.lastShotOutcome = ev;
-      const isAiKick = state.turnRole === 'keep';
       if (ev === 'goal' || ev === 'postIn') {
         handleGoalScored(state, ev === 'postIn');
       } else if (ev === 'wall') {
-        if (!isAiKick) state.streak = 0;
-        spawnBurst(state, b.x, b.y, WALL_Z, '#fb923c', 12);
+        state.streak = 0;
         spawnCallout(state, 'wallCallout', '#fb923c');
-        state.events.push({ type: 'wallBlock' });
+        state.events.push({ type: 'save' });
         state.shakeT = 0.18;
       } else if (ev === 'save') {
-        if (!isAiKick) state.streak = 0;
-        spawnBurst(state, state.keeperX, state.keeperY, KEEPER_Z, '#38bdf8', 14);
-        spawnCallout(state, 'savedCallout', isAiKick ? '#4ade80' : '#fb7185');
-        state.events.push({ type: isAiKick ? 'heroSave' : 'save' });
+        state.streak = 0;
+        spawnCallout(state, 'savedCallout', '#fb7185');
+        state.events.push({ type: 'save' });
         state.shakeT = 0.18;
       } else if (ev === 'post') {
-        if (!isAiKick) state.streak = 0;
-        spawnBurst(state, b.x, b.y, GOAL_Z, '#fde047', 14);
+        state.streak = 0;
         spawnCallout(state, 'postCallout', '#facc15');
         state.events.push({ type: 'post' });
         state.shakeT = 0.22;
       } else if (ev === 'over') {
-        if (!isAiKick) state.streak = 0;
+        state.streak = 0;
         spawnCallout(state, 'overCallout', '#f87171');
         state.events.push({ type: 'aww' });
       } else if (ev === 'wide') {
-        if (!isAiKick) state.streak = 0;
+        state.streak = 0;
         spawnCallout(state, 'wideCallout', '#f87171');
         state.events.push({ type: 'aww' });
       } else if (ev === 'short') {
-        if (!isAiKick) state.streak = 0;
+        state.streak = 0;
         spawnCallout(state, 'shortCallout', '#f87171');
         state.events.push({ type: 'aww' });
       }
@@ -673,7 +319,7 @@ export function stepWorld(state, dt = 1 / 60) {
 
     if (!b.active || b.flightAge > 2.2) {
       state.phase = 'settle';
-      state.settleTimer = 0.85;
+      state.settleTimer = 0.9;
     }
     return;
   }

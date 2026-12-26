@@ -33,39 +33,7 @@ export function drawHeroSprite(ctx, p, sx, sy, timeMs) {
   ctx.save();
   ctx.translate(sx, sy);
   if (p.invulnT > 0 && Math.floor(timeMs / 75) % 2 === 0) ctx.globalAlpha = 0.5;
-  const miniScale = (p.miniT || 0) > 0 ? 0.68 : 1.0;
-
-  // Dupe purple split-ghost trail
-  if ((p.halfPowerT || 0) > 0) {
-    ctx.save();
-    ctx.globalAlpha *= 0.42;
-    ctx.fillStyle = '#a78bfa';
-    ctx.beginPath(); ctx.ellipse(-p.facing * 12, -2, 13 * miniScale, 16 * miniScale, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  }
-  // Sample hyper orange speed streaks
-  if ((p.hyperT || 0) > 0) {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(249, 115, 22, 0.72)';
-    ctx.lineWidth = 2.5;
-    for (let k = -1; k <= 1; k++) {
-      ctx.beginPath(); ctx.moveTo(-p.facing * 16, k * 10); ctx.lineTo(-p.facing * 32, k * 10); ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  // Stitch spin-stomp rotation!
-  if ((p.spinT || 0) > 0 && p.shipT <= 0) {
-    ctx.rotate((1 - p.spinT / 0.42) * Math.PI * 2 * p.facing);
-  }
-  ctx.scale(p.facing * p.squashX * miniScale, p.squashY * miniScale);
-
-  // Lilo Hibiscus flutter-glide flower halo!
-  if (p.gliding && p.heroId === 'lilo') {
-    ctx.save();
-    drawStar(ctx, 0, -28 + Math.sin(timeMs * 0.025) * 2, 5, 11, 5, '#fb7185');
-    ctx.restore();
-  }
+  ctx.scale(p.facing * p.squashX, p.squashY);
 
   // Rideable Galactic Spacecraft!
   if (p.shipT > 0) {
@@ -139,12 +107,6 @@ export function drawHeroSprite(ctx, p, sx, sy, timeMs) {
   if (p.napT > 0) {
     ctx.fillStyle = '#fef08a'; ctx.font = '900 13px sans-serif'; ctx.fillText('Zzz', -4, -30);
   }
-  if ((p.confusedT || 0) > 0) {
-    for (let s = 0; s < 3; s++) {
-      const ang = timeMs * 0.008 + (s * Math.PI * 2) / 3;
-      drawStar(ctx, Math.cos(ang) * 14, -28 + Math.sin(ang) * 5, 4, 4.5, 2, '#fde047');
-    }
-  }
   ctx.restore();
 }
 
@@ -166,6 +128,7 @@ export function drawEnemySprite(ctx, en, sx, sy, timeMs) {
   ctx.translate(sx, sy);
   ctx.scale(en.facing, 1);
   const bob = Math.sin(en.animT) * 2.5;
+  if (en.flashT > 0) ctx.filter = 'brightness(2)';
 
   switch (en.code) {
     case 'H': // Hämsterviel
@@ -204,21 +167,7 @@ export function drawEnemySprite(ctx, en, sx, sy, timeMs) {
     default: {
       // Experiments: Babyfier(1), Sample(2), Amnesio(3), Fibber(0), Dupe(4)
       const col = en.code === '1' ? '#c084fc' : en.code === '3' ? '#38bdf8' : en.code === '2' ? '#f97316' : en.code === '0' ? '#84cc16' : '#a78bfa';
-      // Distinct ears/antenna silhouette per experiment
       ctx.fillStyle = col;
-      if (en.code === '3') { // Amnesio swirl antenna
-        ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(0, -16 + bob); ctx.lineTo(0, -26 + bob); ctx.stroke();
-        ctx.beginPath(); ctx.arc(0, -28 + bob, 4, 0, Math.PI * 2); ctx.fill();
-      } else if (en.code === '2') { // Sample tall ears
-        ctx.beginPath(); ctx.ellipse(-6, -18 + bob, 3, 9, -0.3, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(6, -18 + bob, 3, 9, 0.3, 0, Math.PI * 2); ctx.fill();
-      } else if (en.code === '1') { // Babyfier cute pacifier tuft
-        ctx.beginPath(); ctx.arc(0, -16 + bob, 5, 0, Math.PI * 2); ctx.fill();
-      } else if (en.code === '4') { // Dupe twin horns
-        ctx.beginPath(); ctx.moveTo(-8, -14 + bob); ctx.lineTo(-12, -24 + bob); ctx.lineTo(-2, -16 + bob); ctx.fill();
-        ctx.beginPath(); ctx.moveTo(8, -14 + bob); ctx.lineTo(12, -24 + bob); ctx.lineTo(2, -16 + bob); ctx.fill();
-      }
       ctx.beginPath(); ctx.arc(0, -2 + bob, 15, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
       ctx.fillStyle = '#0f172a';
@@ -228,30 +177,19 @@ export function drawEnemySprite(ctx, en, sx, sy, timeMs) {
       break;
     }
   }
-  if (en.flashT > 0) {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
-    ctx.beginPath(); ctx.arc(0, -2 + bob, 18, 0, Math.PI * 2); ctx.fill();
-  }
+  ctx.filter = 'none';
   ctx.restore();
 }
 
 export function drawBossSprite(ctx, boss, sx, sy, timeMs) {
   ctx.save();
   ctx.translate(sx, sy);
+  if (boss.flashT > 0) ctx.filter = 'brightness(2)';
   const pulse = 1 + Math.sin(timeMs * 0.008) * 0.04;
   ctx.scale(pulse, pulse);
 
   const hull = boss.kind === 'leroy' ? '#991b1b' : boss.kind === 'hamster' ? '#e2e8f0' : '#334155';
   const trim = boss.kind === 'leroy' ? '#fde047' : boss.kind === 'hamster' ? '#ef4444' : '#38bdf8';
-
-  // Pre-shot charge telegraph glow!
-  if ((boss.chargeT || 0) > 0) {
-    const cg = ctx.createRadialGradient(0, 12, 6, 0, 12, 48);
-    cg.addColorStop(0, 'rgba(254, 240, 138, 0.92)');
-    cg.addColorStop(1, 'transparent');
-    ctx.fillStyle = cg;
-    ctx.beginPath(); ctx.arc(0, 12, 48, 0, Math.PI * 2); ctx.fill();
-  }
 
   // Hover thruster
   ctx.fillStyle = '#f97316';
@@ -262,23 +200,13 @@ export function drawBossSprite(ctx, boss, sx, sy, timeMs) {
   ctx.beginPath(); ctx.ellipse(0, 6, 40, 26, 0, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = trim; ctx.lineWidth = 4; ctx.stroke();
 
-  // Cockpit dome + distinct pilot silhouette
+  // Cockpit dome
   ctx.fillStyle = boss.phase === 2 ? '#ef4444' : '#38bdf8';
   ctx.beginPath(); ctx.arc(0, -14, 20, Math.PI, 0); ctx.fill();
-  ctx.fillStyle = boss.kind === 'leroy' ? '#dc2626' : boss.kind === 'hamster' ? '#f8fafc' : '#64748b';
-  ctx.beginPath(); ctx.arc(0, -18, 9, 0, Math.PI * 2); ctx.fill();
-  if (boss.kind === 'leroy' || boss.kind === 'hamster') {
-    ctx.beginPath(); ctx.ellipse(-6, -26, 3, 8, -0.25, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(6, -26, 3, 8, 0.25, 0, Math.PI * 2); ctx.fill();
-  }
   ctx.fillStyle = '#0f172a';
-  ctx.beginPath(); ctx.arc(-4, -18, 2, 0, Math.PI * 2); ctx.arc(4, -18, 2, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(-8, -6, 4, 0, Math.PI * 2); ctx.arc(8, -6, 4, 0, Math.PI * 2); ctx.fill();
 
-  if (boss.flashT > 0) {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-    ctx.beginPath(); ctx.ellipse(0, 2, 42, 30, 0, 0, Math.PI * 2); ctx.fill();
-  }
+  ctx.filter = 'none';
   ctx.restore();
 }
 
@@ -305,13 +233,10 @@ export function drawCeremonyCanvas(canvas, timeMs) {
   bg.addColorStop(0, '#0f172a'); bg.addColorStop(0.55, '#581c87'); bg.addColorStop(1, '#db2777');
   ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
 
-  // Hash-scattered confetti (no diagonal lattice!)
-  for (let i = 0; i < 42; i++) {
-    const rx = Math.abs(Math.sin(i * 127.1 + 311.7) * 43758.5453) % 1;
-    const ry = Math.abs(Math.sin(i * 269.5 + 183.3) * 43758.5453) % 1;
-    const speed = 0.025 + (i % 4) * 0.012;
-    const cx = (rx * w + Math.sin(timeMs * 0.002 + i) * 14 + w) % w;
-    const cy = (ry * h + timeMs * speed) % h;
+  // Confetti
+  for (let i = 0; i < 36; i++) {
+    const cx = (i * 59 + timeMs * 0.03) % w;
+    const cy = (i * 37 + timeMs * 0.05) % h;
     ctx.fillStyle = ['#fde047', '#38bdf8', '#4ade80', '#f472b6', '#fb923c'][i % 5];
     ctx.fillRect(cx, cy, 7, 4);
   }

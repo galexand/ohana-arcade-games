@@ -37,9 +37,6 @@ export class Player {
     this.sugarMeter = 0;
     this.sugarTimer = 0;
     this.shield = null; // null | 'plasma' | 'fire' | 'water'
-    this.shieldHp = 0;
-    this.dropHoldTimer = 0;
-    this.dropTimer = 0;
     this.rapidTimer = 0;
     this.invulnTimer = 0;
     this.frozenTimer = 0;
@@ -54,16 +51,6 @@ export class Player {
     this.unlocked = new Set(['blaster']);
     this.ammo = { blaster: Infinity, bouncer: 0, freezer: 0, rf: 0, toaster: 0, seeker: 0 };
     this.weaponId = 'blaster';
-  }
-
-  getHurtbox() {
-    const shrink = this.isDucking ? 16 : 0;
-    return { x: this.x, y: this.y + shrink, w: this.w, h: this.h - shrink };
-  }
-
-  giveShield(type = 'plasma') {
-    this.shield = type;
-    this.shieldHp = 2;
   }
 
   giveWeapon(weaponId) {
@@ -162,25 +149,10 @@ export class Player {
     }
 
     if (this.specialTimer <= 0) {
-      const cap = this.isDucking ? maxSpeed * 0.42 : maxSpeed;
-      this.vx = Math.max(-cap, Math.min(cap, this.vx));
+      this.vx = Math.max(-maxSpeed, Math.min(maxSpeed, this.vx));
     }
     this.vx += this.conveyorVx;
     this.isDucking = down && this.isGrounded;
-
-    // One-way drop-through when holding Down (without Jump) for >= 0.08s
-    if (this.dropTimer > 0) this.dropTimer = Math.max(0, this.dropTimer - dt);
-    if (down && this.isGrounded && !jumpHeld) {
-      this.dropHoldTimer += dt;
-      if (this.dropHoldTimer >= 0.08) {
-        this.dropTimer = 0.16;
-        this.isGrounded = false;
-        this.vy = Math.max(this.vy, 95);
-        this.dropHoldTimer = 0;
-      }
-    } else {
-      this.dropHoldTimer = 0;
-    }
 
     // Grounded Jump or Signature Ground Special (Down + Jump)
     if (this.jumpBuffer > 0 && this.coyoteTimer > 0) {
@@ -227,7 +199,7 @@ export class Player {
     if (this.vy > 960) this.vy = 960;
 
     // Physics resolution
-    const dropThrough = this.dropTimer > 0;
+    const dropThrough = down && jumpHeld && this.isGrounded;
     resolveEntityPhysics(this, world, dt, { isPlayer: true, dropThrough });
 
     // Remove temporary conveyor offset so player doesn't permanently keep conveyor vx
@@ -317,13 +289,7 @@ export class Player {
       world.projectiles.push(new Projectile(mx, my, spd, 0, 'seeker', this));
       audio.seeker();
     } else {
-      const bp = new Projectile(mx, my, spd, 0, 'blaster', this);
-      if (this.shield === 'plasma') {
-        bp.dmg = bp.dmg * 1.25;
-        bp.r = 7;
-        bp.color = '#67e8f9';
-      }
-      world.projectiles.push(bp);
+      world.projectiles.push(new Projectile(mx, my, spd, 0, 'blaster', this));
       audio.blaster();
     }
 

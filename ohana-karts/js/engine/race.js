@@ -71,7 +71,6 @@ export class RaceWorld {
     this.countdownTimer = 3.2;
     this.lastCountInt = 4;
     this.goBannerT = 0;
-    this.finalLapTriggered = false;
     this.raceTime = 0;
     this.lightningFlash = 0;
     this.hazardSeq = 0;
@@ -113,15 +112,8 @@ export class RaceWorld {
         speed: 0,
         steerVis: 0,
         offRoad: false,
-        coins: def.perkId === 'plasma_drift' ? 2 : 0,
+        coins: 0,
         draftT: 0,
-        revCharge: 0,
-        burnoutT: 0,
-        trickWindowT: 0,
-        trickTriggered: false,
-        stuntSpinT: 0,
-        rescueT: 0,
-        aiDriftCommitT: 0,
         shakeT: 0,
         boostShockT: 0,
         camFovKick: 0,
@@ -201,15 +193,6 @@ export class RaceWorld {
     }
 
     if (this.phase === 'countdown') {
-      // Skill-timed Countdown Rev Gauge: hold Drift (or manual Gas) around countdown 2!
-      for (const r of this.racers) {
-        if (!r.isHuman) continue;
-        const inp = inputs[r.playerIndex];
-        const revving = Boolean(inp?.drift || (inp?.gas && this.countdownTimer < 2.1));
-        if (revving) r.revCharge = Math.min(1.0, (r.revCharge || 0) + dt * 0.44);
-        else r.revCharge = Math.max(0, (r.revCharge || 0) - dt * 0.65);
-      }
-
       this.countdownTimer -= dt;
       const curInt = Math.ceil(this.countdownTimer);
       if (curInt < this.lastCountInt && curInt >= 1 && curInt <= 3) {
@@ -221,19 +204,13 @@ export class RaceWorld {
         this.goBannerT = 1.25;
         callbacks.onGo?.();
         for (const r of this.racers) {
-          if (!r.isHuman) continue;
-          const rc = r.revCharge || 0;
-          if (rc > 0.96) {
-            // Over-rev Burnout Sputter!
-            r.burnoutT = 0.65;
-            this.spawnBurst(r.z, r.x, '#475569', 12);
-          } else if (rc >= 0.55) {
-            const mega = rc >= 0.80;
-            triggerBoost(r, mega ? 1.35 : 0.98, mega ? 1.46 : 1.36);
+          const inp = r.isHuman ? inputs[r.playerIndex] : null;
+          if (inp?.gas) {
+            const mega = Boolean(inp.drift);
+            triggerBoost(r, mega ? 1.35 : 1.0, mega ? 1.46 : 1.38);
             this.spawnBurst(r.z, r.x, mega ? '#f472b6' : '#38bdf8', mega ? 16 : 12);
             callbacks.onRocketStart?.(r, mega);
           }
-          r.revCharge = 0;
         }
       }
       return;
@@ -246,10 +223,6 @@ export class RaceWorld {
     // Patrol moving obstacles
     for (const obs of this.obstacles) {
       obs.x = obs.baseX + Math.sin(this.raceTime * obs.speed + obs.phase) * obs.amp;
-    }
-
-    for (const r of this.racers) {
-      if ((r.sirenStealCd || 0) > 0) r.sirenStealCd = Math.max(0, r.sirenStealCd - dt);
     }
 
     // Step every racer
@@ -274,7 +247,7 @@ export class RaceWorld {
           onThunder: callbacks.onThunder,
           onStar: callbacks.onStar,
           onHit: callbacks.onHit,
-        }, { backward: Boolean(inp.brake && r.item === 'coconut'), forward: Boolean(inp.brake && r.item === 'sandwich') });
+        });
       }
 
       stepKartPhysics(r, inp, this.track, scale, dt, {
@@ -282,23 +255,20 @@ export class RaceWorld {
         onDriftSpark: callbacks.onDriftSpark,
         onTurbo: callbacks.onTurbo,
         onTrick: callbacks.onTrick,
-        onRescue: callbacks.onRescue,
         onLap: (lapRacer) => {
           if (lapRacer.lap > TOTAL_LAPS && !lapRacer.finished) {
             lapRacer.finished = true;
             lapRacer.finishTime = this.raceTime;
             callbacks.onFinishRacer?.(lapRacer);
           } else if (lapRacer.isHuman) {
-            const isFinal = lapRacer.lap === TOTAL_LAPS && !this.finalLapTriggered;
-            if (isFinal) this.finalLapTriggered = true;
-            callbacks.onLap?.(lapRacer, isFinal);
+            callbacks.onLap?.(lapRacer, lapRacer.lap === TOTAL_LAPS);
           }
         },
       });
 
-      // Track-matched dust particles when driving off-road
+      // Kick up dust when driving off-road
       if (r.offRoad && r.speed > 900 && Math.random() < 0.35) {
-        this.spawnBurst(r.z, r.x, this.track.dustColor || '#fde68a', 1);
+        this.spawnBurst(r.z, r.x, '#fde68a', 1);
       }
     }
 
@@ -314,9 +284,8 @@ export class RaceWorld {
         return ahead > 180 && ahead < 1180 && Math.abs(other.x - r.x) < 0.38;
       });
       if (drafting) {
-        const draftThreshold = r.def?.perkId === 'ohana_spirit' ? 0.70 : 1.0;
         r.draftT = (r.draftT || 0) + dt;
-        if (r.draftT >= draftThreshold) {
+        if (r.draftT >= 1.0) {
           r.draftT = 0;
           triggerBoost(r, 1.05, 1.34);
           this.spawnBurst(r.z, r.x, '#e0f2fe', 10);
@@ -399,26 +368,10 @@ export class RaceWorld {
             this.spawnBurst(a.z, a.x, '#ec4899', 10);
             callbacks.onHit?.(a, out, 'star', b.id);
           } else {
-            const aPushMult = a.def?.perkId === 'red_menace' ? 1.35 : 1.0;
-            const bPushMult = b.def?.perkId === 'red_menace' ? 1.35 : 1.0;
             const push = (dx >= 0 ? 1 : -1) * 0.14;
             const totalW = a.def.weight + b.def.weight;
-            a.x -= push * (b.def.weight / totalW) * bPushMult;
-            b.x += push * (a.def.weight / totalW) * aPushMult;
-            // Angel siren_charm: steal 1 coin on bump while shielded or boosting
-            if (a.def?.perkId === 'siren_charm' && (a.shield || a.boostT > 0) && (b.coins || 0) > 0 && (a.sirenStealCd || 0) <= 0) {
-              b.coins -= 1;
-              a.coins = Math.min(10, (a.coins || 0) + 1);
-              a.sirenStealCd = 1.2;
-              this.spawnBurst(b.z, b.x, '#f472b6', 6);
-              callbacks.onCoin?.(a);
-            } else if (b.def?.perkId === 'siren_charm' && (b.shield || b.boostT > 0) && (a.coins || 0) > 0 && (b.sirenStealCd || 0) <= 0) {
-              a.coins -= 1;
-              b.coins = Math.min(10, (b.coins || 0) + 1);
-              b.sirenStealCd = 1.2;
-              this.spawnBurst(a.z, a.x, '#f472b6', 6);
-              callbacks.onCoin?.(b);
-            }
+            a.x -= push * (b.def.weight / totalW);
+            b.x += push * (a.def.weight / totalW);
             callbacks.onBump?.(a, b);
           }
         }

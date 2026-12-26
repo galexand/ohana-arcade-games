@@ -33,31 +33,6 @@ export class GameWorld {
     this.status = 'playing'; // 'playing' | 'worldClear' | 'gameOver' | 'rushOver'
     this.events = [];
     this.screenShake = 0;
-    this.sepTimer = 0;
-  }
-
-  warpPartnerToLeader(lead, follower) {
-    follower.x = lead.x - lead.facing * 36;
-    follower.y = lead.y;
-    follower.vx = 0;
-    follower.vy = 0;
-    this.spawnParticles(follower.x + 16, follower.y + 22, '#38bdf8', 12);
-    this.addPopup(follower.x, follower.y - 10, 'WARP!', '#38bdf8');
-  }
-
-  revivePartner(nearPlayer) {
-    const dead = this.players.find(p => !p.alive && p !== nearPlayer);
-    if (!dead) return false;
-    dead.alive = true;
-    dead.hp = 2;
-    dead.invulnTimer = 2.0;
-    dead.x = nearPlayer.x - nearPlayer.facing * 32;
-    dead.y = nearPlayer.y;
-    dead.vx = 0;
-    dead.vy = 0;
-    this.spawnParticles(dead.x + 16, dead.y + 22, '#4ade80', 14);
-    this.addPopup(dead.x, dead.y - 12, 'REVIVED!', '#4ade80');
-    return true;
   }
 
   step(dt, inputs = [{}, {}]) {
@@ -78,38 +53,12 @@ export class GameWorld {
 
     // Boss activation when player approaches arena
     if (this.boss && this.boss.alive && !this.boss.activated) {
-      const enter = this.players.find(p => p.alive && p.x >= this.boss.arenaLeft + 80);
+      const enter = this.players.some(p => p.alive && p.x >= this.boss.arenaLeft + 80);
       if (enter) {
         this.boss.activated = true;
         this.bossLockLeft = this.boss.arenaLeft;
         this.bossLockRight = this.boss.arenaRight;
-        // Warp trailing co-op partner cleanly inside the boss arena!
-        for (const other of this.players) {
-          if (other !== enter && other.alive && other.x < this.bossLockLeft + 16) {
-            this.warpPartnerToLeader(enter, other);
-          }
-        }
         this.events.push({ type: 'bossIncoming' });
-      }
-    }
-
-    // 2P Co-Op Partner Warp if separated too far so neither scrolls off-screen
-    if (this.mode === '2p' && !this.level.isRushArena) {
-      const alive = this.players.filter(p => p.alive);
-      if (alive.length === 2) {
-        const dx = Math.abs(alive[0].x - alive[1].x);
-        const dy = Math.abs(alive[0].y - alive[1].y);
-        if (dx > 950 || dy > 520) {
-          this.sepTimer += dt;
-          if (this.sepTimer >= 1.2) {
-            this.sepTimer = 0;
-            const lead = alive[0].x >= alive[1].x ? alive[0] : alive[1];
-            const trail = lead === alive[0] ? alive[1] : alive[0];
-            this.warpPartnerToLeader(lead, trail);
-          }
-        } else {
-          this.sepTimer = 0;
-        }
       }
     }
 
@@ -134,37 +83,19 @@ export class GameWorld {
 
       for (const e of this.enemies) {
         if (!e.alive) continue;
-        const hb = p.getHurtbox ? p.getHurtbox() : p;
-        if (hb.x + hb.w > e.x + 4 && hb.x < e.x + e.w - 4 && hb.y + hb.h > e.y + 4 && hb.y < e.y + e.h - 4) {
+        if (p.x + p.w > e.x + 4 && p.x < e.x + e.w - 4 && p.y + p.h > e.y + 4 && p.y < e.y + e.h - 4) {
           if (p.sugarTimer > 0 || p.specialTimer > 0) {
-            if (e.frozenTimer > 0) {
-              this.damageEnemy(e, 99, p);
-              p.score += 150;
-              this.spawnParticles(e.x + e.w * 0.5, e.y + e.h * 0.5, '#7dd3fc', 16);
-              this.addPopup(e.x, e.y - 12, 'SHATTER +150!', '#7dd3fc');
-            } else {
-              this.damageEnemy(e, 10, p);
-            }
+            this.damageEnemy(e, 10, p);
           } else if (e.frozenTimer > 0) {
-            if (p.isStomping) {
-              this.damageEnemy(e, 99, p);
-              p.vy = -540;
-              p.isStomping = false;
-              p.score += 150;
-              this.spawnParticles(e.x + e.w * 0.5, e.y + e.h * 0.5, '#7dd3fc', 16);
-              this.addPopup(e.x, e.y - 12, 'SHATTER +150!', '#7dd3fc');
-              audio.stomp();
-            }
-            continue; // climbable ice block when walking/landing gently!
+            continue; // climbable ice block!
           } else if (p.isStomping || (p.vy > 80 && p.y + p.h - 14 < e.y + e.h * 0.5)) {
             this.damageEnemy(e, p.isStomping ? 3 : 2, p);
-            p.vy = p.shield === 'water' ? -640 : -540;
+            p.vy = -540;
             p.isStomping = false;
             audio.stomp();
           } else if (p.shield === 'fire') {
-            p.shieldHp = (p.shieldHp || 1) - 1;
-            if (p.shieldHp <= 0) { p.shield = null; p.shieldHp = 0; }
-            p.invulnTimer = 1.1;
+            p.shield = null;
+            p.invulnTimer = 1.2;
             this.damageEnemy(e, 4, p);
             this.addPopup(p.x, p.y - 8, '🔥', '#fb923c');
           } else {
@@ -238,7 +169,6 @@ export class GameWorld {
       const heal = pk.kind === 'goldenCarrot' ? 2 : 1;
       p.hp = Math.min(p.maxHp, p.hp + heal);
       p.score += pk.kind === 'goldenCarrot' ? 350 : 120;
-      if (pk.kind === 'goldenCarrot' && this.mode === '2p') this.revivePartner(p);
       if (p.addSugar(22)) this.events.push({ type: 'sugarRush' });
       this.addPopup(pk.x, pk.y, `+${heal} HP`, '#fb923c');
       audio.carrot();
@@ -247,9 +177,9 @@ export class GameWorld {
       this.events.push({ type: 'sugarRush' });
       this.addPopup(pk.x, pk.y, 'SUGAR!', '#facc15');
     } else if (pk.kind === 'shield') {
-      p.giveShield(pk.shieldType || 'plasma');
+      p.shield = pk.shieldType || 'plasma';
       audio.shield();
-      this.addPopup(pk.x, pk.y, 'SHIELD ×2', '#38bdf8');
+      this.addPopup(pk.x, pk.y, 'SHIELD', '#38bdf8');
     } else if (pk.kind === 'rapid') {
       p.rapidTimer = 10;
       audio.shield();
@@ -293,10 +223,6 @@ export class GameWorld {
     this.activatedCheckpoints.add(key);
     this.checkpoint = { x: col * TILE_SIZE, y: (row - 1) * TILE_SIZE };
     this.events.push({ type: 'checkpoint' });
-    if (this.mode === '2p') {
-      const alive = this.players.find(p => p.alive);
-      if (alive) this.revivePartner(alive);
-    }
     this.addPopup(col * TILE_SIZE, row * TILE_SIZE - 16, 'CHECKPOINT!', '#4ade80');
     audio.checkpoint();
   }
@@ -309,7 +235,6 @@ export class GameWorld {
   damageEnemy(e, amount, byPlayer) {
     if (!e.alive) return;
     e.hp -= amount;
-    e.hitFlashTimer = 0.1;
     this.spawnParticles(e.x + e.w * 0.5, e.y + e.h * 0.5, '#f97316', 6);
     if (e.hp <= 0) {
       e.alive = false;
@@ -324,7 +249,6 @@ export class GameWorld {
   damageBoss(amount, byPlayer) {
     if (!this.boss || !this.boss.alive) return;
     this.boss.hp -= amount;
-    this.boss.hitFlashTimer = 0.1;
     this.screenShake = 5;
     audio.bossHit();
     this.spawnParticles(this.boss.x + this.boss.w * 0.5, this.boss.y + this.boss.h * 0.5, '#fb923c', 10);
@@ -333,10 +257,6 @@ export class GameWorld {
       this.boss.alive = false;
       this.bossLockLeft = null;
       this.bossLockRight = null;
-      if (this.mode === '2p') {
-        const alive = this.players.find(p => p.alive);
-        if (alive) this.revivePartner(alive);
-      }
       this.screenShake = 14;
       this.spawnParticles(this.boss.x + this.boss.w * 0.5, this.boss.y + this.boss.h * 0.5, '#fde047', 36);
       if (byPlayer) byPlayer.score += 1500;
@@ -347,7 +267,7 @@ export class GameWorld {
 
   rushHitPlayer(attacker, victim, freeze) {
     if (victim.invulnTimer > 0) return;
-    if (freeze && victim.shield !== 'water') {
+    if (freeze) {
       victim.frozenTimer = 2.0;
       this.addPopup(victim.x, victim.y - 10, '❄️', '#7dd3fc');
     } else {
@@ -366,11 +286,7 @@ export class GameWorld {
   damagePlayer(p, amount) {
     if (p.invulnTimer > 0 || p.sugarTimer > 0) return;
     if (p.shield) {
-      p.shieldHp = (p.shieldHp || 1) - 1;
-      if (p.shieldHp <= 0) {
-        p.shield = null;
-        p.shieldHp = 0;
-      }
+      p.shield = null;
       p.invulnTimer = 1.4;
       audio.shield();
       this.spawnParticles(p.x + p.w * 0.5, p.y + p.h * 0.5, '#38bdf8', 12);

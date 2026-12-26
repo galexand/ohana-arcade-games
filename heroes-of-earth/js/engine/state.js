@@ -1,7 +1,7 @@
 // Pure GameState creation, hero stats, economy, turn & calendar engine.
 
 import { STARTING_RESOURCES, MINE_INCOME, RESOURCE_KEYS } from '../data/resources.js';
-import { getFaction, getHeroDef, getHeroSpecialty, PLAYER_COLORS, getCreatureDef } from '../data/factions.js';
+import { getFaction, getHeroDef, PLAYER_COLORS, getCreatureDef } from '../data/factions.js';
 import { getArtifactDef } from '../data/artifacts.js';
 import { SKILLS } from '../data/skills.js';
 import { BUILDING_MAP } from '../data/buildings.js';
@@ -129,14 +129,12 @@ export function getPlayerDailyIncome(state, playerId) {
     }
   }
 
-  // Hero Estates skill + artifact dailyGold + gold specialty
+  // Hero Estates skill + artifact dailyGold
   for (const hero of state.heroes) {
     if (!hero.alive || hero.owner !== playerId) continue;
     const estLvl = getSkillLevel(hero, 'estates');
     if (estLvl > 0) income.gold += SKILLS.estates.values[estLvl - 1];
     income.gold += getArtifactBonus(hero, 'dailyGold');
-    const spec = getHeroSpecialty(hero);
-    if (spec && spec.type === 'gold') income.gold += spec.value || 350;
   }
 
   return income;

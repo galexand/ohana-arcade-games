@@ -2,7 +2,7 @@
 // Encounter Preview (Stage 1), and Hot-Seat Pass-the-Device screen.
 
 import { t } from '../i18n.js';
-import { getCreatureDef, getFaction, getHeroSpecialty } from '../data/factions.js';
+import { getCreatureDef, getFaction } from '../data/factions.js';
 import { getArtifactDef } from '../data/artifacts.js';
 import { SKILLS } from '../data/skills.js';
 import { getSpellDef } from '../data/spells.js';
@@ -91,7 +91,6 @@ export function showHeroSheetModal(overlay, state, hero, { onCastTownPortal } = 
   const eff = getHeroEffectiveStats(hero);
   const maxMana = getHeroMaxMana(hero);
   const maxMove = getHeroMaxMove(hero, state.totalWeeks);
-  const spec = getHeroSpecialty(hero);
   const slots = [];
   for (let i = 0; i < 5; i++) slots.push(hero.army[i] || null);
 
@@ -105,7 +104,6 @@ export function showHeroSheetModal(overlay, state, hero, { onCastTownPortal } = 
         <canvas width="96" height="96" id="sheetPortrait"></canvas>
         <div>
           <div style="font-weight:900;font-size:15px;color:#fde68a">${t(`fac_${hero.factionId}`)} · ${t(`heroClass_${hero.heroClass}`)}</div>
-          ${spec ? `<div style="color:#a7f3d0;font-size:12px;font-weight:700">★ ${t('specLabel')}: ${t(spec.descKey)}</div>` : ''}
           <div style="color:#d6c39e;font-size:13px">${t('levelLabel', { n: hero.level })} · ${t('xpLabel', { cur: hero.xp, next: getNextLevelXp(hero.level) })}</div>
           <div style="color:#7dd3fc;font-size:13px">${t('manaLabel', { cur: hero.mana, max: maxMana })}</div>
           <div style="color:#86efac;font-size:13px">${t('moveLabel', { cur: hero.movePoints, max: maxMove })}</div>

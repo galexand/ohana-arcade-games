@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Ohana Sumo v3 • Engine Tests</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; }
+    #summary { font-size: 20px; font-weight: 800; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px; }
+    .ok { background: #14532d; color: #bbf7d0; }
+    .bad { background: #7f1d1d; color: #fecaca; }
+    li { margin: 6px 0; font-family: monospace; font-size: 14px; }
+    .pass { color: #4ade80; }
+    .fail { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h1>Ohana Sumo v3 • Automated Engine Tests</h1>
+  <div id="summary">Running...</div>
+  <ul id="results"></ul>
+
+  <script type="module">
+    import { DICT } from './js/i18n.js';
+    import { ARENAS, RING_R } from './js/data/arenas.js';
+    import { FIGHTERS, resolveTournamentOpponent, TOURNAMENT_LADDER } from './js/data/fighters.js';
+    import {
+      applyShove,
+      checkRingOut,
+      classifyKimarite,
+      DASH_CHARGE_MAX,
+      executeKiaiSpecial,
+      resolveFighterCollision,
+    } from './js/engine/physics.js';
+    import { computeAiInput } from './js/engine/ai.js';
+    import { createMatch, spawnPowerup, stepWorld } from './js/engine/world.js';
+    import {
+      LEGACY_R_KEY,
+      LEGACY_S_KEY,
+      PROGRESS_KEY,
+      getLegacyRecord,
+      loadProgress,
+      recordMatchResult,
+    } from './js/storage.js';
+
+    const results = [];
+    function assert(cond, msg) { if (!cond) throw new Error(msg); }
+    function test(name, fn) {
+      try { fn(); results.push({ name, ok: true }); }
+      catch (e) { results.push({ name, ok: false, error: e.message }); }
+    }
+
+    // ===== Baseline Tests (1–12) =====
+    test('1. Mass-weighted collision separates & pushes lighter fighter farther', () => {
+      const s = createMatch({ p1Id: 'gantu', p2Id: 'angel', phase: 'round' });
+      s.p1.x = -10; s.p1.y = 0; s.p1.vx = 250; s.p1.vy = 0;
+      s.p2.x = 10; s.p2.y = 0; s.p2.vx = 0; s.p2.vy = 0;
+      resolveFighterCollision(s.p1, s.p2, s);
+      const dist = Math.hypot(s.p2.x - s.p1.x, s.p2.y - s.p1.y);
+      assert(dist >= s.p1.r + s.p2.r - 0.1, `Expected separation >= ${s.p1.r + s.p2.r}, got ${dist}`);
+      assert(s.p2.vx > Math.abs(s.p1.vx), `Expected lighter Angel pushed faster: angel=${s.p2.vx}, gantu=${s.p1.vx}`);
+    });
+
+    test('2. Head-on dash clash triggers hitStop & symmetric recoil', () => {
+      const s = createMatch({ p1Id: 'stitch', p2Id: 'stitch', phase: 'round' });
+      s.p1.x = -15; s.p1.y = 0; s.p1.vx = 500; s.p1.dashing = true;
+      s.p2.x = 15; s.p2.y = 0; s.p2.vx = -500; s.p2.dashing = true;
+      const res = resolveFighterCollision(s.p1, s.p2, s);
+      assert(res.clash, 'Expected clash true');
+      assert(s.hitStop > 0, 'Expected hitStop > 0');
+      assert(s.p1.vx < -200 && s.p2.vx > 200, 'Expected symmetric bounce recoil');
+    });
+
+    test('3. Dodge i-frames pass through collision cleanly & trigger Hatakikomi', () => {
+      const s = createMatch({ p1Id: 'angel', p2Id: 'gantu', phase: 'round' });
+      s.p1.x = 0; s.p1.y = 0; s.p1.dodgeIframes = 0.2;
+      s.p2.x = 10; s.p2.y = 0; s.p2.vx = -400; s.p2.dashing = true;
+      const res = resolveFighterCollision(s.p1, s.p2, s);
+      assert(res.dodged && !res.colliding, 'Expected dodge pass-through');
+      assert(s.p1.vx === 0, 'Dodging fighter must not receive knockback');
+      assert(s.p1.kiai >= 38 && s.p1.lastTech === 'hatakikomi', 'Expected Hatakikomi Kiai reward');
+    });
+
+    test('4. Palm shove knocks back opponent inside front cone', () => {
+      const s = createMatch({ p1Id: 'stitch', p2Id: 'reuben', phase: 'round' });
+      s.p1.x = 0; s.p1.y = 0; s.p1.facing = 0;
+      s.p2.x = 62; s.p2.y = 0; s.p2.vx = 0;
+      assert(applyShove(s.p1, s.p2, s), 'Expected shove hit');
+      assert(s.p2.vx > 150, `Expected knockback > 150, got ${s.p2.vx}`);
+    });
+
+    test('5. Tap vs Hold dash release & whiff stagger', () => {
+      const s = createMatch({ p1Id: 'stitch', p2Id: 'reuben', phase: 'round' });
+      s.p1.x = -120; s.p2.x = 120;
+      for (let i = 0; i < 36; i++) stepWorld(s, { mx: 1, my: 0, actionHeld: true }, null, 1 / 60);
+      assert(s.p1.charging, 'Expected charging while holding');
+      stepWorld(s, { mx: 1, my: 0, actionHeld: false }, null, 1 / 60);
+      assert(s.p1.dashing, 'Expected dashing after release');
+      s.p2.x = 0; s.p2.y = 200;
+      for (let i = 0; i < 40; i++) stepWorld(s, {}, null, 1 / 60);
+      assert(s.p1.staggerT > 0, 'Expected whiff stagger after missing dash');
+    });
+
+    test('6. checkRingOut handles single out & exact tie draw', () => {
+      const s = createMatch({ p1Id: 'stitch', p2Id: 'reuben', phase: 'round' });
+      s.p1.x = RING_R + s.p1.r + 5; s.p2.x = 0;
+      assert(checkRingOut(s.p1, s.p2, RING_R) === 'p1', 'Expected p1 out');
+      s.p1.x = RING_R + s.p1.r + 10;
+      s.p2.x = -(RING_R + s.p2.r + 10);
+      assert(checkRingOut(s.p1, s.p2, RING_R) === 'draw', 'Expected draw on tie');
+    });
+
+    test('7. Glacial Ice has lower friction than Sunset Beach', () => {
+      assert(ARENAS.ice.friction > ARENAS.beach.friction, 'Ice should be slipperier (higher damping factor)');
+      const b = createMatch({ arenaId: 'beach', phase: 'round' });
+      const ic = createMatch({ arenaId: 'ice', phase: 'round' });
+      b.p1.vx = 250; ic.p1.vx = 250;
+      for (let i = 0; i < 20; i++) {
+        stepWorld(b, {}, null, 1 / 60);
+        stepWorld(ic, {}, null, 1 / 60);
+      }
+      assert(ic.p1.vx > b.p1.vx + 40, 'Ice skater should retain much more speed');
+    });
+
+    test('8. Tide shrinks effective ring radius after tideStartSec', () => {
+      const s = createMatch({ arenaId: 'beach', phase: 'round' });
+      s.roundT = s.arena.tideStartSec + 1;
+      const before = s.effR;
+      for (let i = 0; i < 60; i++) stepWorld(s, {}, null, 1 / 60);
+      assert(s.shrinking && s.effR < before, 'Ring must shrink after tideStartSec');
+    });
+
+    test('9. Power-up pickup grants Mega-Weight / Turbo / Sandwich', () => {
+      const s = createMatch({ p1Id: 'stitch', p2Id: 'reuben', phase: 'round' });
+      spawnPowerup(s, 'mega', s.p1.x, s.p1.y);
+      stepWorld(s, {}, null, 1 / 60);
+      assert(s.p1.megaTimer > 0 && s.powerup === null, 'Expected Mega-Weight granted');
+      spawnPowerup(s, 'turbo', s.p1.x, s.p1.y);
+      stepWorld(s, {}, null, 1 / 60);
+      assert(s.p1.turboTimer > 0, 'Expected Turbo granted');
+    });
+
+    test('10. AI pulls inward toward center when near ring edge', () => {
+      const s = createMatch({ p1Id: 'stitch', p2Id: 'gantu', difficulty: 'grandmaster', phase: 'round' });
+      s.p2.x = RING_R * 0.9; s.p2.y = 0;
+      s.p1.x = -50; s.p1.y = 0;
+      const aiInp = computeAiInput(s.p2, s.p1, s, 1 / 60);
+      assert(aiInp.mx < -0.3, `Expected AI inward recovery mx < -0.3, got ${aiInp.mx}`);
+    });
+
+    test('11. Legacy localStorage keys ohanaSumoRecordS / R preserved', () => {
+      const prevS = localStorage.getItem(LEGACY_S_KEY);
+      const prevR = localStorage.getItem(LEGACY_R_KEY);
+      const prevP = localStorage.getItem(PROGRESS_KEY);
+      try {
+        localStorage.removeItem(LEGACY_S_KEY);
+        localStorage.removeItem(LEGACY_R_KEY);
+        localStorage.removeItem(PROGRESS_KEY);
+        recordMatchResult('stitch', 'reuben', false);
+        const sRec = getLegacyRecord('S');
+        const rRec = getLegacyRecord('R');
+        assert(sRec.w === 1 && sRec.l === 0, 'Stitch legacy win not recorded');
+        assert(rRec.w === 0 && rRec.l === 1, 'Reuben legacy loss not recorded');
+        assert(localStorage.getItem(LEGACY_S_KEY) === '1,0', 'Exact "w,l" format preserved');
+      } finally {
+        if (prevS === null) localStorage.removeItem(LEGACY_S_KEY); else localStorage.setItem(LEGACY_S_KEY, prevS);
+        if (prevR === null) localStorage.removeItem(LEGACY_R_KEY); else localStorage.setItem(LEGACY_R_KEY, prevR);
+        if (prevP === null) localStorage.removeItem(PROGRESS_KEY); else localStorage.setItem(PROGRESS_KEY, prevP);
+      }
+    });
+
+    test('12. Bilingual EN/RO i18n key parity', () => {
+      const en = Object.keys(DICT.en);
+      const ro = Object.keys(DICT.ro);
+      const missRo = en.filter((k) => !(k in DICT.ro));
+      const missEn = ro.filter((k) => !(k in DICT.en));
+      assert(missRo.length === 0, `Missing RO: ${missRo.join(',')}`);
+      assert(missEn.length === 0, `Missing EN: ${missEn.join(',')}`);
+    });
+
+    // ===== Carbon v3 Upgrade Tests (13–24) =====
+    test('13. Knockback & sidestep dodge bursts are not truncated to walk maxSpeed', () => {
+      const s = createMatch({ p1Id: 'gantu', p2Id: 'stitch', phase: 'round' });
+      // Gantu walk maxSpeed is 234, but a 485 px/s dodge burst must retain ~431 px/s after 1 frame!
+      stepWorld(s, { mx: 0, my: 1, dodgePressed: true }, {}, 1 / 60);
+      assert(Math.abs(s.p1.vy) > 400, `Expected Gantu dodge speed > 400, got ${s.p1.vy}`);
+      // External knockback of 460 px/s must also not be clamped down to 234
+      s.p1.dodgeIframes = 0;
+      s.p1.vx = -460; s.p1.vy = 0;
+      stepWorld(s, {}, {}, 1 / 60);
+      assert(Math.abs(s.p1.vx) > 380, `Expected knockback preserved > 380, got ${s.p1.vx}`);
+    });
+
+    test('14. Self-walk input caps cleanly at walk maxSpeed without runaway acceleration', () => {
+      const s = createMatch({ mode: 'versus', p1Id: 'gantu', p2Id: 'stitch', phase: 'round' });
+      s.p2.y = 180;
+      for (let i = 0; i < 90; i++) stepWorld(s, { mx: 1, my: 0 }, {}, 1 / 60);
+      const spd = Math.hypot(s.p1.vx, s.p1.vy);
+      assert(spd <= FIGHTERS.gantu.maxSpeed + 1, `Walk speed exceeded maxSpeed: ${spd}`);
+    });
+
+    test('15. Continuous tCross ring-out rewards fast attacker when defender exits earlier in frame', () => {
+      const s = createMatch({ p1Id: 'stitch', p2Id: 'reuben', phase: 'round' });
+      // p2 (defender) was right on the rope (253) and stepped out at tCross ~ 0.23
+      s.p2.prevX = 253; s.p2.prevY = 0;
+      s.p2.x = 260;     s.p2.y = 0; // margin = 260 - 254.65 = 5.35
+      // p1 (fast dasher) started well inside (230) and crossed later at tCross ~ 0.72, even with larger final margin
+      s.p1.prevX = 230; s.p1.prevY = 0;
+      s.p1.x = 262;     s.p1.y = 0; // margin = 262 - 252.95 = 9.05
+      assert(checkRingOut(s.p1, s.p2, RING_R) === 'p2', 'Expected p2 out first via continuous tCross');
+    });
+
+    test('16. Combat triangle: Shove interrupts normal charge, Gantu >50% charge Super-Armors through', () => {
+      const s1 = createMatch({ p1Id: 'stitch', p2Id: 'reuben', phase: 'round' });
+      s1.p1.x = 0; s1.p1.y = 0; s1.p1.facing = 0;
+      s1.p2.x = 60; s1.p2.y = 0; s1.p2.charging = true; s1.p2.chargeT = 0.7;
+      applyShove(s1.p1, s1.p2, s1);
+      assert(!s1.p2.charging && s1.p2.chargeT === 0, 'Expected Reuben charge interrupted by shove');
+
+      const s2 = createMatch({ p1Id: 'stitch', p2Id: 'gantu', phase: 'round' });
+      s2.p1.x = 0; s2.p1.y = 0; s2.p1.facing = 0;
+      s2.p2.x = 62; s2.p2.y = 0; s2.p2.charging = true; s2.p2.chargeT = DASH_CHARGE_MAX * 0.65;
+      applyShove(s2.p1, s2.p2, s2);
+      assert(s2.p2.charging && s2.p2.staggerT === 0, 'Expected Gantu >50% charge Super-Armor to hold');
+    });
+
+    test('17. Tap-shove works while dashCd > 0 & Stitch has faster shove cooldown', () => {
+      const s = createMatch({ p1Id: 'stitch', p2Id: 'reuben', phase: 'round' });
+      s.p1.x = 0; s.p1.y = 0; s.p2.x = 58; s.p2.y = 0;
+      s.p1.dashCd = 1.2;
+      stepWorld(s, { actionHeld: true }, {}, 1 / 60);
+      assert(s.p1.shoveCd > 0 && s.p1.shoveCd <= 0.35, `Expected Stitch fast shoveCd <= 0.35, got ${s.p1.shoveCd}`);
+      assert(s.p2.vx > 100, 'Expected tap-shove knockback even while dashCd > 0');
+    });
+
+    test('18. All 4 signature Kiai Specials fire when kiai === 100 and reset meter', () => {
+      for (const id of ['stitch', 'reuben', 'angel', 'gantu']) {
+        const s = createMatch({ p1Id: id, p2Id: 'reuben', phase: 'round' });
+        s.p1.x = 0; s.p1.y = 0; s.p1.facing = 0; s.p1.kiai = 100;
+        s.p2.x = 95; s.p2.y = 0;
+        assert(executeKiaiSpecial(s.p1, s.p2, s), `Expected ${id} Kiai Special to execute`);
+        assert(s.p1.kiai === 0 && s.p2.vx > 150, `Expected ${id} Kiai Special knockback & meter reset`);
+      }
+    });
+
+    test('19. Kimarite classifier distinguishes Utchari, Hatakikomi, Tsukidashi, Yorikiri & Oshidashi', () => {
+      const s = createMatch({ p1Id: 'angel', p2Id: 'gantu', phase: 'round' });
+      s.p1.x = RING_R * 0.88; s.p1.y = 0; s.p2.x = RING_R + 35; s.p2.y = 0;
+      assert(classifyKimarite(s.p1, s.p2, RING_R) === 'utchari', 'Expected utchari at rope edge');
+
+      s.p1.x = 0; s.p2.x = RING_R + 40; s.p1.lastTech = 'hatakikomi'; s.p1.lastTechT = 1.0;
+      assert(classifyKimarite(s.p1, s.p2, RING_R) === 'hatakikomi', 'Expected hatakikomi');
+
+      s.p1.lastTech = 'tsukidashi'; s.p1.lastTechT = 1.0;
+      assert(classifyKimarite(s.p1, s.p2, RING_R) === 'tsukidashi', 'Expected tsukidashi');
+
+      s.p1.lastTech = null; s.p1.lastTechT = 0; s.p1.x = 180; s.p2.x = 260; s.p1.dashing = true;
+      assert(classifyKimarite(s.p1, s.p2, RING_R) === 'yorikiri', 'Expected yorikiri');
+
+      s.p1.dashing = false; s.p1.x = -20; s.p2.x = 265;
+      assert(classifyKimarite(s.p1, s.p2, RING_R) === 'oshidashi', 'Expected oshidashi');
+    });
+
+    test('20. All 4 arenas feature distinct hazards & Reuben gets +25% buff duration', () => {
+      assert(ARENAS.beach.hazardType === 'wave', 'Beach wave hazard missing');
+      assert(ARENAS.ice.hazardType === 'geyser', 'Ice geyser hazard missing');
+      assert(ARENAS.volcano.hazardType === 'vents', 'Volcano vents hazard missing');
+      assert(ARENAS.galactic.hazardType === 'pulse', 'Galactic pulse hazard missing');
+
+      const s = createMatch({ p1Id: 'reuben', p2Id: 'stitch', phase: 'round' });
+      spawnPowerup(s, 'mega', s.p1.x, s.p1.y);
+      stepWorld(s, {}, {}, 1 / 60);
+      assert(s.p1.megaTimer > 7.4, `Expected Reuben +25% megaTimer (~7.5s), got ${s.p1.megaTimer}`);
+    });
+
+    test('21. 4-Stage Grand Basho Tournament spans all 4 arenas without unintentional self-mirror', () => {
+      assert(TOURNAMENT_LADDER.length === 4, 'Expected 4 bouts in Grand Basho ladder');
+      const arenas = new Set(TOURNAMENT_LADDER.map((b) => b.arena));
+      assert(arenas.size === 4, 'Expected all 4 distinct arenas in Grand Basho');
+      for (const p1 of ['stitch', 'reuben', 'angel', 'gantu']) {
+        for (let stage = 0; stage < TOURNAMENT_LADDER.length; stage++) {
+          assert(resolveTournamentOpponent(stage, p1) !== p1, `Stage ${stage} mirrored ${p1}`);
+        }
+      }
+    });
+
+    test('22. AI aborts unsafe edge-overshoot dash charge & picks inward-safer dodge normal', () => {
+      const s = createMatch({ p1Id: 'angel', p2Id: 'gantu', difficulty: 'grandmaster', phase: 'round' });
+      // AI near right edge charging outward while opponent sidestepped away
+      s.p2.x = 165; s.p2.y = 0; s.p2.charging = true; s.p2.chargeDirX = 1; s.p2.chargeDirY = 0;
+      s.p2.ai.chargeHold = 0.5;
+      s.p1.x = 30; s.p1.y = 130;
+      const inp = computeAiInput(s.p2, s.p1, s, 1 / 60);
+      assert(!inp.actionHeld && s.p2.ai.chargeHold === 0, 'Expected AI to abort outward suicide dash charge');
+    });
+
+    test('23. Pre-bout countdown animates 3-stage ritual & Title exhibition suppresses leaked events', () => {
+      const c = createMatch({ phase: 'count' });
+      stepWorld(c, {}, null, 0.05);
+      assert(c.p1.ritualPose === 'salt', `Expected salt ritual pose, got ${c.p1.ritualPose}`);
+      for (let i = 0; i < 14; i++) stepWorld(c, {}, null, 0.05);
+      assert(c.p1.ritualPose === 'shiko', `Expected shiko ritual pose, got ${c.p1.ritualPose}`);
+      for (let i = 0; i < 14; i++) stepWorld(c, {}, null, 0.05);
+      assert(c.p1.ritualPose === 'crouch', `Expected crouch ritual pose, got ${c.p1.ritualPose}`);
+
+      const demo = createMatch({ phase: 'title' });
+      for (let i = 0; i < 60; i++) stepWorld(demo, {}, null, 1 / 60);
+      assert(demo.events.length === 0, 'Title background exhibition must not accumulate audio events');
+    });
+
+    test('24. 1P career stats isolate human fighter record & track best win streak', () => {
+      const prevS = localStorage.getItem(LEGACY_S_KEY);
+      const prevR = localStorage.getItem(LEGACY_R_KEY);
+      const prevP = localStorage.getItem(PROGRESS_KEY);
+      try {
+        localStorage.removeItem(LEGACY_S_KEY);
+        localStorage.removeItem(LEGACY_R_KEY);
+        localStorage.removeItem(PROGRESS_KEY);
+        // Human Stitch loses to CPU Reuben -> Stitch gets 1L, CPU Reuben stays 0W/0L!
+        recordMatchResult('reuben', 'stitch', false, { onlyFighterId: 'stitch' });
+        assert(getLegacyRecord('S').l === 1 && getLegacyRecord('R').w === 0, 'CPU should not gain career win');
+        // Human Stitch wins twice in a row -> bestStreak === 2
+        recordMatchResult('stitch', 'gantu', false, { onlyFighterId: 'stitch' });
+        recordMatchResult('stitch', 'gantu', true, { onlyFighterId: 'stitch' });
+        const prog = loadProgress();
+        assert(prog.bestStreak === 2 && prog.tournamentWins === 1, `Expected streak=2 & crowns=1, got ${JSON.stringify(prog)}`);
+      } finally {
+        if (prevS === null) localStorage.removeItem(LEGACY_S_KEY); else localStorage.setItem(LEGACY_S_KEY, prevS);
+        if (prevR === null) localStorage.removeItem(LEGACY_R_KEY); else localStorage.setItem(LEGACY_R_KEY, prevR);
+        if (prevP === null) localStorage.removeItem(PROGRESS_KEY); else localStorage.setItem(PROGRESS_KEY, prevP);
+      }
+    });
+
+    const ul = document.getElementById('results');
+    let passed = 0;
+    for (const r of results) {
+      const li = document.createElement('li');
+      if (r.ok) { passed++; li.className = 'pass'; li.textContent = `PASS  ${r.name}`; }
+      else { li.className = 'fail'; li.textContent = `FAIL  ${r.name} -> ${r.error}`; }
+      ul.appendChild(li);
+    }
+    const failed = results.length - passed;
+    const sum = document.getElementById('summary');
+    sum.className = failed === 0 ? 'ok' : 'bad';
+    sum.textContent = failed === 0
+      ? `ALL ${passed}/${results.length} TESTS PASSED`
+      : `${failed} FAILED (${passed}/${results.length} passed)`;
+  </script>
+</body>
+</html>

@@ -20,9 +20,6 @@ export class Projectile {
     this.r = weaponId === 'rf' || weaponId === 'seeker' ? 7 : 5;
     this.color = isEnemy ? '#fb7185' : this.def.color;
     this.alive = true;
-    this.deflected = false;
-    this.pierce = weaponId === 'toaster' && !isEnemy;
-    this.isCryo = false;
     this.trail = [];
   }
 
@@ -35,11 +32,10 @@ export class Projectile {
     if (this.trail.length > 6) this.trail.shift();
 
     // Weapon-specific steering/gravity
-    if (this.weaponId === 'bouncer') {
+    if (!this.isEnemy && this.weaponId === 'bouncer') {
       this.vy += 680 * dt;
     } else if (!this.isEnemy && this.weaponId === 'toaster') {
-      this.vy += 240 * dt;
-      this.r = Math.min(13, this.r + dt * 16);
+      this.vy += 320 * dt;
     } else if (!this.isEnemy && this.weaponId === 'seeker') {
       // Smoothly home toward nearest living enemy or boss
       let best = null;
@@ -80,14 +76,8 @@ export class Projectile {
     if (isSolidTile(tile)) {
       if (this.bounces > 0) {
         const prevCol = Math.floor(this.x / ts);
-        const prevRow = Math.floor(this.y / ts);
-        const hitVert = prevRow !== row && isSolidTile(getTileAt(world.level, prevCol, row));
-        const hitHoriz = prevCol !== col && isSolidTile(getTileAt(world.level, col, prevRow));
-        if (hitHoriz && !hitVert) {
-          this.vx = -this.vx;
-        } else {
-          this.vy = -Math.abs(this.vy) * 0.88;
-        }
+        if (prevCol !== col) this.vx = -this.vx;
+        else this.vy = -this.vy * 0.88;
         this.bounces--;
         world.spawnParticles(this.x, this.y, this.color, 3);
         return;
@@ -105,12 +95,7 @@ export class Projectile {
     if (this.isEnemy) {
       for (const p of world.players) {
         if (!p.alive) continue;
-        const hb = p.getHurtbox ? p.getHurtbox() : p;
-        if (this.x > hb.x && this.x < hb.x + hb.w && this.y > hb.y && this.y < hb.y + hb.h) {
-          if (this.isCryo && p.shield !== 'water') {
-            p.frozenTimer = Math.max(p.frozenTimer, 1.0);
-            world.addPopup(p.x, p.y - 8, '❄️', '#7dd3fc');
-          }
+        if (this.x > p.x && this.x < p.x + p.w && this.y > p.y && this.y < p.y + p.h) {
           world.damagePlayer(p, 1);
           this.alive = false;
           return;
@@ -133,7 +118,7 @@ export class Projectile {
 
     // Enemy hits
     for (const e of world.enemies) {
-      if (!e.alive || this.deflected) continue;
+      if (!e.alive) continue;
       if (this.x > e.x - 4 && this.x < e.x + e.w + 4 && this.y > e.y - 4 && this.y < e.y + e.h + 4) {
         if (this.weaponId === 'freezer') {
           e.frozenTimer = 4.5;
@@ -142,32 +127,21 @@ export class Projectile {
           this.alive = false;
           return;
         }
-        // Toaster melts frozen enemies instantly!
-        if (this.weaponId === 'toaster' && e.frozenTimer > 0) {
-          e.frozenTimer = 0;
-          world.damageEnemy(e, this.dmg * 2, this.owner);
-          continue;
-        }
-        // Helmet turtle blocks front blaster shots cleanly without self-hit next frame!
+        // Helmet turtle blocks front blaster shots unless hit with missile/toaster/stomp/freezer
         const fromFront = Math.sign(this.vx) === -Math.sign(e.dir || 1);
         if (e.type === 'helmetTurtle' && fromFront && this.weaponId === 'blaster' && e.frozenTimer <= 0) {
           this.vx = -this.vx;
           this.vy = -120;
-          this.deflected = true;
-          this.x = this.vx < 0 ? e.x - 8 : e.x + e.w + 8;
           world.spawnParticles(this.x, this.y, '#e2e8f0', 4);
           return;
         }
         if (this.weaponId === 'rf') {
           this.explode(world);
-          this.alive = false;
-          return;
+        } else {
+          world.damageEnemy(e, this.dmg, this.owner);
         }
-        world.damageEnemy(e, this.dmg, this.owner);
-        if (!this.pierce) {
-          this.alive = false;
-          return;
-        }
+        this.alive = false;
+        return;
       }
     }
 

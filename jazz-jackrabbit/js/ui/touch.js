@@ -29,7 +29,6 @@ export function createTouchController(container, onSwapWeapon) {
         <div class="touch-cluster">
           <button type="button" class="tbtn tbtn-mini" data-p="p1" data-a="left">◀</button>
           <button type="button" class="tbtn tbtn-mini" data-p="p1" data-a="right">▶</button>
-          <button type="button" class="tbtn tbtn-mini stomp" data-p="p1" data-a="down">⬇</button>
           <button type="button" class="tbtn tbtn-mini jump" data-p="p1" data-a="jump">⬆</button>
           <button type="button" class="tbtn tbtn-mini fire" data-p="p1" data-a="fire">✦</button>
           <button type="button" class="tbtn swap" data-swap="0">🔫</button>
@@ -38,7 +37,6 @@ export function createTouchController(container, onSwapWeapon) {
           <button type="button" class="tbtn swap" data-swap="1">🔫</button>
           <button type="button" class="tbtn tbtn-mini fire" data-p="p2" data-a="fire">✦</button>
           <button type="button" class="tbtn tbtn-mini jump" data-p="p2" data-a="jump">⬆</button>
-          <button type="button" class="tbtn tbtn-mini stomp" data-p="p2" data-a="down">⬇</button>
           <button type="button" class="tbtn tbtn-mini" data-p="p2" data-a="left">◀</button>
           <button type="button" class="tbtn tbtn-mini" data-p="p2" data-a="right">▶</button>
         </div>

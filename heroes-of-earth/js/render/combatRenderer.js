@@ -2,9 +2,8 @@
 // siege fortifications, AoE spell previews, creature sprites & transient VFX.
 
 import { HEX_COLS, HEX_ROWS, hexKey, hexToPixel, getHexArea } from '../engine/hex.js';
-import { getActiveStack, getStackReachable, canStackShoot, getStackAtHex, estimateAttackPreview } from '../engine/combat.js';
+import { getActiveStack, getStackReachable, canStackShoot } from '../engine/combat.js';
 import { drawCreatureSprite } from './creatures.js';
-import { t } from '../i18n.js';
 
 const SQRT3 = Math.sqrt(3);
 
@@ -197,29 +196,7 @@ export function renderCombatScene(ctx, combat, layout, uiState = {}, timeMs = 0)
     }
   }
 
-  // 4. Creature stacks (draw fallen corpse markers first for resurrection targeting)
-  for (const st of combat.stacks) {
-    if (st.qty > 0 || st.startQty <= 0) continue;
-    if (getStackAtHex(combat, st.col, st.row)) continue;
-    const { x, y } = hexToPixel(st.col, st.row, r, originX, originY);
-    const isResTarget = aimingSpell && aimingSpell.effect === 'resurrect' && active && st.side === active.side;
-    ctx.save();
-    ctx.globalAlpha = isResTarget ? 0.92 : 0.45;
-    traceHex(ctx, x, y, r * 0.72);
-    ctx.fillStyle = isResTarget ? 'rgba(250,204,21,0.28)' : 'rgba(15,23,42,0.45)';
-    ctx.fill();
-    if (isResTarget) {
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2.4;
-      ctx.stroke();
-    }
-    ctx.font = `${Math.max(12, Math.round(r * 0.48))}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('💀', x, y);
-    ctx.restore();
-  }
-
+  // 4. Creature stacks
   for (const st of combat.stacks) {
     if (st.qty <= 0) continue;
     const { x, y } = hexToPixel(st.col, st.row, r, originX, originY);
@@ -251,20 +228,9 @@ export function renderCombatScene(ctx, combat, layout, uiState = {}, timeMs = 0)
       ctx.stroke();
     }
 
-    // Creature art (with subtle melee lunge offset if activeFx contains a melee strike from this stack)
-    let drawX = x;
-    let drawY = y - r * 0.06;
-    const fxListPre = uiState.activeFx || [];
-    for (const fx of fxListPre) {
-      if (fx.type === 'melee' && fx.fromCol === st.col && fx.fromRow === st.row) {
-        const b = hexToPixel(fx.toCol, fx.toRow, r, originX, originY);
-        const swing = Math.sin(Math.min(1, fx.t / fx.dur) * Math.PI);
-        drawX += (b.x - x) * 0.34 * swing;
-        drawY += (b.y - y) * 0.34 * swing;
-      }
-    }
+    // Creature art
     const facing = st.side === 'attacker' ? 1 : -1;
-    drawCreatureSprite(ctx, st.def.artKey, st.upgraded, drawX, drawY, r * 1.48, facing, timeSec);
+    drawCreatureSprite(ctx, st.def.artKey, st.upgraded, x, y - r * 0.06, r * 1.48, facing, timeSec);
 
     // Quantity badge & side color
     const badgeW = Math.max(22, r * 0.92);
@@ -301,7 +267,7 @@ export function renderCombatScene(ctx, combat, layout, uiState = {}, timeMs = 0)
     }
   }
 
-  // 5. Transient VFX (projectiles, bursts, lightning arcs, floating numbers)
+  // 5. Transient VFX (projectiles, bursts, floating numbers)
   const fxList = uiState.activeFx || [];
   for (const fx of fxList) {
     const p = Math.max(0, Math.min(1, fx.t / fx.dur));
@@ -309,90 +275,27 @@ export function renderCombatScene(ctx, combat, layout, uiState = {}, timeMs = 0)
       const a = hexToPixel(fx.fromCol, fx.fromRow, r, originX, originY);
       const b = hexToPixel(fx.toCol, fx.toRow, r, originX, originY);
       const px = a.x + (b.x - a.x) * p;
-      const py = a.y + (b.y - a.y) * p - Math.sin(p * Math.PI) * (fx.kind === 'laser' ? 4 : 28);
-      if (fx.kind === 'laser') {
-        ctx.save();
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(px - (b.x - a.x) * 0.14, py - (b.y - a.y) * 0.14);
-        ctx.lineTo(px, py);
-        ctx.stroke();
-        ctx.restore();
-      } else {
-        ctx.fillStyle = fx.color || '#38bdf8';
-        ctx.beginPath(); ctx.arc(px, py, fx.kind === 'sonic' ? 8 : 6, 0, Math.PI * 2); ctx.fill();
-      }
+      const py = a.y + (b.y - a.y) * p - Math.sin(p * Math.PI) * 28;
+      ctx.fillStyle = fx.color || '#38bdf8';
+      ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill();
     } else if (fx.type === 'burst') {
       const c = hexToPixel(fx.col, fx.row, r, originX, originY);
-      ctx.save();
+      ctx.fillStyle = fx.color || '#f97316';
       ctx.globalAlpha = 1 - p;
-      if (fx.kind === 'lightning') {
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.moveTo(c.x - 10, c.y - r * 1.9);
-        ctx.lineTo(c.x + 12, c.y - r * 1.1);
-        ctx.lineTo(c.x - 8, c.y - r * 0.5);
-        ctx.lineTo(c.x, c.y);
-        ctx.stroke();
-      } else if (fx.kind === 'heal' || fx.kind === 'sonic') {
-        ctx.strokeStyle = fx.color || '#4ade80';
-        ctx.lineWidth = 4 * (1 - p);
-        ctx.beginPath(); ctx.arc(c.x, c.y, r * (0.35 + p * 0.95), 0, Math.PI * 2); ctx.stroke();
-      } else {
-        ctx.fillStyle = fx.color || '#f97316';
-        ctx.beginPath(); ctx.arc(c.x, c.y, r * (0.35 + p * 0.85), 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.restore();
+      ctx.beginPath(); ctx.arc(c.x, c.y, r * (0.35 + p * 0.85), 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
     } else if (fx.type === 'floatText') {
       const c = hexToPixel(fx.col, fx.row, r, originX, originY);
-      ctx.save();
       ctx.globalAlpha = 1 - p * 0.7;
       ctx.font = '900 15px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.lineJoin = 'round';
       ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 3.5;
+      ctx.lineWidth = 3;
       ctx.strokeText(fx.text, c.x, c.y - 12 - p * 28);
       ctx.fillStyle = fx.color || '#fff';
       ctx.fillText(fx.text, c.x, c.y - 12 - p * 28);
-      ctx.restore();
-    }
-  }
-
-  // 6. Floating hover Damage & Retaliation Preview pill!
-  if (!aimingSpell && active && combat.status === 'active' && hoverHex) {
-    const hoverTarget = getStackAtHex(combat, hoverHex.col, hoverHex.row);
-    if (hoverTarget && hoverTarget.side !== active.side) {
-      const prev = estimateAttackPreview(combat, active, hoverTarget);
-      if (prev) {
-        const c = hexToPixel(hoverTarget.col, hoverTarget.row, r, originX, originY);
-        const line1 = `${prev.isRanged ? '🏹' : '⚔️'} ${t('previewDmg', { min: prev.minDmg, max: prev.maxDmg })}${prev.rangePenalty ? ` (${t('previewHalfRange')})` : ''}`;
-        const line2 = `${t('previewKills', { min: prev.minKills, max: prev.maxKills })} · ${prev.willRetaliate ? t('previewRetal') : t('previewNoRetal')}`;
-        const pw = 178;
-        const ph = 38;
-        const px = Math.max(8, Math.min(cssWidth - pw - 8, c.x - pw * 0.5));
-        const py = Math.max(8, c.y - r - ph - 8);
-        ctx.save();
-        ctx.fillStyle = 'rgba(15,23,42,0.92)';
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.roundRect(px, py, pw, ph, 8);
-        ctx.fill();
-        ctx.stroke();
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#fef08a';
-        ctx.font = '800 11px sans-serif';
-        ctx.fillText(line1, px + pw * 0.5, py + 12);
-        ctx.fillStyle = prev.willRetaliate ? '#fca5a5' : '#86efac';
-        ctx.font = '700 10px sans-serif';
-        ctx.fillText(line2, px + pw * 0.5, py + 27);
-        ctx.restore();
-      }
+      ctx.globalAlpha = 1;
     }
   }
 }

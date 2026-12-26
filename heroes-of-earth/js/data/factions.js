@@ -18,7 +18,6 @@ export const FACTIONS = [
         startingSkills: [{ id: 'leadership', level: 1 }, { id: 'wisdom', level: 1 }],
         startingSpells: ['bless', 'haste'],
         startingArmy: [{ unitId: 'beachScout', qty: 14 }, { unitId: 'hulaDancer', qty: 5 }],
-        specialty: { type: 'unit', targetId: 'hulaDancer', value: 1, descKey: 'spec_lilo' },
       },
       {
         id: 'nani', portrait: 'nani', heroClass: 'balanced',
@@ -26,7 +25,6 @@ export const FACTIONS = [
         startingSkills: [{ id: 'logistics', level: 1 }, { id: 'estates', level: 1 }],
         startingSpells: ['shield'],
         startingArmy: [{ unitId: 'beachScout', qty: 16 }, { unitId: 'coconutSlinger', qty: 4 }],
-        specialty: { type: 'gold', value: 350, descKey: 'spec_nani' },
       },
       {
         id: 'david', portrait: 'david', heroClass: 'might',
@@ -34,7 +32,6 @@ export const FACTIONS = [
         startingSkills: [{ id: 'pathfinding', level: 1 }, { id: 'archery', level: 1 }],
         startingSpells: [],
         startingArmy: [{ unitId: 'beachScout', qty: 12 }, { unitId: 'hulaDancer', qty: 6 }, { unitId: 'coconutSlinger', qty: 3 }],
-        specialty: { type: 'unit', targetId: 'surfRider', value: 1, descKey: 'spec_david' },
       },
       {
         id: 'cobraBubbles', portrait: 'cobraBubbles', heroClass: 'might',
@@ -42,7 +39,6 @@ export const FACTIONS = [
         startingSkills: [{ id: 'leadership', level: 1 }, { id: 'diplomacy', level: 1 }],
         startingSpells: ['curse'],
         startingArmy: [{ unitId: 'beachScout', qty: 18 }, { unitId: 'hulaDancer', qty: 4 }],
-        specialty: { type: 'unit', targetId: 'beachScout', value: 1, descKey: 'spec_cobraBubbles' },
       },
     ],
     creatures: [
@@ -94,7 +90,6 @@ export const FACTIONS = [
         startingSkills: [{ id: 'logistics', level: 1 }, { id: 'luck', level: 1 }],
         startingSpells: ['haste'],
         startingArmy: [{ unitId: 'sparkySprite', qty: 15 }, { unitId: 'babyfierPuff', qty: 6 }],
-        specialty: { type: 'speed', value: 1, descKey: 'spec_stitch626' },
       },
       {
         id: 'jumba', portrait: 'jumba', heroClass: 'magic',
@@ -102,7 +97,6 @@ export const FACTIONS = [
         startingSkills: [{ id: 'wisdom', level: 1 }, { id: 'sorcery', level: 1 }],
         startingSpells: ['plasmaBolt', 'slow'],
         startingArmy: [{ unitId: 'sparkySprite', qty: 12 }, { unitId: 'sampleGroover', qty: 4 }],
-        specialty: { type: 'spell', targetId: 'plasmaBolt', value: 0.25, descKey: 'spec_jumba' },
       },
       {
         id: 'angel624', portrait: 'angel624', heroClass: 'magic',
@@ -110,7 +104,6 @@ export const FACTIONS = [
         startingSkills: [{ id: 'luck', level: 1 }, { id: 'mysticism', level: 1 }],
         startingSpells: ['cure', 'bless'],
         startingArmy: [{ unitId: 'sparkySprite', qty: 14 }, { unitId: 'babyfierPuff', qty: 5 }],
-        specialty: { type: 'spell', targetId: 'cure', value: 0.25, descKey: 'spec_angel624' },
       },
       {
         id: 'reuben625', portrait: 'reuben625', heroClass: 'balanced',
@@ -118,7 +111,6 @@ export const FACTIONS = [
         startingSkills: [{ id: 'estates', level: 1 }, { id: 'scouting', level: 1 }],
         startingSpells: ['shield'],
         startingArmy: [{ unitId: 'sparkySprite', qty: 16 }, { unitId: 'babyfierPuff', qty: 4 }],
-        specialty: { type: 'gold', value: 350, descKey: 'spec_reuben625' },
       },
     ],
     creatures: [
@@ -170,7 +162,6 @@ export const FACTIONS = [
         startingSkills: [{ id: 'wisdom', level: 1 }, { id: 'diplomacy', level: 1 }],
         startingSpells: ['shield', 'plasmaBolt'],
         startingArmy: [{ unitId: 'cadetPatrol', qty: 12 }, { unitId: 'hoverDrone', qty: 6 }],
-        specialty: { type: 'gold', value: 400, descKey: 'spec_councilwoman' },
       },
       {
         id: 'pleakley', portrait: 'pleakley', heroClass: 'magic',
@@ -178,7 +169,6 @@ export const FACTIONS = [
         startingSkills: [{ id: 'scouting', level: 1 }, { id: 'pathfinding', level: 1 }],
         startingSpells: ['haste', 'dispel'],
         startingArmy: [{ unitId: 'cadetPatrol', qty: 14 }, { unitId: 'hoverDrone', qty: 4 }],
-        specialty: { type: 'speed', value: 1, descKey: 'spec_pleakley' },
       },
       {
         id: 'captainGantu', portrait: 'gantu', heroClass: 'might',
@@ -186,7 +176,6 @@ export const FACTIONS = [
         startingSkills: [{ id: 'ballistics', level: 1 }, { id: 'leadership', level: 1 }],
         startingSpells: [],
         startingArmy: [{ unitId: 'cadetPatrol', qty: 10 }, { unitId: 'plasmaTrooper', qty: 4 }],
-        specialty: { type: 'unit', targetId: 'plasmaTrooper', value: 1, descKey: 'spec_captainGantu' },
       },
       {
         id: 'commander608', portrait: 'commander608', heroClass: 'balanced',
@@ -194,7 +183,6 @@ export const FACTIONS = [
         startingSkills: [{ id: 'archery', level: 1 }, { id: 'logistics', level: 1 }],
         startingSpells: ['precision'],
         startingArmy: [{ unitId: 'cadetPatrol', qty: 14 }, { unitId: 'hoverDrone', qty: 5 }],
-        specialty: { type: 'unit', targetId: 'cadetPatrol', value: 1, descKey: 'spec_commander608' },
       },
     ],
     creatures: [
@@ -246,7 +234,6 @@ export const FACTIONS = [
         startingSkills: [{ id: 'wisdom', level: 1 }, { id: 'sorcery', level: 1 }],
         startingSpells: ['curse', 'plasmaBolt'],
         startingArmy: [{ unitId: 'hamsterMinion', qty: 18 }, { unitId: 'leroyClone', qty: 5 }],
-        specialty: { type: 'spell', targetId: 'plasmaBolt', value: 0.25, descKey: 'spec_hamsterviel' },
       },
       {
         id: 'leroy629', portrait: 'leroy', heroClass: 'might',
@@ -254,7 +241,6 @@ export const FACTIONS = [
         startingSkills: [{ id: 'ballistics', level: 1 }, { id: 'logistics', level: 1 }],
         startingSpells: [],
         startingArmy: [{ unitId: 'hamsterMinion', qty: 16 }, { unitId: 'leroyClone', qty: 7 }],
-        specialty: { type: 'unit', targetId: 'leroyClone', value: 1, descKey: 'spec_leroy629' },
       },
       {
         id: 'mertle', portrait: 'mertle', heroClass: 'balanced',
@@ -262,7 +248,6 @@ export const FACTIONS = [
         startingSkills: [{ id: 'leadership', level: 1 }, { id: 'mysticism', level: 1 }],
         startingSpells: ['slow'],
         startingArmy: [{ unitId: 'hamsterMinion', qty: 18 }, { unitId: 'turretBot', qty: 3 }],
-        specialty: { type: 'gold', value: 350, descKey: 'spec_mertle' },
       },
       {
         id: 'cyberHamster', portrait: 'cyberHamster', heroClass: 'might',
@@ -270,7 +255,6 @@ export const FACTIONS = [
         startingSkills: [{ id: 'archery', level: 1 }, { id: 'estates', level: 1 }],
         startingSpells: ['shield'],
         startingArmy: [{ unitId: 'hamsterMinion', qty: 15 }, { unitId: 'turretBot', qty: 4 }],
-        specialty: { type: 'unit', targetId: 'turretBot', value: 1, descKey: 'spec_cyberHamster' },
       },
     ],
     creatures: [
@@ -341,13 +325,6 @@ export function getFaction(id) {
 
 export function getHeroDef(id) {
   return HERO_INDEX.get(id) || null;
-}
-
-export function getHeroSpecialty(heroOrDef) {
-  if (!heroOrDef) return null;
-  if (heroOrDef.specialty) return heroOrDef.specialty;
-  const def = getHeroDef(heroOrDef.defId || heroOrDef.id);
-  return def?.specialty || null;
 }
 
 export function getCreatureDef(id, upgraded = false) {
