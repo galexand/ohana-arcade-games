@@ -1264,16 +1264,19 @@ const GAMES = [
   {
     id: 'super-rings',
     category: 'sports',
-    accent: '#f43f5e',
-    badge: 'NEW • 3D',
-    badgeRo: 'NOU • 3D',
+    accent: '#2dd4bf',
+    badge: 'CARBON V3',
+    badgeRo: 'CARBON V3',
+    featured: true,
+    chips: ['Sonic Air-Dash', '8 Ball Perks', 'Endless Skyway'],
+    chipsRo: ['Sonic Air-Dash', '8 Abilități', 'Pistă Infinită'],
     title: 'Super Rings',
     href: 'super-rings/index.html',
     icon: '🎯',
-    desc: 'Upgraded 3D behind-the-ball platformer! Double-Jump, Launch/Bounce/Speed/Crumble pads, raycast landing shadow, Golden Ring combos, 20 ballistically balanced levels & 8 skins!',
-    descRo: 'Platformer 3D îmbunătățit din spatele mingii! Dublu-salt, rampe Lansare/Trambulină/Viteză/Fragile, umbră exactă, combo Cercuri de Aur, 20 de nivele și 8 skinuri!',
-    short: '3D double-jump, pads, combos & 8 skins',
-    shortRo: '3D dublu-salt, rampe, combo & 8 skinuri',
+    desc: 'Carbon v3 3D Skyway platformer! Streak across chasms with Sonic Air-Dash, unlock 8 asymmetric Ball Perks (incl. Stitch 626 Triple-Jump & Planet Magnet), grab 3D Wing & Magnet Orbs, and conquer 20 levels or Endless Skyway!',
+    descRo: 'Platformer 3D Skyway Carbon v3! Zboară peste hăuri cu Sonic Air-Dash, deblochează 8 abilități unice (inclusiv Stitch 626 Triplu-Salt & Magnet Planetar), culege sfere 3D Aripi/Magnet și cucerește 20 de nivele sau Pista Infinită!',
+    short: 'Sonic Air-Dash, 8 Perks & Endless Skyway',
+    shortRo: 'Sonic Air-Dash, 8 Abilități & Mod Infinit',
   },
   {
     id: 'super-roll',
@@ -1376,6 +1379,7 @@ const READY_V3 = new Set([
   'super-batter',
   'super-cooking',
   'super-jumper',
+  'super-rings',
 ]);
 const activeV3Games = GAMES.filter(g => READY_V3.has(g.id));
 const sortedGames = activeV3Games.slice().sort((a, b) => a.title.localeCompare(b.title));
