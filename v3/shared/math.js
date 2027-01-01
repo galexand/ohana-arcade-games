@@ -25,6 +25,21 @@ export function expLerp(current, target, rate, dt) {
 }
 
 /**
+ * Exact analytical integration of dc/dt = rate * (target(t) - c(t))
+ * when target(t) moves linearly from prevTarget to nextTarget over dt.
+ * Guarantees 60Hz === 120Hz === 240Hz to floating-point precision even on moving cameras!
+ */
+export function expTrackLinear(current, prevTarget, nextTarget, rate, dt) {
+  if (rate <= 0 || dt <= 0) return current;
+  const kh = rate * dt;
+  if (kh < 1e-5) {
+    return current + ((prevTarget + nextTarget) * 0.5 - current) * kh;
+  }
+  const e = Math.exp(-kh);
+  return current * e + nextTarget - prevTarget * e - ((nextTarget - prevTarget) / kh) * (1 - e);
+}
+
+/**
  * Converts a per-frame (60Hz) damping constant (e.g. 0.92) into a dt-invariant factor.
  */
 export function frameDamp(factorAt60Hz, dt) {

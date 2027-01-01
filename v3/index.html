@@ -1231,18 +1231,18 @@ const GAMES = [
     id: 'shopping-with-coco-3d',
     category: 'quests',
     accent: '#14b8a6',
-    badge: 'NEW • 3D',
-    badgeRo: 'NOU • 3D',
+    badge: 'V3 • 3D LANES & SWEEP',
+    badgeRo: 'V3 • BENZI 3D & SWEEP',
     featured: true,
-    chips: ['Behind-the-Cart 3D', 'Lidl & Kaufland', '10 Levels'],
-    chipsRo: ['3D Cărucior', 'Lidl & Kaufland', '10 Nivele'],
+    chips: ['3D Lane Steering', '4 Ohana Perks', '3D Sweep Rush'],
+    chipsRo: ['Benzi 3D', '4 Abilități', '3D Sweep Rush'],
     title: 'Shopping with Coco 3D',
     href: 'shopping-with-coco-3d/index.html',
     icon: '🛒',
-    desc: 'Modern behind-the-cart 3D supermarket! Play as Bunicul, Coco, or Stitch through 10 branching Lidl & Kaufland levels with Golden Promo deals, streaks, laser checkout & 3-star progress!',
-    descRo: 'Supermarket 3D modern din spatele căruciorului! Joacă cu Bunicul, Coco sau Stitch prin 10 nivele ramificate Lidl & Kaufland cu oferte Promo, serii bonus, casă laser și 3 stele!',
-    short: 'Bunicul/Coco/Stitch, Lidl & Kaufland 3D',
-    shortRo: 'Bunicul/Coco/Stitch, Lidl & Kaufland 3D',
+    desc: 'Behind-the-cart 3D Hypermarket v3! Steer across 3 lanes to dodge wet-floor puddles & grab Espresso Turbo, choose Bunicul, Coco, Stitch, or Lilo with unique perks, follow glowing 3D GPS archways, enjoy a 32-step Synth-Funk OST, and conquer 10 branching stores or 3D Sweep Rush!',
+    descRo: 'Supermarket 3D v3 din spatele căruciorului! Schimbă banda ca să ocolești bălțile și să iei Espresso Turbo, joacă cu Bunicul, Coco, Stitch sau Lilo, urmează arcadele luminate GPS, ascultă Synth-Funk pe 32 pași și joacă 10 magazine sau 3D Sweep Rush!',
+    short: '3D Lanes, 4 Perks, GPS Archways & Sweep',
+    shortRo: 'Benzi 3D, 4 Abilități, GPS & Sweep Rush',
   },
   {
     id: 'snake-battle',
@@ -1367,6 +1367,7 @@ const READY_V3 = new Set([
   'ohana-karts',
   'ohana-sumo',
   'shopping-with-coco',
+  'shopping-with-coco-3d',
   'spaceship-racers',
   'super-jumper',
 ]);
@@ -2377,10 +2378,10 @@ function drawBackground(tMs) {
     sg.addColorStop(0.78, '#2b1954');
     sg.addColorStop(1, '#0e4b68');
   } else {
-    sg.addColorStop(0, '#1a2456');
-    sg.addColorStop(0.36, '#6e3570');
-    sg.addColorStop(0.68, '#f06e6c');
-    sg.addColorStop(1, '#ffb86c');
+    sg.addColorStop(0, '#040d21');
+    sg.addColorStop(0.38, '#0b2c54');
+    sg.addColorStop(0.72, '#0e7490');
+    sg.addColorStop(1, '#2dd4bf');
   }
   ctx.fillStyle = sg;
   ctx.fillRect(0, 0, w, h);
@@ -2447,7 +2448,7 @@ function drawBackground(tMs) {
   } else if (sky === 'night') {
     og.addColorStop(0, '#0f3d5e'); og.addColorStop(1, '#060c22');
   } else {
-    og.addColorStop(0, '#b84a6a'); og.addColorStop(0.38, '#3b2458'); og.addColorStop(1, '#12183a');
+    og.addColorStop(0, '#14b8a6'); og.addColorStop(0.42, '#0369a1'); og.addColorStop(1, '#06152d');
   }
   ctx.fillStyle = og;
   ctx.fillRect(0, horizonY, w, h - horizonY);

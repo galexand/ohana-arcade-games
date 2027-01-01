@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Shopping with Coco 3D v3 — Automated Tests</title>
+<style>
+  body { background: #07131d; color: #f8fafc; font-family: ui-monospace, monospace; padding: 20px; }
+  h1 { color: #2dd4bf; margin-bottom: 10px; }
+  #summary { font-size: 18px; font-weight: 900; padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; }
+  .ok { background: #14532d; color: #bbf7d0; }
+  .bad { background: #7f1d1d; color: #fecaca; }
+  .pass { color: #4ade80; }
+  .fail { color: #fb7185; font-weight: bold; }
+  li { margin: 5px 0; }
+</style>
+</head>
+<body>
+<h1>Shopping with Coco 3D v3 — Automated Test Suite</h1>
+<div id="summary">Running...</div>
+<ul id="results"></ul>
+
+<script type="module">
+import { assertI18nParity } from '../shared/engine.js';
+import { LEVELS, SHOPPERS } from './js/data/levels.js';
+import { buildLevelGraph } from './js/engine/corridors.js';
+import { LANE_X, SupermarketWorld } from './js/engine/world.js';
+import { projWorld, NEAR_CLIP } from './js/render/camera.js';
+import { TEXT } from './js/i18n.js';
+import {
+  addLeaderboardEntry,
+  loadLeaderboard,
+  loadProgress,
+  recordLevelClear,
+  recordSweepRun,
+  saveProgress,
+} from './js/storage.js';
+
+const resultsEl = document.getElementById('results');
+const summaryEl = document.getElementById('summary');
+let passed = 0;
+let failed = 0;
+
+function test(name, fn) {
+  const li = document.createElement('li');
+  try {
+    fn();
+    passed++;
+    li.className = 'pass';
+    li.textContent = `PASS: ${name}`;
+  } catch (err) {
+    failed++;
+    li.className = 'fail';
+    li.textContent = `FAIL: ${name} -> ${err.message}`;
+  }
+  resultsEl.appendChild(li);
+}
+
+function assert(cond, msg) {
+  if (!cond) throw new Error(msg || 'Assertion failed');
+}
+
+// ===== Baseline Tests (1–12) =====
+test('1. All 10 level graphs make every target item & checkout reachable', () => {
+  assert(LEVELS.length === 10, 'Expected 10 levels');
+  LEVELS.forEach((lvl, idx) => {
+    const g = buildLevelGraph(idx);
+    const seen = new Set();
+    const q = [g.start];
+    while (q.length) {
+      const id = q.shift();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      g.corridors[id].junctions.forEach((j) => {
+        if (g.corridors[j.to]) q.push(j.to);
+      });
+    }
+    const hasCheckout = [...seen].some((id) => g.corridors[id].hasCheckout);
+    assert(hasCheckout, `Level ${lvl.id} has no reachable checkout`);
+    const stocked = new Set();
+    seen.forEach((id) => g.corridors[id].products.forEach((p) => stocked.add(p.id)));
+    lvl.targetItems.forEach((itemId) => {
+      assert(stocked.has(itemId), `Level ${lvl.id} missing target item ${itemId}`);
+    });
+  });
+});
+
+test('2. L1-L3 are single corridor; L4-L10 branch and exclude targets from spine', () => {
+  for (let i = 0; i < 3; i++) {
+    const g = buildLevelGraph(i);
+    assert(Object.keys(g.corridors).length === 1, `L${i + 1} should be 1 corridor`);
+  }
+  for (let i = 3; i < 10; i++) {
+    const g = buildLevelGraph(i);
+    assert(Object.keys(g.corridors).length >= 2, `L${i + 1} should branch`);
+    const spine = g.corridors.S;
+    assert(spine, `L${i + 1} missing spine corridor S`);
+    const spineIds = new Set(spine.products.map((p) => p.id));
+    LEVELS[i].targetItems.forEach((tid) => {
+      assert(!spineIds.has(tid), `L${i + 1} spine must not contain target item ${tid}`);
+    });
+  }
+});
+
+test('3. Forward/back walking & sprint stay clamped inside corridor bounds', () => {
+  const w = new SupermarketWorld({ levelIdx: 0 });
+  w.step(0.1, { moveDir: 1, sprint: false });
+  const walkZ = w.player.z;
+  w.player.z = 0;
+  w.step(0.1, { moveDir: 1, sprint: true });
+  assert(w.player.z > walkZ, 'Sprint should move faster than walking');
+  w.player.z = 1190;
+  w.step(0.5, { moveDir: 1, sprint: true });
+  assert(w.player.z <= w.currentCorridor().length, 'Player z exceeded corridor length');
+  w.player.z = 10;
+  w.step(0.5, { moveDir: -1, sprint: false });
+  assert(w.player.z >= 0, 'Player z went below 0');
+});
+
+test('4. L4 junction turns into branch B0 and reciprocal turn returns to exact spine z', () => {
+  const w = new SupermarketWorld({ levelIdx: 3 });
+  const j0 = w.currentCorridor().junctions[0];
+  w.player.z = j0.z;
+  assert(w.getActiveJunction(j0.dir), 'Should detect active junction');
+  const turned = w.attemptTurn(j0.dir);
+  assert(turned && w.player.corridorId === j0.to, 'Should swap into branch corridor');
+  w.turnTransition = null;
+  const retJ = w.currentCorridor().junctions[0];
+  w.player.z = retJ.z;
+  w.attemptTurn(retJ.dir);
+  assert(w.player.corridorId === 'S' && w.player.z === j0.z, 'Should return to exact spine z');
+});
+
+test('5. Grabbing required item adds to cart; duplicate grab does not double-add', () => {
+  const w = new SupermarketWorld({ levelIdx: 0 });
+  const targetId = w.level.targetItems[0];
+  const entry = w.currentCorridor().products.find((p) => p.id === targetId);
+  const res1 = w.grabProduct(entry, 200, 200);
+  assert(res1.outcome === 'added' || res1.outcome === 'promo', 'First grab should succeed');
+  const scoreAfter1 = w.score;
+  const res2 = w.grabProduct(entry, 200, 200);
+  assert(res2.outcome === 'duplicate', 'Second grab should be duplicate');
+  assert(w.player.cart.length === 1 && w.score === scoreAfter1, 'Cart/score unchanged on duplicate');
+});
+
+test('6. Non-list grab deducts 50 pts, increments mistakes & resets streak', () => {
+  const w = new SupermarketWorld({ levelIdx: 0 });
+  w.score = 200;
+  w.streak = 3;
+  const wrong = w.currentCorridor().products.find((p) => !w.level.targetItems.includes(p.id));
+  const res = w.grabProduct(wrong, 100, 100);
+  assert(res.outcome === 'wrong', 'Wrong item should return wrong');
+  assert(w.score === 150, `Expected score 150, got ${w.score}`);
+  assert(w.mistakes === 1 && w.streak === 0, 'Mistakes/streak not updated');
+});
+
+test('7. Promo slot grants +150 extra points & +5s on timed levels', () => {
+  const w = new SupermarketWorld({ levelIdx: 3 });
+  const promoKey = [...w.promoKeySet][0];
+  assert(promoKey, 'Expected at least 1 promo slot');
+  let slot = null;
+  Object.values(w.graph.corridors).forEach((c) => {
+    const f = c.products.find((p) => p.key === promoKey);
+    if (f) slot = f;
+  });
+  assert(slot, 'Promo slot not found in corridors');
+  const t0 = w.levelTimer;
+  const res = w.grabProduct(slot, 200, 200);
+  assert(res.outcome === 'promo' && res.pts >= 300, `Expected promo >=300 pts, got ${res.pts}`);
+  assert(w.levelTimer === t0 + 5, 'Promo should add +5s on timed level');
+});
+
+test('8. Checkout blocks incomplete cart; completes with laser scan & 3 stars when clean', () => {
+  const w = new SupermarketWorld({ levelIdx: 0 });
+  assert(!w.triggerCheckout(), 'Incomplete cart must not checkout');
+  w.level.targetItems.forEach((id) => {
+    const entry = w.currentCorridor().products.find((p) => p.id === id);
+    w.grabProduct(entry, 200, 200);
+  });
+  assert(w.triggerCheckout(), 'Complete cart should trigger checkout scan');
+  assert(w.status === 'scanning', 'Should enter scanning state');
+  for (let i = 0; i < 30; i++) w.step(0.05);
+  assert(w.status === 'level_clear' && w.starsEarned === 3, `Expected level_clear with 3 stars, got ${w.status}/${w.starsEarned}`);
+});
+
+test('9. Timed level expires into game_over when timer hits 0', () => {
+  const w = new SupermarketWorld({ levelIdx: 3 });
+  w.levelTimer = 0.05;
+  w.step(0.1);
+  assert(w.status === 'game_over', `Expected game_over, got ${w.status}`);
+});
+
+test('10. projWorld stays finite even near or behind camera', () => {
+  const cam = { x: 0, y: 130, z: 0 };
+  const p = projWorld(170, 0, NEAR_CLIP - 200, cam, 1280, 800, 320);
+  assert(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.scale), 'Projection returned NaN/Infinity');
+});
+
+test('11. Storage preserves supermarket3dLeaderboard & progress', () => {
+  const prevLb = localStorage.getItem('supermarket3dLeaderboard');
+  const prevPr = localStorage.getItem('supermarket3dProgress');
+  try {
+    addLeaderboardEntry({ name: 'TestShop', score: 77777, levels: 10 });
+    assert(loadLeaderboard()[0].name === 'TestShop', 'Leaderboard did not sort/save');
+    recordLevelClear(2, 3, 2500);
+    const pr = loadProgress();
+    assert(pr.unlocked >= 4 && pr.stars[2] === 3 && pr.bestScore >= 2500, 'Progress not saved');
+  } finally {
+    if (prevLb === null) localStorage.removeItem('supermarket3dLeaderboard');
+    else localStorage.setItem('supermarket3dLeaderboard', prevLb);
+    if (prevPr === null) localStorage.removeItem('supermarket3dProgress');
+    else localStorage.setItem('supermarket3dProgress', prevPr);
+  }
+});
+
+test('12. Full EN/RO translation key parity', () => {
+  assertI18nParity(TEXT);
+});
+
+// ===== Carbon v3 Upgrade Tests (13–24) =====
+test('13. Frame-rate invariant 3D camera smoothing matches across 60Hz and 120Hz', () => {
+  const w60 = new SupermarketWorld({ levelIdx: 0 });
+  const w120 = new SupermarketWorld({ levelIdx: 0 });
+  for (let i = 0; i < 30; i++) w60.step(1 / 60, { moveDir: 1 });
+  for (let i = 0; i < 60; i++) w120.step(1 / 120, { moveDir: 1 });
+  assert(Math.abs(w60.camera.z - w120.camera.z) < 0.05, `Camera z mismatch 60Hz=${w60.camera.z} vs 120Hz=${w120.camera.z}`);
+});
+
+test('14. 3D lateral lane steering shifts lanes cleanly when outside doorway & turns inside doorway', () => {
+  const w = new SupermarketWorld({ levelIdx: 3 }); // branching L4
+  w.player.z = 40; // far from first junction at z=260
+  const s1 = w.steerOrTurn('R');
+  assert(s1 && s1.type === 'lane' && w.player.lane === 1 && w.player.targetX === LANE_X, 'Expected right lane shift');
+  for (let i = 0; i < 20; i++) w.step(1 / 60);
+  assert(w.player.x > 40, `Expected smooth player.x interpolation > 40, got ${w.player.x}`);
+
+  // Move into first junction window -> steerOrTurn executes doorway turn!
+  const j0 = w.currentCorridor().junctions[0];
+  w.player.z = j0.z;
+  const s2 = w.steerOrTurn(j0.dir);
+  assert(s2 && s2.type === 'turn' && w.player.corridorId === j0.to, 'Expected doorway turn at active junction');
+});
+
+test('15. Smart Space/Grab findBestReachableSlot prioritizes On-List items over wrong shelf tiers', () => {
+  const w = new SupermarketWorld({ levelIdx: 0 }); // targets: bread, milk, apple
+  w.player.z = 120;
+  const best = w.findBestReachableSlot();
+  assert(best && w.level.targetItems.includes(best.id), `Expected On-List slot prioritized, got ${best?.id}`);
+});
+
+test('16. All 4 shoppers (Bunicul, Coco, Stitch, Lilo) have asymmetric 3D perks', () => {
+  assert(SHOPPERS.length === 4, 'Expected 4 playable 3D shoppers');
+  const wCoco = new SupermarketWorld({ levelIdx: 3, shopper: 'coco' });
+  assert(wCoco.promoKeySet.size === 3, `Expected Coco 3 promo slots, got ${wCoco.promoKeySet.size}`);
+  const promoKey = [...wCoco.promoKeySet][0];
+  let slot = null;
+  Object.values(wCoco.graph.corridors).forEach((c) => {
+    const f = c.products.find((p) => p.key === promoKey);
+    if (f) slot = f;
+  });
+  const t0 = wCoco.levelTimer;
+  const res = wCoco.grabProduct(slot, 100, 100);
+  assert(res.pts >= 390 && wCoco.levelTimer === t0 + 8, `Expected Coco +240 promo pts & +8s, got ${res.pts}/${wCoco.levelTimer - t0}`);
+
+  const wLilo = new SupermarketWorld({ levelIdx: 3, shopper: 'lilo' });
+  assert(wLilo.levelTimer === LEVELS[3].timer + 12, `Expected Lilo +12s clock, got ${wLilo.levelTimer}`);
+});
+
+test('17. Stitch sprints faster & drains less stamina than default', () => {
+  const wG = new SupermarketWorld({ levelIdx: 0, shopper: 'grandpa' });
+  const wS = new SupermarketWorld({ levelIdx: 0, shopper: 'stitch' });
+  for (let i = 0; i < 30; i++) {
+    wG.step(1 / 60, { moveDir: 1, sprint: true });
+    wS.step(1 / 60, { moveDir: 1, sprint: true });
+  }
+  assert(wS.player.z > wG.player.z + 10, `Expected Stitch faster sprint z: ${wS.player.z} vs ${wG.player.z}`);
+  assert(wS.player.stamina > wG.player.stamina + 4, 'Expected Stitch lower stamina drain');
+});
+
+test('18. 3D corridor floor pickups grant Espresso Turbo & Golden Coupon rewards', () => {
+  const w = new SupermarketWorld({ levelIdx: 3 });
+  const items = w.currentFloorItems();
+  const pu = items.find((it) => it.kind === 'coffee' || it.kind === 'coupon');
+  assert(pu, 'Expected floor pickup in corridor');
+  pu.kind = 'coffee';
+  w.player.x = pu.x;
+  w.player.targetX = pu.x;
+  w.player.z = pu.z - 5;
+  w.player.stamina = 25;
+  w.step(1 / 30, { moveDir: 1 });
+  assert(pu.collected && w.player.turboTimer > 4.9 && w.player.stamina === 100, 'Expected Espresso Turbo pickup');
+});
+
+test('19. 3D wet-floor puddle triggers slip slowdown only in matching lane (avoidable by steering!)', () => {
+  const w = new SupermarketWorld({ levelIdx: 3 });
+  const spill = w.currentFloorItems().find((it) => it.kind === 'spill');
+  assert(spill, 'Expected wet-floor spill on L4');
+  // Opposite lane avoids spill cleanly!
+  w.player.x = -spill.x;
+  w.player.targetX = -spill.x;
+  w.player.z = spill.z - 4;
+  w.step(1 / 30, { moveDir: 1 });
+  assert(w.player.slipTimer === 0, 'Opposite lane must dodge wet-floor puddle');
+
+  // Matching lane triggers slip!
+  w.player.x = spill.x;
+  w.player.targetX = spill.x;
+  w.player.z = spill.z - 4;
+  w.step(1 / 30, { moveDir: 1 });
+  assert(w.player.slipTimer > 0, 'Matching lane must trigger slipTimer');
+});
+
+test('20. 3D GPS corridorHasObjective & pingProduct locate needed branches and checkout', () => {
+  const w = new SupermarketWorld({ levelIdx: 3 });
+  const targetId = w.level.targetItems[0];
+  const cid = w.pingProduct(targetId);
+  assert(cid && w.corridorHasObjective(cid) && w.pingedProductId === targetId, 'Expected GPS branch ping');
+});
+
+test('21. 3D Sweep Rush mode chains waves with +20s time bonus & fresh branching store', () => {
+  const sw = new SupermarketWorld({ gameMode: 'sweep' });
+  assert(sw.gameMode === 'sweep' && sw.sweepWave === 1, 'Expected Sweep Wave 1');
+  const t0 = sw.levelTimer;
+  // Collect all Wave 1 items across corridors
+  for (const id of sw.level.targetItems) {
+    let entry = null;
+    Object.values(sw.graph.corridors).forEach((c) => {
+      const f = c.products.find((p) => p.id === id);
+      if (f) entry = f;
+    });
+    assert(entry, `Wave 1 item ${id} missing from graph`);
+    sw.grabProduct(entry, 100, 100);
+  }
+  assert(sw.triggerCheckout(), 'Expected Sweep checkout start');
+  for (let i = 0; i < 20; i++) sw.step(0.05);
+  assert(sw.status === 'play' && sw.sweepWave === 2 && sw.wavesCleared === 1, 'Sweep must continue into Wave 2');
+  assert(sw.player.cart.length === 0 && sw.levelTimer > t0 + 18, 'Expected cart reset & +20s clock boost');
+});
+
+test('22. Storage persists Lilo shopper, musicMuted & 3D Sweep best wave/score', () => {
+  const prevPr = localStorage.getItem('supermarket3dProgress');
+  try {
+    localStorage.removeItem('supermarket3dProgress');
+    saveProgress({ shopper: 'lilo', musicMuted: true });
+    recordSweepRun(5, 9200);
+    const pr = loadProgress();
+    assert(pr.shopper === 'lilo' && pr.musicMuted === true && pr.bestSweepWave === 5 && pr.bestSweepScore === 9200, 'Sweep/Lilo storage failed');
+  } finally {
+    if (prevPr === null) localStorage.removeItem('supermarket3dProgress');
+    else localStorage.setItem('supermarket3dProgress', prevPr);
+  }
+});
+
+test('23. Grandpa expanded grab reach exceeds standard reach', () => {
+  const wG = new SupermarketWorld({ levelIdx: 0, shopper: 'grandpa' });
+  const wS = new SupermarketWorld({ levelIdx: 0, shopper: 'stitch' });
+  assert(wG.grabReach() > wS.grabReach() + 40, 'Expected Grandpa wider grabReach');
+});
+
+test('24. Clean checkout awards extra shopper cleanBonus on 0 mistakes', () => {
+  const wClean = new SupermarketWorld({ levelIdx: 0, shopper: 'grandpa' });
+  wClean.level.targetItems.forEach((id) => {
+    const entry = wClean.currentCorridor().products.find((p) => p.id === id);
+    wClean.grabProduct(entry, 100, 100);
+  });
+  const beforeScan = wClean.score;
+  wClean.triggerCheckout();
+  for (let i = 0; i < 25; i++) wClean.step(0.05);
+  assert(wClean.score === beforeScan + 700, `Expected 500 + 200 Grandpa cleanBonus, got ${wClean.score - beforeScan}`);
+});
+
+summaryEl.className = failed === 0 ? 'ok' : 'bad';
+summaryEl.textContent = failed === 0
+  ? `ALL ${passed}/${passed + failed} TESTS PASSED`
+  : `${failed} FAILED (${passed}/${passed + failed} passed)`;
+</script>
+</body>
+</html>
