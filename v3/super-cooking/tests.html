@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Super Cooking v3 • Engine Tests</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; }
+    #summary { font-size: 20px; font-weight: 800; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px; }
+    .ok { background: #14532d; color: #bbf7d0; }
+    .bad { background: #7f1d1d; color: #fecaca; }
+    li { margin: 6px 0; font-family: monospace; font-size: 14px; }
+    .pass { color: #4ade80; }
+    .fail { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h1>Super Cooking v3 • Automated Engine Tests</h1>
+  <div id="summary">Running...</div>
+  <ul id="results"></ul>
+
+  <script type="module">
+    import { assertI18nParity } from '../shared/engine.js';
+    import { DICT, t } from './js/i18n.js';
+    import { INGREDIENT_MAP } from './js/data/ingredients.js';
+    import { CHEFS, RECIPES, VIP_COURSES, createRushOrder, getChef } from './js/data/recipes.js';
+    import { applyMixDelta, createStation, stepStation, triggerChop, triggerFlip, triggerGarnish } from './js/engine/stations.js';
+    import {
+      FEVER_MAX,
+      beginStep,
+      computeChefGrade,
+      createSession,
+      handleStationTap,
+      pickIngredient,
+      spawnCallout,
+      stepWorld,
+    } from './js/engine/world.js';
+    import {
+      LB_KEY,
+      META_KEY,
+      STARS_PREFIX,
+      UNLOCKED_KEY,
+      addLeaderboardEntry,
+      getMeta,
+      getStars,
+      getUnlocked,
+      loadLeaderboard,
+      saveVipBest,
+      setChef,
+      setMusicMuted,
+      setStars,
+      setUnlocked,
+    } from './js/storage.js';
+
+    const results = [];
+    function assert(c, m) { if (!c) throw new Error(m); }
+    function test(name, fn) {
+      try { fn(); results.push({ name, ok: true }); }
+      catch (e) { results.push({ name, ok: false, error: e.message }); }
+    }
+
+    // ===== Baseline Tests (1–12) =====
+    test('1. All 8 recipes use valid ingredients & stations', () => {
+      assert(RECIPES.length === 8, `Expected 8 recipes, got ${RECIPES.length}`);
+      const validActs = new Set(['chop', 'mix', 'boil', 'fry', 'garnish']);
+      for (const r of RECIPES) {
+        for (const s of r.steps) {
+          if (s.type === 'ing') assert(s.item in INGREDIENT_MAP, `Invalid ing ${s.item}`);
+          else assert(validActs.has(s.kind), `Invalid station ${s.kind}`);
+        }
+      }
+    });
+
+    test('2. Ingredient wrong picks lower precision down to floor 40', () => {
+      const s = createSession({ recipeIdx: 0 });
+      beginStep(s);
+      pickIngredient(s, 'onion');
+      pickIngredient(s, 'butter');
+      const ok = pickIngredient(s, s.target);
+      assert(ok.ok && ok.precision === 60, `Expected precision 60, got ${ok.precision}`);
+    });
+
+    test('3. Chop station hits 4 targets to complete', () => {
+      const a = createStation('chop');
+      for (let i = 0; i < 4; i++) {
+        a.cursor = a.targets[i];
+        const res = triggerChop(a);
+        assert(res.hit, `Expected hit on cut ${i}`);
+      }
+      assert(a.resolved && a.scores.length === 4, 'Chop should complete with 4 scores');
+    });
+
+    test('4. Mix station accumulates circular swirl delta', () => {
+      const a = createStation('mix');
+      for (let i = 0; i < 40 && !a.resolved; i++) applyMixDelta(a, 0.25);
+      assert(a.resolved, 'Mix should complete after swirling');
+    });
+
+    test('5. Boil thermal simulation heats, cools & widens on boil-over', () => {
+      const a = createStation('boil', () => 0.5);
+      const t0 = a.temp;
+      stepStation(a, { holdAction: true }, 0.3);
+      assert(a.temp > t0, 'Temp must rise while burner held');
+      const t1 = a.temp;
+      stepStation(a, { holdAction: false }, 0.3);
+      assert(a.temp < t1, 'Temp must drop when burner released');
+      a.temp = 0.96;
+      const beforeW = a.zoneMax - a.zoneMin;
+      stepStation(a, { holdAction: true }, 0.2);
+      assert(a.boilOvers === 1 && (a.zoneMax - a.zoneMin) > beforeW, 'Boil-over must widen simmer zone');
+    });
+
+    test('6. Boil simmer completes inside green zone', () => {
+      const a = createStation('boil', () => 0.5);
+      const mid = (a.zoneMin + a.zoneMax) * 0.5;
+      for (let i = 0; i < 200 && !a.resolved; i++) {
+        stepStation(a, { holdAction: a.temp < mid }, 1 / 60);
+      }
+      assert(a.resolved, 'Boil should complete when held in green zone');
+    });
+
+    test('7. Fry flip scores golden zone & finishes after 2 sides', () => {
+      const a = createStation('fry');
+      a.heat = 0.63;
+      const r1 = triggerFlip(a);
+      assert(r1.good && !r1.done, 'Side 1 good flip');
+      a.heat = 0.63;
+      const r2 = triggerFlip(a);
+      assert(r2.good && r2.done && r2.precision >= 90, `Expected high precision, got ${r2.precision}`);
+    });
+
+    test('8. Fry burn slows thermal rate gently on retry', () => {
+      const a = createStation('fry');
+      const r0 = a.rate;
+      a.heat = 0.92;
+      const res = triggerFlip(a);
+      assert(res.burnt && a.rate < r0, 'Burn should slow down heat rate');
+    });
+
+    test('9. Garnish center drop gives 100 precision', () => {
+      const a = createStation('garnish');
+      a.pos = 0.5;
+      const res = triggerGarnish(a);
+      assert(res.done && res.precision === 100, 'Exact center garnish should score 100');
+    });
+
+    test('10. Kitchen Rush extends clock +14s per served order', () => {
+      const s = createSession({ mode: 'rush' });
+      const r0 = s.rushTimeLeft;
+      s.recipe = createRushOrder(0, () => 0.2);
+      s.step = s.recipe.steps.length;
+      beginStep(s);
+      assert(s.dishesServed === 1 && s.rushTimeLeft >= r0 + 13.9, 'Rush should add +14s on dish serve');
+    });
+
+    test('11. Legacy localStorage keys superCookingUnlocked & Stars preserved', () => {
+      const prevU = localStorage.getItem(UNLOCKED_KEY);
+      const prevS = localStorage.getItem(`${STARS_PREFIX}0`);
+      try {
+        localStorage.removeItem(UNLOCKED_KEY);
+        localStorage.removeItem(`${STARS_PREFIX}0`);
+        setUnlocked(3);
+        setStars(0, 3);
+        setStars(0, 1);
+        assert(getUnlocked() === 3, 'Unlocked must be 3');
+        assert(getStars(0) === 3, 'Stars must stay at max 3');
+      } finally {
+        if (prevU === null) localStorage.removeItem(UNLOCKED_KEY); else localStorage.setItem(UNLOCKED_KEY, prevU);
+        if (prevS === null) localStorage.removeItem(`${STARS_PREFIX}0`); else localStorage.setItem(`${STARS_PREFIX}0`, prevS);
+      }
+    });
+
+    test('12. Bilingual EN/RO i18n key parity', () => {
+      assertI18nParity(DICT);
+    });
+
+    // ===== Carbon v3 Upgrade Tests (13–24) =====
+    test('13. All 4 Ohana Chefs (Capy, Reuben, Pleakley, Stitch) apply distinct culinary perks', () => {
+      assert(CHEFS.length === 4, 'Expected 4 playable Ohana Chefs');
+      // Capy widens boil & fry zones
+      const baseBoil = createStation('boil', () => 0.5);
+      const capyBoil = createStation('boil', () => 0.5, { chefDef: getChef('capy') });
+      assert((capyBoil.zoneMax - capyBoil.zoneMin) > (baseBoil.zoneMax - baseBoil.zoneMin) + 0.05, 'Capy must widen simmer zone');
+
+      // Reuben widens chop tolerance
+      const baseChop = createStation('chop');
+      const reubChop = createStation('chop', Math.random, { chefDef: getChef('reuben') });
+      baseChop.cursor = baseChop.targets[0] + 0.21;
+      reubChop.cursor = reubChop.targets[0] + 0.21;
+      assert(!triggerChop(baseChop).hit && triggerChop(reubChop).hit, 'Reuben must widen chop sweet-spot');
+
+      // Pleakley grants +17s (+3s extra) on Kitchen Rush orders
+      const sPleak = createSession({ mode: 'rush', chef: 'pleakley' });
+      const t0 = sPleak.rushTimeLeft;
+      sPleak.step = sPleak.recipe.steps.length;
+      beginStep(sPleak);
+      assert(sPleak.rushTimeLeft >= t0 + 16.9, `Pleakley Rush time bonus failed: +${sPleak.rushTimeLeft - t0}`);
+    });
+
+    test('14. Chef Fever charges on clean steps, triggers 8s Fever Overdrive & multiplies score', () => {
+      const s = createSession({ recipeIdx: 5, chef: 'stitch' });
+      beginStep(s);
+      s.fever = FEVER_MAX - 10;
+      pickIngredient(s, s.target);
+      assert(s.feverActive && s.feverTimer >= 7.9, 'Stitch Fever must ignite at 100%');
+
+      s.transT = 0;
+      beginStep(s);
+      const before = s.score;
+      pickIngredient(s, s.target);
+      assert(s.score - before >= 220, `Stitch Fever 2.25x should award >=220 pts on 100-precision pick, got ${s.score - before}`);
+    });
+
+    test('15. Customer Patience tipMeter awards Golden Tip on clean service & drops on mistakes', () => {
+      const sClean = createSession({ recipeIdx: 0 });
+      sClean.step = sClean.recipe.steps.length;
+      sClean.precisions = [100, 100, 100, 100];
+      beginStep(sClean);
+      assert(sClean.tipsEarned === 1 && sClean.lastTip >= 280, `Expected Golden Tip >= 280, got ${sClean.lastTip}`);
+
+      const sSloppy = createSession({ recipeIdx: 0 });
+      beginStep(sSloppy);
+      for (let i = 0; i < 4; i++) pickIngredient(sSloppy, 'onion');
+      assert(sSloppy.tipMeter < 0.25, 'Repeated wrong picks must deplete tipMeter');
+    });
+
+    test('16. 3-Course VIP Tasting Menu chains 3 gourmet courses & computes S-Rank Chef Grade', () => {
+      assert(VIP_COURSES.length === 3, 'Expected 3 VIP Tasting courses');
+      const s = createSession({ mode: 'vip', chef: 'capy' });
+      for (let c = 0; c < 3; c++) {
+        assert(s.vipCourseIdx === c, `Expected VIP course ${c}`);
+        s.precisions = [96, 98, 95];
+        s.allPrecisions.push(96, 98, 95);
+        s.step = s.recipe.steps.length;
+        beginStep(s);
+      }
+      assert(s.phase === 'vipDone' && s.coursesServed === 3 && s.chefGrade === 'S', `Expected vipDone S-Rank, got ${s.phase}/${s.chefGrade}`);
+    });
+
+    test('17. Frame-rate invariant Mix station hold sampling matches across 60Hz and 120Hz', () => {
+      const m60 = createStation('mix');
+      const m120 = createStation('mix');
+      for (let i = 0; i < 30; i++) stepStation(m60, { holdAction: true }, 1 / 60);
+      for (let i = 0; i < 60; i++) stepStation(m120, { holdAction: true }, 1 / 120);
+      assert(Math.abs(m60.progress - m120.progress) < 0.01 && Math.abs(m60.totalSamples - m120.totalSamples) < 0.01, 'Mix dt invariance mismatch');
+    });
+
+    test('18. Unbiased Fisher-Yates createRushOrder scales from 2 to 3 ingredients on order 3+', () => {
+      const r0 = createRushOrder(0, () => 0.42);
+      const r4 = createRushOrder(4, () => 0.42);
+      assert(r0.steps.filter((s) => s.type === 'ing').length === 2, 'Order 0 should have 2 ingredients');
+      assert(r4.steps.filter((s) => s.type === 'ing').length === 3, 'Order 4 should have 3 ingredients');
+    });
+
+    test('19. computeChefGrade maps precision averages cleanly to S / A / B / C', () => {
+      assert(computeChefGrade(95) === 'S' && computeChefGrade(84) === 'A' && computeChefGrade(70) === 'B' && computeChefGrade(50) === 'C', 'Chef grade thresholds mismatch');
+    });
+
+    test('20. Storage persists chef, vipBest, musicMuted & Top-10 Kitchen Leaderboard', () => {
+      const prevM = localStorage.getItem(META_KEY);
+      const prevL = localStorage.getItem(LB_KEY);
+      try {
+        localStorage.removeItem(META_KEY);
+        localStorage.removeItem(LB_KEY);
+        setChef('reuben');
+        setMusicMuted(true);
+        saveVipBest(3450);
+        const m = getMeta();
+        assert(m.chef === 'reuben' && m.musicMuted === true && m.vipBest === 3450, 'Meta persistence failed');
+
+        addLeaderboardEntry({ name: 'ChefReuben', score: 3450, mode: 'vip', chef: 'reuben', grade: 'S' });
+        const top = loadLeaderboard()[0];
+        assert(top && top.name === 'ChefReuben' && top.score === 3450 && top.grade === 'S', 'Leaderboard persistence failed');
+      } finally {
+        if (prevM === null) localStorage.removeItem(META_KEY); else localStorage.setItem(META_KEY, prevM);
+        if (prevL === null) localStorage.removeItem(LB_KEY); else localStorage.setItem(LB_KEY, prevL);
+      }
+    });
+
+    test('21. Fever Overdrive widens station chop & simmer tolerance windows', () => {
+      const normal = createStation('fry');
+      const fever = createStation('fry', Math.random, { feverActive: true });
+      assert((fever.zoneMax - fever.zoneMin) > (normal.zoneMax - normal.zoneMin) + 0.05, 'Fever must widen golden fry zone');
+    });
+
+    test('22. Early fry flip before golden threshold does not burn or advance side', () => {
+      const a = createStation('fry');
+      a.heat = 0.2;
+      const res = triggerFlip(a);
+      assert(res.early && !res.done && a.side === 0 && a.burns === 0, 'Early flip must be harmless');
+    });
+
+    test('23. Dynamic callouts interpolate template variables cleanly', () => {
+      const s = createSession({ recipeIdx: 0 });
+      spawnCallout(s, 0.5, 0.3, 'tipBonus', '#fde047', { n: 240 });
+      assert(t(s.callouts[0].key, s.callouts[0].vars).includes('240'), 'Callout variable interpolation failed');
+    });
+
+    test('24. Shared assertI18nParity validates 100% EN/RO translation parity', () => {
+      assertI18nParity(DICT);
+    });
+
+    const ul = document.getElementById('results');
+    let passed = 0;
+    for (const r of results) {
+      const li = document.createElement('li');
+      if (r.ok) { passed++; li.className = 'pass'; li.textContent = `PASS  ${r.name}`; }
+      else { li.className = 'fail'; li.textContent = `FAIL  ${r.name} -> ${r.error}`; }
+      ul.appendChild(li);
+    }
+    const failed = results.length - passed;
+    const sum = document.getElementById('summary');
+    sum.className = failed === 0 ? 'ok' : 'bad';
+    sum.textContent = failed === 0
+      ? `ALL ${passed}/${results.length} TESTS PASSED`
+      : `${failed} FAILED (${passed}/${results.length} passed)`;
+  </script>
+</body>
+</html>

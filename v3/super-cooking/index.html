@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Super Cooking • Carbon v3</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="gameCanvas" aria-label="Super Cooking kitchen canvas"></canvas>
+
+  <!-- Top HUD -->
+  <header id="hudTop" class="hud-top" hidden>
+    <div class="hud-left">
+      <a class="hud-btn" href="../index.html" title="Ohana Arcade">🏠</a>
+      <div id="hudRecipe" class="hud-pill">Pineapple Juice</div>
+    </div>
+    <div class="hud-center-col">
+      <div id="hudDots" class="hud-dots"></div>
+      <div class="fever-bar-wrap">
+        <div class="fever-track"><div id="hudFeverFill" class="fever-fill"></div></div>
+        <span id="hudFeverText" class="fever-txt">FEVER</span>
+      </div>
+    </div>
+    <div class="hud-right">
+      <div id="hudTimer" class="hud-pill urgent-pill" hidden>90s</div>
+      <div id="hudScore" class="hud-pill">⭐ 0</div>
+      <button type="button" id="btnMusic" class="hud-btn" aria-label="Toggle music">🎵</button>
+      <button type="button" id="btnMute" class="hud-btn" aria-label="Toggle sound">🔊</button>
+      <button type="button" id="btnPause" class="hud-btn" aria-label="Pause">⏸</button>
+    </div>
+  </header>
+
+  <button type="button" id="btnAction" class="action-bar-btn" hidden>🍳 COOK!</button>
+
+  <!-- Title & Recipe Book Overlay -->
+  <section id="titleOverlay" class="title-overlay">
+    <div class="title-card">
+      <div class="title-top-row">
+        <a id="hubLink" class="hub-link" href="../index.html">← Ohana Arcade</a>
+        <div class="top-controls">
+          <button type="button" id="btnLbTitle" class="mini-pill-btn">🏆 Top 10</button>
+          <button type="button" id="btnMusicTitle" class="mini-pill-btn" aria-label="Toggle music">🎵</button>
+          <button type="button" id="btnMuteTitle" class="mini-pill-btn" aria-label="Toggle sound">🔊</button>
+          <div class="lang-switch">
+            <button type="button" id="btnLangEn" class="lang-btn active">EN</button>
+            <button type="button" id="btnLangRo" class="lang-btn">RO</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="carbonBadge" class="carbon-badge">💎 CARBON V3 • OHANA BISTRO</div>
+      <h1 id="titleMain" class="title-main">🍳 Super Cooking</h1>
+      <p id="titleSub" class="title-sub">4 Ohana Master Chefs • Chef Fever 2× • Golden Tips &amp; 3-Course VIP Tasting!</p>
+
+      <div id="chefLabel" class="picker-label">CHOOSE OHANA CHEF &amp; CULINARY PERK</div>
+      <div id="chefGrid" class="chef-grid"></div>
+
+      <div class="mode-tabs">
+        <button type="button" id="btnModeStory" class="tab-btn active">📖 Recipe Book</button>
+        <button type="button" id="btnModeRush" class="tab-btn">🔥 Kitchen Rush</button>
+        <button type="button" id="btnModeVip" class="tab-btn">👑 VIP Tasting</button>
+      </div>
+
+      <div id="recipeBlock">
+        <div id="recipeLabel" class="picker-label">Pick a Recipe</div>
+        <div id="recipeGrid" class="recipe-grid"></div>
+      </div>
+
+      <div id="rushBlock" class="rush-block" hidden>
+        <p id="rushBestText" class="rush-best">Best Rush: 0</p>
+        <button type="button" id="btnStartRush" class="btn-primary">🔥 Start Rush (90s)</button>
+      </div>
+
+      <div id="vipBlock" class="rush-block" hidden>
+        <p id="vipDescText" class="vip-desc"></p>
+        <p id="vipBestText" class="rush-best">Best VIP: 0</p>
+        <button type="button" id="btnStartVip" class="btn-primary">👑 Start 3-Course VIP Tasting</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pause Modal -->
+  <section id="pauseModal" class="modal-backdrop" hidden>
+    <div class="dialog-card">
+      <h2 id="pauseTitle">Paused</h2>
+      <p id="pauseSub" class="dialog-sub"></p>
+      <div class="dialog-actions">
+        <button type="button" id="btnResume" class="btn-primary">▶ Resume</button>
+        <button type="button" id="btnRestartPause" class="btn-secondary">🔄 Replay</button>
+        <button type="button" id="btnMenuPause" class="btn-ghost">🏠 Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Result Modal -->
+  <section id="resultModal" class="modal-backdrop" hidden>
+    <div class="dialog-card">
+      <div id="resStars" class="res-stars">⭐⭐⭐</div>
+      <h2 id="resTitle">Delicious!</h2>
+      <p id="resSub" class="dialog-sub"></p>
+      <div id="resGradeBadge" class="grade-badge">Chef Grade: S</div>
+      <div id="resStats" class="res-stats"></div>
+
+      <div id="saveScoreBox" class="save-score-box">
+        <input id="nameInput" type="text" maxlength="14" placeholder="Chef name" autocomplete="off">
+        <button type="button" id="btnSaveScore" class="btn-save">Save</button>
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" id="btnNextRecipe" class="btn-primary">Next Recipe →</button>
+        <button type="button" id="btnReplay" class="btn-secondary">🔄 Replay</button>
+        <button type="button" id="btnResLb" class="btn-secondary">🏆 Top 10</button>
+        <button type="button" id="btnResMenu" class="btn-ghost">🏠 Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Top-10 Leaderboard Modal -->
+  <section id="lbModal" class="modal-backdrop" hidden>
+    <div class="dialog-card">
+      <h2 id="lbTitle">🏆 Top Ohana Chefs</h2>
+      <div id="lbList" class="lb-list"></div>
+      <div class="dialog-actions">
+        <button type="button" id="btnLbClose" class="btn-primary">Close</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
