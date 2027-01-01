@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Super Batter v3 — Engine Tests</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; }
+    .pass { color: #4ade80; }
+    .fail { color: #f87171; }
+    pre { background: #1e293b; padding: 14px; border-radius: 10px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <h1 id="summary">Running tests…</h1>
+  <pre id="out"></pre>
+  <script type="module">
+    import { assertI18nParity } from '../shared/engine.js';
+    import { BATTERS, LEVEL_COUNT, getLevelConfig } from './js/engine/levels.js';
+    import {
+      SWEET_SPOT_X,
+      MISS_X,
+      GROUND_Y,
+      MAX_HEARTS,
+      BLITZ_DURATION,
+      TELEGRAPH_SEC,
+      POWER_CHARGE_MAX,
+      PITCH_TYPES,
+      createWorld,
+      spawnPitch,
+      computeHitPhysics,
+      startSwingCharge,
+      releaseSwingCharge,
+      triggerSwing,
+      stepWorld,
+      seedDemoScene,
+      addPopup,
+    } from './js/engine/world.js';
+    import {
+      UNLOCKED_KEY,
+      STARS_PREFIX,
+      META_KEY,
+      LB_KEY,
+      getUnlocked,
+      setUnlocked,
+      getStars,
+      setStars,
+      loadMeta,
+      saveMeta,
+      loadLeaderboard,
+      addLeaderboardEntry,
+    } from './js/storage.js';
+    import { STRINGS } from './js/i18n.js';
+
+    const tests = [];
+    function test(name, fn) { tests.push({ name, fn }); }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Assertion failed'); }
+
+    // ===== Baseline Tests (1–12) =====
+    test('1. getLevelConfig(1..12) ramps difficulty & unlocks pitches cleanly', () => {
+      const l1 = getLevelConfig(1);
+      const l4 = getLevelConfig(4);
+      const l6 = getLevelConfig(6);
+      const l8 = getLevelConfig(8);
+      const l9 = getLevelConfig(9);
+      const l12 = getLevelConfig(12);
+      assert(l1.curveChance === 0 && l1.changeupChance === 0 && l1.fireChance === 0 && l1.goldChance === 0, 'L1 should be fastballs only');
+      assert(l4.curveChance > 0, 'Curveballs unlock at L4');
+      assert(l6.changeupChance > 0, 'Changeups unlock at L6');
+      assert(l8.fireChance > 0, 'Fireballs unlock at L8');
+      assert(l9.goldChance > 0, 'Golden balls unlock at L9');
+      assert(l12.speedMax > l1.speedMax && l12.minGapSec < l1.minGapSec && l12.target > l1.target, 'Difficulty must ramp');
+    });
+
+    test('2. Pitch telegraph counts down and spawns ball cleanly', () => {
+      const w = createWorld({ mode: 'campaign', level: 1, seed: 2 });
+      w.spawnTimer = 0.01;
+      stepWorld(w, 0.02);
+      assert(w.telegraphTimer > 0 && w.balls.length === 0, 'Telegraph should precede ball spawn');
+      for (let i = 0; i < 15; i++) stepWorld(w, 0.04);
+      assert(w.balls.length === 1 && !w.balls[0].hit, 'Ball must spawn when telegraph finishes');
+    });
+
+    test('3. Perfect sweet-spot swing launches Home Run (>=110m), hit-stop & increments stats', () => {
+      const w = createWorld({ mode: 'campaign', level: 1, seed: 3 });
+      const b = spawnPitch(w, PITCH_TYPES.FAST);
+      b.x = SWEET_SPOT_X + 2;
+      b.y = 340;
+      triggerSwing(w);
+      stepWorld(w, 0.05);
+      stepWorld(w, 0.01);
+      assert(b.hit && b.launched, 'Ball should be launched on sweet-spot swing');
+      assert(w.homeRuns === 1 && w.perfects === 1 && w.longestDist >= 110, `Expected HR >= 110m, got ${w.longestDist}m`);
+      assert(w.hitStop > 0, 'Home run must trigger hit-stop');
+    });
+
+    test('4. Early/late contact yields shorter distance & lower exit velocity', () => {
+      const ball = { type: PITCH_TYPES.FAST };
+      const perf = computeHitPhysics(ball, 2, false, () => 0.5);
+      const good = computeHitPhysics(ball, 42, false, () => 0.5);
+      const ok = computeHitPhysics(ball, 68, false, () => 0.5);
+      assert(perf.quality === 'perfect' && good.quality === 'good' && ok.quality === 'ok', 'Quality tiers mismatch');
+      assert(perf.distanceM > good.distanceM && good.distanceM > ok.distanceM, 'Distance must decrease off sweet-spot');
+      assert(perf.vx > good.vx && good.vx > ok.vx, 'Exit velocity must decrease off sweet-spot');
+    });
+
+    test('5. Fireball sweet-spot triggers Supernova 2x bonus & extra distance', () => {
+      const norm = computeHitPhysics({ type: PITCH_TYPES.FAST }, 0, false, () => 0.5);
+      const fire = computeHitPhysics({ type: PITCH_TYPES.FIRE }, 0, false, () => 0.5);
+      assert(fire.isSupernova, 'Fireball sweet spot must trigger supernova');
+      assert(fire.distanceM >= 165 && fire.distanceM > norm.distanceM, 'Supernova distance should exceed normal HR');
+      assert(fire.points >= norm.points * 2, 'Supernova should pay at least 2x');
+    });
+
+    test('6. Golden ball awards 3x points and heals +1 lost heart (capped at maxHearts)', () => {
+      const w = createWorld({ mode: 'campaign', level: 10, seed: 6 });
+      w.hearts = 1;
+      const b = spawnPitch(w, PITCH_TYPES.GOLD);
+      b.x = SWEET_SPOT_X;
+      b.y = 340;
+      triggerSwing(w);
+      stepWorld(w, 0.05);
+      stepWorld(w, 0.01);
+      assert(w.hearts === 2, 'Golden ball hit must restore 1 lost heart');
+      const gPts = computeHitPhysics({ type: PITCH_TYPES.GOLD }, 0, false, () => 0.5).points;
+      const fPts = computeHitPhysics({ type: PITCH_TYPES.FAST }, 0, false, () => 0.5).points;
+      assert(gPts === fPts * 3, 'Golden ball must pay 3x points');
+    });
+
+    test('7. Slugger Power activates at full charge, doubles points & widens sweet spot', () => {
+      const w = createWorld({ mode: 'campaign', level: 5, seed: 7 });
+      w.powerCharge = POWER_CHARGE_MAX - 5;
+      const b = spawnPitch(w, PITCH_TYPES.FAST);
+      b.x = SWEET_SPOT_X;
+      b.y = 340;
+      triggerSwing(w);
+      stepWorld(w, 0.05);
+      stepWorld(w, 0.01);
+      assert(w.powerActive && w.powerTimer > 6.0, 'Slugger Power should activate at full charge');
+      const reg = computeHitPhysics({ type: PITCH_TYPES.FAST }, 45, false, () => 0.5);
+      const pow = computeHitPhysics({ type: PITCH_TYPES.FAST }, 45, true, () => 0.5);
+      assert(pow.isHomeRun && !reg.isHomeRun, 'Slugger Power widens HR sweet spot');
+      assert(pow.points > reg.points, 'Slugger Power boosts points');
+    });
+
+    test('8. Passing MISS_X deducts 1 heart, breaks combo & fails at 0 hearts', () => {
+      const w = createWorld({ mode: 'campaign', level: 1, seed: 8 });
+      w.combo = 5;
+      for (let i = 0; i < MAX_HEARTS; i++) {
+        const b = spawnPitch(w, PITCH_TYPES.FAST);
+        b.x = MISS_X - 4;
+        b.y = 360;
+        stepWorld(w, 0.02);
+      }
+      assert(w.hearts === 0 && w.misses === MAX_HEARTS && w.combo === 0, 'Misses must remove hearts and reset combo');
+      assert(w.phase === 'failed', 'Campaign should enter failed phase at 0 hearts');
+    });
+
+    test('9. Clearing campaign target awards stars; Level 12 enters champion phase', () => {
+      const w1 = createWorld({ mode: 'campaign', level: 1, seed: 9 });
+      w1.hits = w1.cfg.target - 1;
+      w1.perfects = w1.hits;
+      const b = spawnPitch(w1, PITCH_TYPES.FAST);
+      b.x = SWEET_SPOT_X;
+      b.y = 340;
+      triggerSwing(w1);
+      for (let i = 0; i < 30; i++) stepWorld(w1, 0.03);
+      assert(w1.phase === 'complete' && w1.finalStars === 3, `Expected complete with 3 stars, got ${w1.phase}/${w1.finalStars}`);
+
+      const w12 = createWorld({ mode: 'campaign', level: LEVEL_COUNT, seed: 10 });
+      w12.hits = w12.cfg.target - 1;
+      w12.perfects = w12.hits;
+      const b12 = spawnPitch(w12, PITCH_TYPES.FAST);
+      b12.x = SWEET_SPOT_X;
+      b12.y = 340;
+      triggerSwing(w12);
+      for (let i = 0; i < 30; i++) stepWorld(w12, 0.03);
+      assert(w12.phase === 'champion', 'Clearing Level 12 must trigger champion phase');
+    });
+
+    test('10. Home Run Derby tracks endless score & longestDist until 0 hearts', () => {
+      const w = createWorld({ mode: 'derby', seed: 11 });
+      const b = spawnPitch(w, PITCH_TYPES.FIRE);
+      b.x = SWEET_SPOT_X + Math.abs(b.vx) * 0.05;
+      b.y = 340;
+      triggerSwing(w);
+      stepWorld(w, 0.05);
+      stepWorld(w, 0.01);
+      assert(w.score > 0 && w.longestDist >= 165 && w.phase === 'play', `Derby must continue after hits (got score=${w.score}, dist=${w.longestDist}, phase=${w.phase})`);
+      w.hearts = 1;
+      w.hitStop = 0;
+      const m = spawnPitch(w, PITCH_TYPES.FAST);
+      m.x = MISS_X - 5;
+      m.y = 360;
+      stepWorld(w, 0.02);
+      assert(w.phase === 'derbyOver', 'Derby should end with derbyOver at 0 hearts');
+    });
+
+    test('11. Curveball & Changeup produce distinct trajectories from Fastball', () => {
+      const wf = createWorld({ mode: 'campaign', level: 8, seed: 12 });
+      const wc = createWorld({ mode: 'campaign', level: 8, seed: 12 });
+      const wv = createWorld({ mode: 'campaign', level: 8, seed: 12 });
+      const bf = spawnPitch(wf, PITCH_TYPES.FAST);
+      const bc = spawnPitch(wc, PITCH_TYPES.CHANGEUP);
+      const bv = spawnPitch(wv, PITCH_TYPES.CURVE);
+      for (let i = 0; i < 20; i++) {
+        stepWorld(wf, 0.02);
+        stepWorld(wc, 0.02);
+        stepWorld(wv, 0.02);
+      }
+      assert(bc.x > bf.x, 'Changeup should travel slower than fastball');
+      assert(Math.abs(bv.y - bf.y) > 4, 'Curveball vertical arc should diverge from fastball');
+    });
+
+    test('12. Storage preserves superBatterUnlocked & superBatterStars0..11; EN/RO keys match', () => {
+      const prevU = localStorage.getItem(UNLOCKED_KEY);
+      const prevS = localStorage.getItem(`${STARS_PREFIX}0`);
+      try {
+        localStorage.setItem(UNLOCKED_KEY, '4');
+        assert(getUnlocked() === 4, 'Must read superBatterUnlocked');
+        setUnlocked(2);
+        assert(getUnlocked() === 4, 'Must not regress unlocked level');
+        setUnlocked(6);
+        assert(localStorage.getItem(UNLOCKED_KEY) === '6', 'Must write superBatterUnlocked');
+        localStorage.setItem(`${STARS_PREFIX}0`, '2');
+        assert(getStars(0) === 2, 'Must read superBatterStars0');
+        setStars(0, 1);
+        assert(getStars(0) === 2, 'Must keep best stars');
+        setStars(0, 3);
+        assert(localStorage.getItem(`${STARS_PREFIX}0`) === '3', 'Must write superBatterStars0');
+      } finally {
+        if (prevU === null) localStorage.removeItem(UNLOCKED_KEY); else localStorage.setItem(UNLOCKED_KEY, prevU);
+        if (prevS === null) localStorage.removeItem(`${STARS_PREFIX}0`); else localStorage.setItem(`${STARS_PREFIX}0`, prevS);
+      }
+      assertI18nParity(STRINGS);
+    });
+
+    // ===== Carbon v3 Upgrade Tests (13–24) =====
+    test('13. Swept plate contact catches high-speed Level 12 Fireballs crossing SWEET_SPOT_X across 50ms frame', () => {
+      const w = createWorld({ mode: 'campaign', level: 12, seed: 21 });
+      const b = spawnPitch(w, PITCH_TYPES.FIRE);
+      // Place ball 28px ahead of SWEET_SPOT_X so a 50ms step (~38px travel) crosses straight over SWEET_SPOT_X
+      b.x = SWEET_SPOT_X + 28;
+      b.y = 340;
+      triggerSwing(w);
+      stepWorld(w, 0.05);
+      assert(b.hit && b.launched && w.perfects === 1, 'Swept contact must register perfect hit across SWEET_SPOT_X');
+    });
+
+    test('14. Hold-to-Charge Power Swing boosts exit velocity, HR carry (+20m+) & score', () => {
+      const w = createWorld({ mode: 'derby', seed: 22 });
+      startSwingCharge(w);
+      for (let i = 0; i < 14; i++) stepWorld(w, 0.05);
+      assert(w.chargingSwing && w.chargeHold >= 0.99, `Expected full chargeHold, got ${w.chargeHold}`);
+      const b = spawnPitch(w, PITCH_TYPES.FAST);
+      b.x = SWEET_SPOT_X + 10;
+      b.y = 340;
+      releaseSwingCharge(w);
+      stepWorld(w, 0.05);
+      const uncharged = computeHitPhysics({ type: PITCH_TYPES.FAST }, 0, false, () => 0.5);
+      assert(b.launched && w.longestDist >= uncharged.distanceM + 18, `Expected charged HR boost, got ${w.longestDist}m vs ${uncharged.distanceM}m`);
+      assert(w.score > uncharged.points, 'Charged swing must award bonus points');
+    });
+
+    test('15. All 4 Ohana Sluggers (Exp. 608, Stitch, Gantu, Angel) apply distinct asymmetric perks', () => {
+      assert(BATTERS.length === 4, 'Expected 4 playable Ohana Sluggers');
+      const wGantu = createWorld({ mode: 'campaign', level: 1, batter: 'gantu', seed: 25 });
+      assert(wGantu.hearts === 4 && wGantu.maxHearts === 4, 'Gantu must start with 4 hearts');
+      const resDefault = computeHitPhysics({ type: PITCH_TYPES.FAST }, 0, false, () => 0.5);
+      const resGantu = computeHitPhysics({ type: PITCH_TYPES.FAST }, 0, false, () => 0.5, { distMult: wGantu.batterDef.distMult });
+      assert(resGantu.distanceM >= resDefault.distanceM + 20, 'Gantu must hit +18% farther');
+
+      const wStitch = createWorld({ mode: 'campaign', level: 1, batter: 'stitch', seed: 26 });
+      const wExp = createWorld({ mode: 'campaign', level: 1, batter: 'exp608', seed: 26 });
+      assert(wStitch.swingDuration < wExp.swingDuration * 0.8, 'Stitch must swing faster than default');
+
+      const wAngel = createWorld({ mode: 'campaign', level: 9, batter: 'angel', seed: 27 });
+      wAngel.powerCharge = POWER_CHARGE_MAX - 2;
+      const b = spawnPitch(wAngel, PITCH_TYPES.FAST);
+      b.x = SWEET_SPOT_X + 5;
+      triggerSwing(wAngel);
+      stepWorld(wAngel, 0.05);
+      stepWorld(wAngel, 0.01);
+      assert(wAngel.powerActive && wAngel.powerTimer > 9.0, `Angel Slugger Power should last >9s, got ${wAngel.powerTimer}`);
+    });
+
+    test('16. 6th Pitch Type (Splitter) unlocks at L10+, drops sharply near plate & pays 1.5x points', () => {
+      assert(getLevelConfig(1).splitterChance === 0 && getLevelConfig(10).splitterChance > 0, 'Splitter should unlock at L10');
+      const wf = createWorld({ mode: 'campaign', level: 11, seed: 31 });
+      const ws = createWorld({ mode: 'campaign', level: 11, seed: 31 });
+      const bf = spawnPitch(wf, PITCH_TYPES.FAST);
+      const bs = spawnPitch(ws, PITCH_TYPES.SPLITTER);
+      bf.x = 500; bf.y = 260; bf.vy = 0;
+      bs.x = 500; bs.y = 260; bs.vy = 0;
+      for (let i = 0; i < 10; i++) {
+        stepWorld(wf, 0.02);
+        stepWorld(ws, 0.02);
+      }
+      assert(bs.y > bf.y + 15, `Splitter must drop sharply near plate (${bs.y} vs ${bf.y})`);
+      const fHit = computeHitPhysics({ type: PITCH_TYPES.FAST }, 0, false, () => 0.5);
+      const sHit = computeHitPhysics({ type: PITCH_TYPES.SPLITTER }, 0, false, () => 0.5);
+      assert(sHit.points === Math.round(fHit.points * 1.5), 'Splitter must award 1.5x points');
+    });
+
+    test('17. Launched ball flying through Outfield Bullseye Ring awards bonus points & power charge', () => {
+      const w = createWorld({ mode: 'derby', seed: 33 });
+      const tgt = w.targets[0];
+      const b = spawnPitch(w, PITCH_TYPES.FAST);
+      b.hit = true;
+      b.launched = true;
+      b.x = tgt.x - 5;
+      b.y = tgt.y;
+      b.vx = 400;
+      b.vy = 0;
+      stepWorld(w, 0.02);
+      assert(w.targetHits === 1 && w.score >= tgt.pts && tgt.cooldown > 1.0, 'Bullseye ring hit failed');
+      assert(w.powerCharge >= 22, 'Bullseye must charge Slugger Power');
+    });
+
+    test('18. Launched ball smashing Outfield Scoreboard triggers fireworks & +250 bonus', () => {
+      const w = createWorld({ mode: 'derby', seed: 34 });
+      const b = spawnPitch(w, PITCH_TYPES.FAST);
+      b.hit = true;
+      b.launched = true;
+      b.x = 500;
+      b.y = GROUND_Y - 96;
+      b.vx = 300;
+      b.vy = 0;
+      stepWorld(w, 0.02);
+      assert(b.smashedBoard && w.boardSparkT > 0.5 && w.score >= 250, 'Scoreboard smash bonus failed');
+    });
+
+    test('19. Ballpark Wind increases tailwind HR carry vs headwind', () => {
+      const head = computeHitPhysics({ type: PITCH_TYPES.FAST }, 0, false, () => 0.5, { windMps: -5 });
+      const tail = computeHitPhysics({ type: PITCH_TYPES.FAST }, 0, false, () => 0.5, { windMps: 5 });
+      assert(tail.distanceM >= head.distanceM + 20, `Expected tailwind carry > headwind (${tail.distanceM}m vs ${head.distanceM}m)`);
+    });
+
+    test('20. Target Blitz (60s) mode extends time on Bullseye hits, penalizes misses by -2.5s & ends at 0s', () => {
+      const w = createWorld({ mode: 'blitz', seed: 38 });
+      assert(w.blitzTimer === BLITZ_DURATION, 'Blitz should start at 60s');
+      // Miss penalizes time, NOT hearts!
+      const m = spawnPitch(w, PITCH_TYPES.FAST);
+      m.x = MISS_X - 4;
+      stepWorld(w, 0.02);
+      assert(w.phase === 'play' && w.blitzTimer < BLITZ_DURATION - 2.4, 'Blitz miss must deduct 2.5s without ending run');
+
+      // Bullseye extends +3s!
+      const tBefore = w.blitzTimer;
+      const tgt = w.targets[0];
+      const b = spawnPitch(w, PITCH_TYPES.FAST);
+      b.hit = true;
+      b.launched = true;
+      b.x = tgt.x - 4;
+      b.y = tgt.y;
+      b.vx = 300;
+      b.vy = 0;
+      stepWorld(w, 0.02);
+      assert(w.blitzTimer > tBefore + 2.8, 'Blitz bullseye must add +3s bonus time');
+
+      w.blitzTimer = 0.02;
+      stepWorld(w, 0.05);
+      assert(w.phase === 'blitzOver', 'Blitz must enter blitzOver when timer reaches 0');
+    });
+
+    test('21. Frame-rate invariant popup velocity damping matches across 60Hz and 120Hz', () => {
+      const w60 = createWorld({ mode: 'derby', seed: 41 });
+      const w120 = createWorld({ mode: 'derby', seed: 41 });
+      addPopup(w60, 300, 300, 'HR!');
+      addPopup(w120, 300, 300, 'HR!');
+      for (let i = 0; i < 30; i++) stepWorld(w60, 1 / 60);
+      for (let i = 0; i < 60; i++) stepWorld(w120, 1 / 120);
+      assert(Math.abs(w60.popups[0].vy - w120.popups[0].vy) < 0.01, `Popup vy mismatch: ${w60.popups[0].vy} vs ${w120.popups[0].vy}`);
+    });
+
+    test('22. Storage persists batter, blitzBest, musicMuted & Top-10 Leaderboard', () => {
+      const prevM = localStorage.getItem(META_KEY);
+      const prevL = localStorage.getItem(LB_KEY);
+      try {
+        localStorage.removeItem(META_KEY);
+        localStorage.removeItem(LB_KEY);
+        saveMeta({ batter: 'gantu', blitzBest: 4200, musicMuted: true });
+        const m = loadMeta();
+        assert(m.batter === 'gantu' && m.blitzBest === 4200 && m.musicMuted === true, 'Meta fields failed');
+        addLeaderboardEntry({ name: 'Stitch626', score: 8850, dist: 198, mode: 'blitz', batter: 'stitch' });
+        const top = loadLeaderboard()[0];
+        assert(top && top.name === 'Stitch626' && top.score === 8850 && top.dist === 198, 'Leaderboard persistence failed');
+      } finally {
+        if (prevM === null) localStorage.removeItem(META_KEY); else localStorage.setItem(META_KEY, prevM);
+        if (prevL === null) localStorage.removeItem(LB_KEY); else localStorage.setItem(LB_KEY, prevL);
+      }
+    });
+
+    test('23. seedDemoScene populates live outfield trajectories & targets cleanly', () => {
+      const w = createWorld({ mode: 'campaign', level: 1, batter: 'stitch', seed: 44 });
+      seedDemoScene(w);
+      assert(w.balls.length >= 2 && w.targets.length === 2 && w.popups.length >= 1, 'Demo scene incomplete');
+    });
+
+    test('24. Shared assertI18nParity validates 100% EN/RO translation parity', () => {
+      assertI18nParity(STRINGS);
+    });
+
+    const out = document.getElementById('out');
+    const summary = document.getElementById('summary');
+    let passed = 0;
+    const lines = [];
+    for (const tc of tests) {
+      try {
+        tc.fn();
+        passed++;
+        lines.push(`PASS: ${tc.name}`);
+      } catch (err) {
+        lines.push(`FAIL: ${tc.name} — ${err.message}`);
+      }
+    }
+    const allOk = passed === tests.length;
+    summary.textContent = allOk ? `ALL ${passed}/${tests.length} TESTS PASSED` : `${passed}/${tests.length} TESTS PASSED`;
+    summary.className = allOk ? 'pass' : 'fail';
+    out.textContent = lines.join('\n');
+    document.title = summary.textContent;
+  </script>
+</body>
+</html>
