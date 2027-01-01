@@ -1281,19 +1281,19 @@ const GAMES = [
   {
     id: 'super-roll',
     category: 'sports',
-    accent: '#60a5fa',
-    badge: 'NEW • 20 LVL',
-    badgeRo: 'NOU • 20 NIV',
+    accent: '#2dd4bf',
+    badge: 'CARBON V3',
+    badgeRo: 'CARBON V3',
     featured: true,
-    chips: ['Slopes & Dash', 'Double-Jump', '4 Skins'],
-    chipsRo: ['Pante & Dash', 'Dublu-Salt', '4 Skinuri'],
+    chips: ['4 Hero Perks', 'Meteor Slam & Bumpers', 'Endless Rush'],
+    chipsRo: ['4 Abilități', 'Meteor Slam & Pinball', 'Cursă Infinită'],
     title: 'Super Roll',
     href: 'super-roll/index.html',
     icon: '🌀',
-    desc: 'Momentum rolling-ball platformer! Roll Stitch, Angel, Reuben, or Leroy across 20 worlds with slopes, Bounce Springs, Turbo Pads, Moving & Crumble platforms, Double-Jump, Spin-Dash & Golden Rings!',
-    descRo: 'Platformer cu bilă și viteză! Rulează cu Stitch, Angel, Reuben sau Leroy prin 20 de lumi cu pante, arcuri, rampe turbo, platforme mobile și fragile, Dublu-Salt, Spin-Dash și Cercuri de Aur!',
-    short: 'Slopes, Double-Jump, Dash & 20 Worlds',
-    shortRo: 'Pante, Dublu-Salt, Dash & 20 Lumi',
+    desc: 'Carbon v3 Momentum Runner! Roll Stitch, Angel, Reuben, or Leroy with asymmetric perks, unleash Meteor Slams & Mega Vaults, bounce off Jumba Pinball Bumpers, grab Wing/Magnet Orbs, and conquer 20 worlds or Endless Momentum Rush!',
+    descRo: 'Momentum Runner Carbon v3! Rulează cu Stitch, Angel, Reuben sau Leroy cu abilități unice, fă Meteor Slam și Mega Salt, sari din Bumpere Pinball, culege sfere Aripi/Magnet și cucerește 20 de lumi sau Cursa Infinită!',
+    short: '4 Perks, Meteor Slam, Bumpers & Endless',
+    shortRo: '4 Abilități, Slam, Pinball & Infinit',
   },
 ];
 
@@ -1380,6 +1380,7 @@ const READY_V3 = new Set([
   'super-cooking',
   'super-jumper',
   'super-rings',
+  'super-roll',
 ]);
 const activeV3Games = GAMES.filter(g => READY_V3.has(g.id));
 const sortedGames = activeV3Games.slice().sort((a, b) => a.title.localeCompare(b.title));

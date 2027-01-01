@@ -136,3 +136,20 @@ export function resolveCircleAABB(cx, cy, r, box) {
   if (minPen === top) return { x: cx, y: box.y - r, hit: true, nx: 0, ny: -1 };
   return { x: cx, y: box.y + box.h + r, hit: true, nx: 0, ny: 1 };
 }
+
+/**
+ * Squared distance from point (px, py) to 2D line segment (ax, ay) -> (bx, by).
+ * Useful for continuous swept circle/segment hit detection without tunneling.
+ */
+export function distToSegmentSq(px, py, ax, ay, bx, by) {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const lenSq = vx * vx + vy * vy;
+  let t = 0;
+  if (lenSq > 1e-8) {
+    t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / lenSq));
+  }
+  const dx = px - (ax + vx * t);
+  const dy = py - (ay + vy * t);
+  return dx * dx + dy * dy;
+}
