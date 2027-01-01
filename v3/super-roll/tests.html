@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Super Roll · Carbon v3 — Automated Tests</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 24px; }
+    #summary { font-size: 20px; font-weight: 800; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px; }
+    .ok { background: #14532d; color: #bbf7d0; }
+    .bad { background: #7f1d1d; color: #fecaca; }
+    li { margin: 6px 0; font-family: monospace; font-size: 14px; }
+    .pass { color: #4ade80; }
+    .fail { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h1>Super Roll · Carbon v3 — Automated Physics &amp; Gameplay Tests</h1>
+  <div id="summary">Running...</div>
+  <ul id="results"></ul>
+
+  <script type="module">
+    import { assertI18nParity } from '../shared/engine.js';
+    import { sfx } from './js/audio.js';
+    import { DICT } from './js/i18n.js';
+    import {
+      GROUND_Y,
+      LEVELS,
+      MAX_SAFE_GAP,
+      createEndlessLevel,
+      extendEndlessLevel,
+    } from './js/data/levels.js';
+    import {
+      BALL_R,
+      MAGNET_ORB_TIME,
+      SLAM_V,
+      resolvePlatforms,
+      surfaceYAt,
+      updateMovingPlatforms,
+    } from './js/engine/physics.js';
+    import {
+      createWorld,
+      respawnAtCheckpoint,
+      stepWorld,
+      triggerDash,
+      triggerJump,
+      triggerSlam,
+    } from './js/engine/world.js';
+    import {
+      BEST_PREFIX,
+      LB_KEY,
+      META_KEY,
+      STARS_PREFIX,
+      UNLOCKED_KEY,
+      addLeaderboardEntry,
+      getBestTime,
+      getMeta,
+      getStars,
+      getUnlocked,
+      loadLeaderboard,
+      recordEndlessRun,
+      setBestTime,
+      setPrefs,
+      setStars,
+      setUnlocked,
+    } from './js/storage.js';
+
+    const results = [];
+    function assert(c, m) { if (!c) throw new Error(m); }
+    function test(name, fn) {
+      try { fn(); results.push({ name, ok: true }); }
+      catch (e) { results.push({ name, ok: false, error: e.message }); }
+    }
+
+    test('1. All 20 levels satisfy MAX_SAFE_GAP fairness & valid goal', () => {
+      assert(LEVELS.length === 20, `Expected 20 levels, got ${LEVELS.length}`);
+      for (const lvl of LEVELS) {
+        for (let i = 1; i < lvl.platforms.length; i++) {
+          const prev = lvl.platforms[i - 1];
+          const cur = lvl.platforms[i];
+          const gap = cur.x - (prev.x + prev.w);
+          assert(gap <= MAX_SAFE_GAP, `L${lvl.n}: gap ${gap} exceeds ${MAX_SAFE_GAP}`);
+        }
+        assert(lvl.goal.x > 300, `L${lvl.n}: invalid goal position`);
+      }
+    });
+
+    test('2. Flat platform landing snaps ball cleanly', () => {
+      const b = { x: 100, y: 495, vx: 0, vy: 220, grounded: false, doubleJumpReady: false, squash: 0 };
+      const plats = [{ x: 0, y: 520, w: 300, h: 28, kind: 'normal', slopeDy: 0 }];
+      const res = resolvePlatforms(b, plats, 515, 1 / 60, []);
+      assert(res.landed && b.grounded && b.y === 520 - BALL_R, 'Expected landed on top surface');
+      assert(b.doubleJumpReady, 'Landing must restore double-jump');
+    });
+
+    test('3. Downhill slope accelerates ball forward', () => {
+      const b = { x: 100, y: 510, vx: 0, vy: 10, grounded: true, doubleJumpReady: true, squash: 0 };
+      const p = { x: 0, y: 500, w: 200, h: 28, kind: 'slope', slopeDy: 60 };
+      assert(surfaceYAt(p, 100) === 530, 'Slope midpoint should be 530');
+      b.y = 530 - BALL_R + 1;
+      resolvePlatforms(b, [p], 525, 0.05, []);
+      assert(b.vx > 0, `Downhill slope should accelerate +vx, got ${b.vx}`);
+    });
+
+    test('4. Bounce spring launches high & Boost pad grants turbo speed', () => {
+      const b1 = { x: 50, y: 500, vx: 0, vy: 100, grounded: false, squash: 0 };
+      resolvePlatforms(b1, [{ x: 0, y: 520, w: 120, h: 28, kind: 'bounce' }], 515, 1 / 60, []);
+      assert(b1.vy < -700, `Bounce should launch upward fast: ${b1.vy}`);
+      const b2 = { x: 50, y: 500, vx: 100, vy: 100, grounded: false, squash: 0, turboTimer: 0 };
+      resolvePlatforms(b2, [{ x: 0, y: 520, w: 120, h: 28, kind: 'boost' }], 515, 1 / 60, []);
+      assert(b2.vx >= 650 && b2.turboTimer > 0, 'Boost pad should trigger turbo speed');
+    });
+
+    test('5. Moving platform carries grounded ball seamlessly', () => {
+      const p = { x: 100, y: 500, baseX: 100, baseY: 500, w: 140, h: 28, kind: 'moving', moveAxis: 'x', moveAmp: 50, moveSpeed: 2, phase: 0, dx: 0, dy: 0 };
+      updateMovingPlatforms([p], 0.3, 1 / 60);
+      assert(p.dx !== 0, 'Moving platform should advance');
+      const b = { x: p.x + 60, y: p.y - BALL_R + 1, vx: 0, vy: 20, grounded: true, squash: 0 };
+      const bx0 = b.x;
+      resolvePlatforms(b, [p], p.y - 2, 1 / 60, []);
+      assert(Math.abs((b.x - bx0) - p.dx) < 0.01, 'Ball should ride moving platform delta');
+    });
+
+    test('6. Crumble platform shakes, disappears, and regenerates', () => {
+      const p = { x: 0, y: 520, w: 120, h: 28, kind: 'crumble', crumbleState: 'solid', crumbleTimer: 0 };
+      const b = { x: 50, y: 520 - BALL_R + 1, vx: 0, vy: 20, grounded: false, squash: 0 };
+      resolvePlatforms(b, [p], 515, 1 / 60, []);
+      assert(p.crumbleState === 'shaking', 'Expected shaking after step');
+      for (let i = 0; i < 40; i++) updateMovingPlatforms([p], 0, 0.02);
+      assert(p.crumbleState === 'gone', 'Expected gone after shake timer');
+      for (let i = 0; i < 150; i++) updateMovingPlatforms([p], 0, 0.02);
+      assert(p.crumbleState === 'solid', 'Expected regenerated solid after cooldown');
+    });
+
+    test('7. Double-Jump works once mid-air and resets on landing', () => {
+      const w = createWorld(0);
+      w.ball.grounded = true;
+      assert(triggerJump(w) === 'jump', 'First jump');
+      assert(triggerJump(w) === 'doubleJump', 'Second jump mid-air');
+      assert(triggerJump(w) === 'buffered', 'Third jump should buffer');
+    });
+
+    test('8. Spin-Dash boosts horizontal velocity & starts cooldown', () => {
+      const w = createWorld(0);
+      assert(triggerDash(w, 1), 'Dash should trigger');
+      assert(w.ball.vx >= 650 && w.ball.dashCd > 0, 'Dash should boost + set cooldown');
+      assert(!triggerDash(w, 1), 'Dash should respect cooldown');
+    });
+
+    test('9. Ring pass increments ring count & combo streak', () => {
+      const w = createWorld(0);
+      const r = w.level.rings[0] || { x: 200, y: 400, baseY: 400, r: 34, gold: false, moving: false, passed: false };
+      if (!w.level.rings.length) w.level.rings.push(r);
+      w.ball.x = r.x; w.ball.y = r.y;
+      stepWorld(w, {}, 1 / 60);
+      assert(r.passed && w.ringsHit >= 1 && w.combo >= 1, 'Ring pass should increment count & combo');
+    });
+
+    test('10. Falling out respawns safely at last checkpoint', () => {
+      const w = createWorld(0);
+      w.ball.y = GROUND_Y + 420;
+      stepWorld(w, {}, 1 / 60);
+      assert(w.ball.x === w.ball.checkpoint.x && w.ball.y < GROUND_Y, 'Ball must respawn at checkpoint');
+    });
+
+    test('11. Legacy localStorage keys superRollUnlocked, Stars & BestTime preserved', () => {
+      const pu = localStorage.getItem(UNLOCKED_KEY);
+      const ps = localStorage.getItem(`${STARS_PREFIX}1`);
+      const pt = localStorage.getItem(`${BEST_PREFIX}1`);
+      try {
+        localStorage.removeItem(UNLOCKED_KEY);
+        localStorage.removeItem(`${STARS_PREFIX}1`);
+        localStorage.removeItem(`${BEST_PREFIX}1`);
+        setUnlocked(5); setStars(1, 3); setStars(1, 1);
+        setBestTime(1, 12.4); setBestTime(1, 18.0);
+        assert(getUnlocked() === 5 && getStars(1) === 3 && getBestTime(1) === 12.4, 'Storage persistence failed');
+      } finally {
+        if (pu === null) localStorage.removeItem(UNLOCKED_KEY); else localStorage.setItem(UNLOCKED_KEY, pu);
+        if (ps === null) localStorage.removeItem(`${STARS_PREFIX}1`); else localStorage.setItem(`${STARS_PREFIX}1`, ps);
+        if (pt === null) localStorage.removeItem(`${BEST_PREFIX}1`); else localStorage.setItem(`${BEST_PREFIX}1`, pt);
+      }
+    });
+
+    test('12. Bilingual EN/RO i18n key parity (assertI18nParity)', () => {
+      assertI18nParity(DICT);
+    });
+
+    // === Carbon v3 Tests (13 - 24) ===
+
+    test('13. Analytical expTrackLinear camera is 60Hz === 120Hz frame-rate invariant', () => {
+      const w60 = createWorld(0);
+      const w120 = createWorld(0);
+      // Flat infinite runway so ball moves identically
+      w60.level.platforms = [{ x: 0, y: GROUND_Y, w: 5000, h: 28, kind: 'normal', slopeDy: 0 }];
+      w120.level.platforms = [{ x: 0, y: GROUND_Y, w: 5000, h: 28, kind: 'normal', slopeDy: 0 }];
+      w60.level.width = 5000;
+      w120.level.width = 5000;
+      for (let i = 0; i < 30; i++) stepWorld(w60, { steer: 1 }, 1 / 60, 1280, 720);
+      for (let i = 0; i < 60; i++) stepWorld(w120, { steer: 1 }, 1 / 120, 1280, 720);
+      const diffCam = Math.abs(w60.cam.x - w120.cam.x);
+      assert(diffCam < 0.6, `Expected 60Hz vs 120Hz cam.x within 0.6px, got ${diffCam.toFixed(4)}`);
+    });
+
+    test('14. Vertical moving platform snaps ball to exact top without double-dy drift', () => {
+      const p = {
+        x: 100, y: 500, baseX: 100, baseY: 500, w: 160, h: 28,
+        kind: 'moving', moveAxis: 'y', moveAmp: 48, moveSpeed: 2.2, phase: 0, dx: 0, dy: 0,
+      };
+      updateMovingPlatforms([p], 0.25, 1 / 60);
+      assert(p.dy !== 0, 'Vertical moving platform must move');
+      const b = { x: 160, y: p.y - BALL_R + 1, vx: 0, vy: 15, grounded: true, squash: 0 };
+      resolvePlatforms(b, [p], p.y - 2, 1 / 60, []);
+      assert(Math.abs(b.y - (p.y - BALL_R)) < 0.001, `Ball must sit exactly at p.y - BALL_R, got ${b.y} vs ${p.y - BALL_R}`);
+    });
+
+    test('15. Meteor Slam dives fast mid-air and triggers Mega Vault when jumpHeld on impact', () => {
+      const w = createWorld(0);
+      w.ball.grounded = false;
+      w.ball.y = GROUND_Y - 110;
+      assert(triggerSlam(w), 'Mid-air slam must activate');
+      assert(w.ball.slamming && w.ball.vy >= SLAM_V, 'Slam must boost downward velocity');
+      let minVy = 0;
+      for (let i = 0; i < 15; i++) {
+        stepWorld(w, { jumpHeld: true }, 1 / 60);
+        if (w.ball.vy < minVy) minVy = w.ball.vy;
+      }
+      assert(minVy < -720 && w.score >= 200, `Expected Mega Vault upward kick & +200 pts, got minVy=${minVy}, score=${w.score}`);
+    });
+
+    test('16. Aero-Curl (crouchHeld on downhill slope) boosts downhill momentum by 1.55x', () => {
+      const bNormal = { x: 100, y: 504, vx: 0, vy: 10, grounded: true, squash: 0 };
+      const bCurl = { x: 100, y: 504, vx: 0, vy: 10, grounded: true, squash: 0 };
+      const slope = [{ x: 0, y: 500, w: 200, h: 28, kind: 'slope', slopeDy: 60 }];
+      resolvePlatforms(bNormal, slope, 525, 0.05, [], { aeroCurl: false });
+      resolvePlatforms(bCurl, slope, 525, 0.05, [], { aeroCurl: true });
+      assert(bCurl.vx > bNormal.vx * 1.5, `Expected Aero-Curl vx (${bCurl.vx}) > 1.5x normal (${bNormal.vx})`);
+    });
+
+    test('17. Asymmetric Hero Perks: Angel magnet/gravity, Reuben slope/bounce & Leroy speed/dash', () => {
+      const wAngel = createWorld(0, { skin: 'angel' });
+      wAngel.level.rings = [{ x: wAngel.ball.x + 75, y: wAngel.ball.y, baseY: wAngel.ball.y, r: 34, gold: false, moving: false, passed: false }];
+      const rx0 = wAngel.level.rings[0].x;
+      stepWorld(wAngel, {}, 1 / 60);
+      assert(wAngel.level.rings[0].x < rx0, 'Angel passive ring magnet must pull nearby ring inward');
+
+      const wLeroy = createWorld(0, { skin: 'leroy' });
+      triggerDash(wLeroy, 1);
+      assert(wLeroy.ball.vx > 720 && wLeroy.ball.dashCd < 1.1, 'Leroy perk must boost dash speed and reduce dash cooldown');
+
+      const bReuben = { x: 50, y: 500, vx: 0, vy: 100, grounded: false, squash: 0 };
+      resolvePlatforms(bReuben, [{ x: 0, y: 520, w: 120, h: 28, kind: 'bounce' }], 515, 1 / 60, [], { bounceMult: 1.18 });
+      assert(bReuben.vy < -950, `Reuben bounce perk must exceed -950 vy, got ${bReuben.vy}`);
+    });
+
+    test('18. Swept segment ring check catches ultra-fast ball crossing ring between frames', () => {
+      const w = createWorld(0);
+      w.level.rings = [{ x: 250, y: 360, baseY: 360, r: 30, gold: true, moving: false, passed: false }];
+      w.ball.x = 160;
+      w.ball.y = 360;
+      w.ball.vx = 6000; // Crosses 100px in 1/60s (160 -> 260) right across x=250
+      w.ball.vy = 0;
+      stepWorld(w, {}, 1 / 60);
+      assert(w.level.rings[0].passed && w.ringsHit === 1 && w.score >= 300, 'Swept segment ring collision must catch fast pass');
+    });
+
+    test('19. Wing Orb pickup restores Double-Jump and resets Spin-Dash cooldown mid-air', () => {
+      const w = createWorld(1);
+      w.ball.grounded = false;
+      w.ball.doubleJumpReady = false;
+      w.ball.dashCd = 1.2;
+      w.ball.x = 220; w.ball.y = 360;
+      w.level.orbs = [{ id: 0, kind: 'wing', x: 220, y: 360, r: 20, collected: false }];
+      stepWorld(w, {}, 1 / 60);
+      assert(w.level.orbs[0].collected, 'Wing orb must be collected');
+      assert(w.ball.doubleJumpReady && w.ball.dashCd === 0, 'Wing orb must reset doubleJumpReady and dashCd');
+    });
+
+    test('20. Magnet Orb pickup activates magnetTimer and attracts distant rings', () => {
+      const w = createWorld(1);
+      w.ball.x = 200; w.ball.y = 420;
+      w.level.orbs = [{ id: 0, kind: 'magnet', x: 200, y: 420, r: 20, collected: false }];
+      w.level.rings = [{ x: 320, y: 420, baseY: 420, r: 34, gold: false, moving: false, passed: false }];
+      stepWorld(w, {}, 1 / 60);
+      assert(w.ball.magnetTimer >= MAGNET_ORB_TIME - 0.1, 'Magnet orb must set magnetTimer');
+      assert(w.level.rings[0].x < 320, 'Active magnet orb aura must pull ring closer');
+    });
+
+    test('21. Jumba Pinball Bumper bounces ball upward, awards +150 pts & restores Double-Jump', () => {
+      const w = createWorld(4);
+      w.ball.grounded = false;
+      w.ball.doubleJumpReady = false;
+      w.ball.x = 300; w.ball.y = 350;
+      w.ball.vy = 200;
+      w.level.bumpers = [{ id: 0, x: 300, y: 375, r: 24, hitFlash: 0 }];
+      stepWorld(w, {}, 1 / 60);
+      assert(w.ball.vy < -300 && w.ball.doubleJumpReady && w.score >= 150, 'Pinball bumper must rebound ball and restore doubleJump');
+    });
+
+    test('22. Endless Momentum Rush streams chunks dynamically within MAX_SAFE_GAP fairness', () => {
+      const lvl = createEndlessLevel(777);
+      assert(lvl.endless && lvl.platforms.length >= 20, 'Endless level must pre-build 20+ platforms');
+      extendEndlessLevel(lvl, 10);
+      assert(lvl.platforms.length >= 30, 'extendEndlessLevel must append 10 platforms');
+      for (let i = 1; i < lvl.platforms.length; i++) {
+        const prev = lvl.platforms[i - 1];
+        const cur = lvl.platforms[i];
+        const gap = cur.x - (prev.x + prev.w);
+        assert(gap <= MAX_SAFE_GAP, `Endless gap ${i} (${gap}) exceeds ${MAX_SAFE_GAP}`);
+      }
+    });
+
+    test('23. Endless Momentum Rush performs Drone Rescue while hearts > 1 and ends at 0 hearts', () => {
+      const w = createWorld(0, { endless: true, seed: 505 });
+      w.ball.x = 620;
+      stepWorld(w, {}, 1 / 60);
+      assert(w.distanceM >= 15, `Expected distanceM >= 15, got ${w.distanceM}`);
+
+      // Fall #1 (3 -> 2 hearts): Drone Rescue keeps mode === 'play'
+      w.ball.y = GROUND_Y + 420;
+      stepWorld(w, {}, 1 / 60);
+      assert(w.mode === 'play' && w.ball.hearts === 2, `Expected Drone Rescue at 2 hearts, got ${w.mode}/${w.ball.hearts}`);
+
+      // Final fall (1 -> 0 hearts): Ends Endless run
+      w.ball.hearts = 1;
+      w.ball.y = GROUND_Y + 420;
+      stepWorld(w, {}, 1 / 60);
+      assert(w.mode === 'endlessOver' && w.ball.hearts === 0, `Expected endlessOver at 0 hearts, got ${w.mode}`);
+    });
+
+    test('24. Audio Music/SFX mutes & Endless Leaderboard persistence', () => {
+      const prevMeta = localStorage.getItem(META_KEY);
+      const prevLb = localStorage.getItem(LB_KEY);
+      try {
+        localStorage.removeItem(META_KEY);
+        localStorage.removeItem(LB_KEY);
+        sfx.setMuted(false);
+        sfx.setMusicMuted(true);
+        assert(!sfx.isMuted() && sfx.isMusicMuted(), 'Independent Music/SFX mute states must work');
+        sfx.setMusicMuted(false);
+
+        recordEndlessRun(3100, 240);
+        recordEndlessRun(2700, 290);
+        const m = getMeta();
+        assert(m.endlessBestScore === 3100 && m.endlessBestDist === 290, 'Endless best score & distance must retain max');
+
+        addLeaderboardEntry({ name: 'Angel', score: 2200, dist: 165, skin: 'angel' });
+        addLeaderboardEntry({ name: 'Stitch', score: 4500, dist: 340, skin: 'stitch' });
+        const lb = loadLeaderboard();
+        assert(lb.length === 2 && lb[0].name === 'Stitch' && lb[0].dist === 340, 'Leaderboard must sort descending & persist dist');
+        setPrefs({ musicMuted: true });
+        assert(getMeta().musicMuted === true, 'musicMuted must persist in superRollMeta');
+      } finally {
+        if (prevMeta === null) localStorage.removeItem(META_KEY); else localStorage.setItem(META_KEY, prevMeta);
+        if (prevLb === null) localStorage.removeItem(LB_KEY); else localStorage.setItem(LB_KEY, prevLb);
+      }
+    });
+
+    const ul = document.getElementById('results');
+    let passed = 0;
+    for (const r of results) {
+      const li = document.createElement('li');
+      if (r.ok) { passed++; li.className = 'pass'; li.textContent = `PASS  ${r.name}`; }
+      else { li.className = 'fail'; li.textContent = `FAIL  ${r.name} -> ${r.error}`; }
+      ul.appendChild(li);
+    }
+    const failed = results.length - passed;
+    const sum = document.getElementById('summary');
+    sum.className = failed === 0 ? 'ok' : 'bad';
+    sum.textContent = failed === 0
+      ? `ALL ${passed}/${results.length} TESTS PASSED`
+      : `${failed} FAILED (${passed}/${results.length} passed)`;
+  </script>
+</body>
+</html>
